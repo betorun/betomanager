@@ -832,6 +832,10 @@ networks:
     ipam:
       config:
         - subnet: 172.30.0.0/24
+          # Adresses automatiques prises dans .128-.255 : les adresses fixes
+          # (.10 caddy, .11 console, .12 console-platform) ne peuvent plus être
+          # données à un autre conteneur démarré avant eux.
+          ip_range: 172.30.0.128/25
   public:
   outbound:
   backoffice:
