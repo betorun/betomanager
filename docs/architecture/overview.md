@@ -50,7 +50,7 @@ graph TB
         PG[(PostgreSQL<br/>11 tables)]
         Redis[(Redis<br/>cache + rate limit + idempotence)]
         Temp[(Temporal<br/>workflow engine)]
-        Centri[Centrifugo v5<br/>WebSocket broker]
+        Centri[Centrifugo v6<br/>WebSocket broker]
     end
 
     subgraph Obs["Observabilité"]

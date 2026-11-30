@@ -13,7 +13,7 @@
 | Workflow engine | Temporal (saga + activités idempotentes) |
 | Deploy engine | Helm SDK v3 + chart `standard-app` (PSA restricted) |
 | Auth | Keycloak (OIDC, ROPC, social) + JWT HS256 |
-| Realtime | Centrifugo v5 (WebSocket broker, HS256 tokens) |
+| Realtime | Centrifugo v6 (WebSocket broker, HS256 tokens) |
 | Cluster watcher | K8s client-go (pods/events/leases) |
 
 ## Modules

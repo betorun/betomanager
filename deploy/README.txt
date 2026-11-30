@@ -567,16 +567,26 @@ du tunnel présent dans le noyau du serveur 2 (Ubuntu : oui). Les VPS joignent
 l'API par son URL publique (VPC_PUBLIC_API_URL, sinon déduite de l'émetteur
 STS) ; l'adresse vue par l'API doit être la vraie (proxies de confiance, § 8).
 
-Back-office (API APP_MODE=platform, profil admin) : AUCUN nom public. L'API
-écoute sur 127.0.0.1:8081 du serveur 1 ; la console de l'équipe tourne sur le
-poste de l'opérateur et la joint par un tunnel SSH.
+Back-office (API APP_MODE=platform, profil admin) : AUCUN nom public. Servi à
+l'équipe sur son réseau privé Tailscale, sous une seule adresse :
+https://<BACKOFFICE_HOST> (nom MagicDNS de la machine, HTTPS de Tailscale activé).
+« / » mène à la console du back-office (127.0.0.1:3001), « /kmanager » à son API
+(127.0.0.1:8081) : même origine, aucun port ouvert au monde.
 
-    # serveur 1, quand on en a besoin :
-    deploy/compose.sh --profile admin up -d api-platform
-    # poste de l'opérateur :
+    # .env.prod : BACKOFFICE_HOST et PLATFORM_CONSOLE_URL=https://<BACKOFFICE_HOST>,
+    # CONSOLE_PLATFORM_IMAGE (kweb construit avec NEXT_PUBLIC_CONSOLE=platform et
+    # NEXT_PUBLIC_API_BASE_URL=/kmanager/v1).
+    deploy/compose.sh --profile admin up -d api-platform console-platform
+    # une fois, en root sur le serveur 1 (survit aux redémarrages) :
+    tailscale serve --bg http://127.0.0.1:3001
+    tailscale serve --bg --set-path /kmanager http://127.0.0.1:8081/kmanager
+    tailscale serve status      # deux entrées sous https://<BACKOFFICE_HOST>
+    # Ne JAMAIS utiliser « tailscale funnel » : il ouvrirait le back-office à Internet.
+
+Secours sans Tailscale : tunnel SSH et console sur le poste de l'opérateur.
+
     ssh -N -L 8081:127.0.0.1:8081 <serveur 1>
     cd kweb && npm run dev:platform        # http://localhost:3001
-    # fini : deploy/compose.sh stop api-platform
 
 Connexion avec un compte de PLATFORM_ADMINS. Double authentification : code
 TOTP (les passkeys sont liées à l'adresse de la console des clients, pas à
@@ -759,9 +769,23 @@ Sans objet pour une première installation.
 
 Images d'infrastructure : versions exactes dans docker-compose.prod.yaml, à monter
 une par une, sauvegarde faite. Temporal : temporal-schema rejoue les migrations de
-schéma à chaque up. Keycloak est en 25.0.6, comme le développement ; une version plus
-récente existe et mérite d'être prévue. Postgres : un changement de version majeure
-demande pg_dump et restauration.
+schéma à chaque up. Postgres : un changement de version majeure demande pg_dump et
+restauration.
+
+Keycloak 26.8.2 (le développement est encore en 25) : depuis 26.8.2, l'API
+d'administration n'accepte que les jetons portant le scope kc-admin-api ; le
+bootstrap l'ajoute au client kubemanager-admin (rejouer « --profile bootstrap »
+après toute montée de version de Keycloak, sinon l'API reçoit des 401). Compte du
+realm master : KC_BOOTSTRAP_ADMIN_* (KEYCLOAK_ADMIN_* est déprécié). Montée d'une
+version majeure : sauvegarde de la base keycloak, arrêt complet, pas de retour
+arrière sans restauration. Vérifié avec des conteneurs jetables : bootstrap de
+production puis TestE2E_KeycloakDirectory (internal/modules/identity/keycloak).
+
+Centrifugo v6.10.3 : configuration au format v6 (docker/centrifugo/config.prod.json,
+options imbriquées) et variables renommées (CENTRIFUGO_HTTP_API_KEY,
+CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY, CENTRIFUGO_CLIENT_ALLOWED_ORIGINS). L'API
+de publication et les jetons ne changent pas. Vérifié : connexion et abonnement par
+jeton, abonnement sans jeton refusé, publication reçue, mauvaise clé refusée.
 
 
 11. LIMITES CONNUES
