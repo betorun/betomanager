@@ -51,13 +51,16 @@ step() {
 
 pg() { "$compose" exec -T k8sdb sh -c "$1" sh "${@:2}"; }
 
+# Entrée fermée : lancé depuis un terminal (install-backup.sh), compose exec
+# attend la fin de l'entrée standard avant de rendre la main ; le dump ne se
+# termine jamais et l'envoi attend indéfiniment.
 dump_globals() {
-  pg 'pg_dumpall -U "$POSTGRES_USER" --globals-only' | push pg-globals.sql.age
+  pg 'pg_dumpall -U "$POSTGRES_USER" --globals-only' </dev/null | push pg-globals.sql.age
 }
 
 # Format custom : compressé, restauration base par base avec pg_restore.
 dump_db() {
-  pg 'pg_dump -U "$POSTGRES_USER" -Fc -d "$1"' "$1" | push "pg-$1.dump.age"
+  pg 'pg_dump -U "$POSTGRES_USER" -Fc -d "$1"' "$1" </dev/null | push "pg-$1.dump.age"
 }
 
 backup_secrets() {
