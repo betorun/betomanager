@@ -476,7 +476,7 @@ func lockGrant(tx *gorm.DB, org, id uuid.UUID) (Grant, error) {
 
 // condition : l'échéance portée par la liaison.
 func condition(exp time.Time) *iam.Condition {
-	return &iam.Condition{Title: "assistance", Description: "Accès d'assistance betorun (ADR 0017)",
+	return &iam.Condition{Title: "assistance", Description: "Accès d'assistance Bisorun (ADR 0017)",
 		Expression: fmt.Sprintf("request.time < timestamp('%s')", exp.UTC().Format(time.RFC3339))}
 }
 

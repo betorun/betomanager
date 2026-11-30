@@ -318,8 +318,8 @@ func (s *WebhookService) Test(ctx context.Context, project, id uuid.UUID, projec
 }
 
 var testCopies = map[i18n.Locale][2]string{
-	i18n.FR: {"Test des alertes betorun", "Ce webhook recevra les alertes du projet « {p} »."},
-	i18n.EN: {"betorun alert test", "This webhook will receive the alerts of project \"{p}\"."},
+	i18n.FR: {"Test des alertes Bisorun", "Ce webhook recevra les alertes du projet « {p} »."},
+	i18n.EN: {"Bisorun alert test", "This webhook will receive the alerts of project \"{p}\"."},
 }
 
 // Send : une alerte vers tous les webhooks du projet ; copies : textes par

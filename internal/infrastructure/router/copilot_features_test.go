@@ -94,7 +94,7 @@ func TestCopilotFeatureMap(t *testing.T) {
 	}
 
 	out = find("")
-	assert.Contains(t, out, "Areas of betorun")
+	assert.Contains(t, out, "Areas of Bisorun")
 	assert.Contains(t, out, "/network:")
 
 	// Noyau : chaque outil du noyau existe (un nom faux le ferait disparaître

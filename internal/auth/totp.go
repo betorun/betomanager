@@ -9,7 +9,7 @@ import (
 // TOTP de la console : implémentation commune dans internal/core/totp.
 
 // TOTPIssuer : nom affiché dans l'application d'authentification.
-const TOTPIssuer = "betorun"
+const TOTPIssuer = "Bisorun"
 
 var totpEncoding = totp.Encoding
 

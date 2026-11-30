@@ -219,7 +219,7 @@ var (
 	ErrWorkloadStopped = errors.New("this container is stopped")
 	ErrWorkloadGone    = errors.New("this container no longer exists")
 	// ErrGitAccessLost : jeton de clonage refusé par GitHub ou installation déliée.
-	ErrGitAccessLost = errors.New("betorun no longer has access to this repository")
+	ErrGitAccessLost = errors.New("Bisorun no longer has access to this repository")
 )
 
 var (

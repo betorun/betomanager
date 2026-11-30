@@ -90,8 +90,8 @@ func browserLogin(ctx context.Context, cl *api.Client, out io.Writer, open bool)
 		if res.err != nil {
 			msg = res.err.Error()
 		}
-		fmt.Fprintf(w, "<!doctype html><meta charset=utf-8><title>betorun</title>"+
-			"<body style=\"font-family:system-ui;margin:3rem\"><h1>betorun</h1><p>%s</p></body>", html.EscapeString(msg))
+		fmt.Fprintf(w, "<!doctype html><meta charset=utf-8><title>Bisorun</title>"+
+			"<body style=\"font-family:system-ui;margin:3rem\"><h1>Bisorun</h1><p>%s</p></body>", html.EscapeString(msg))
 		select {
 		case done <- res:
 		default:

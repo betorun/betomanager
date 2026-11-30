@@ -122,7 +122,7 @@ type AddDomainRequest struct {
 var (
 	ErrDomainNotFound  = errors.New("domain not found")
 	ErrDomainExists    = errors.New("this domain is already attached to this container")
-	ErrDomainClaimed   = errors.New("this domain is already in use on betorun")
+	ErrDomainClaimed   = errors.New("this domain is already in use on Bisorun")
 	ErrDomainLimit     = errors.New("too many domains for this container (10 maximum)")
 	ErrDomainsDisabled = errors.New("custom domains are not available: the platform has no public address")
 	ErrInvalidPath     = errors.New("invalid path: starts with /, at most 100 characters, letters, digits and - . _ ~ / only")

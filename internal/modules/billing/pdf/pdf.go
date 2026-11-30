@@ -147,7 +147,7 @@ func Render(d Doc) ([]byte, error) {
 		lines = append(lines, "N° fiscal : "+cust.TaxID)
 	}
 	if cust.LegalName != "" && d.Data.OrgName != "" && d.Data.OrgName != cust.LegalName {
-		lines = append(lines, "Organisation betorun : "+d.Data.OrgName)
+		lines = append(lines, "Organisation Bisorun : "+d.Data.OrgName)
 	}
 	p.MultiCell(0, 5, tr(strings.Join(lines, "\n")), "", "L", false)
 	p.Ln(6)
@@ -211,7 +211,7 @@ func Render(d Doc) ([]byte, error) {
 	p.SetFont("Helvetica", "", 8.5)
 	color(muted)
 	if d.Kind == domain.DocInvoice && d.DueAt != nil {
-		text(4.2, "Facture de la consommation du mois, à régler avant le "+dateFR(*d.DueAt)+" par virement ou par mobile money depuis la console betorun. Prix TTC.")
+		text(4.2, "Facture de la consommation du mois, à régler avant le "+dateFR(*d.DueAt)+" par virement ou par mobile money depuis la console Bisorun. Prix TTC.")
 		if d.Data.Issuer.PaymentInstructions != "" {
 			p.Ln(2)
 			text(4.2, d.Data.Issuer.PaymentInstructions)

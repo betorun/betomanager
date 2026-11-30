@@ -39,9 +39,9 @@ func addAssistanceRoutes(app *App) {
 	}
 	g := newGuards(app)
 
-	org := RootGroup.NewGroup("/organizations/:id/assistance", "Accès d'assistance de l'équipe betorun").
-		Named("Accès d'assistance", "Accès temporaires de l'équipe betorun à l'organisation : demandes, accès ouverts, révocation.")
-	org.AddRoute("", http.MethodGet, "Accès de l'équipe betorun sur l'organisation : demandes, accès ouverts, passés",
+	org := RootGroup.NewGroup("/organizations/:id/assistance", "Accès d'assistance de l'équipe Bisorun").
+		Named("Accès d'assistance", "Accès temporaires de l'équipe Bisorun à l'organisation : demandes, accès ouverts, révocation.")
+	org.AddRoute("", http.MethodGet, "Accès de l'équipe Bisorun sur l'organisation : demandes, accès ouverts, passés",
 		g.Perm(iam.OrganizationsGetIamPolicy, security.OrganizationParam("id")), tonic.Handler(r.List, http.StatusOK))
 	// Accorder ouvre l'organisation à une personne de l'équipe : double
 	// authentification récente (permission sensible).

@@ -4,8 +4,8 @@
   "en": "invalid registry host: give a host name such as ghcr.io or registry.gitlab.com, without https:// or path"
  },
  {
-  "fr": "Le registre de betorun n'a besoin d'aucun accès : les images construites par betorun sont toujours disponibles pour leur projet",
-  "en": "the betorun registry needs no access: images built by betorun are always available to their project"
+  "fr": "Le registre de Bisorun n'a besoin d'aucun accès : les images construites par Bisorun sont toujours disponibles pour leur projet",
+  "en": "the Bisorun registry needs no access: images built by Bisorun are always available to their project"
  },
  {
   "fr": "Utilisateur du registre invalide",

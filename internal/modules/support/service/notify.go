@@ -42,21 +42,21 @@ type supportCopy struct{ Subject, Title, Body, Button string }
 var (
 	receivedCopy = map[i18n.Locale]supportCopy{
 		i18n.FR: {"Demande reçue : « %s »", "Nous avons bien reçu votre demande",
-			"Votre demande « %s » est enregistrée. L'équipe betorun vous répond dans la console ; vous serez prévenu par e-mail.", "Voir la demande"},
+			"Votre demande « %s » est enregistrée. L'équipe Bisorun vous répond dans la console ; vous serez prévenu par e-mail.", "Voir la demande"},
 		i18n.EN: {"Request received: \"%s\"", "We received your request",
-			"Your request \"%s\" is recorded. The betorun team answers in the console; you will be notified by e-mail.", "View the request"},
+			"Your request \"%s\" is recorded. The Bisorun team answers in the console; you will be notified by e-mail.", "View the request"},
 	}
 	replyCopy = map[i18n.Locale]supportCopy{
-		i18n.FR: {"Réponse à votre demande : « %s »", "L'équipe betorun vous a répondu",
+		i18n.FR: {"Réponse à votre demande : « %s »", "L'équipe Bisorun vous a répondu",
 			"Nouvelle réponse à votre demande « %s » :", "Répondre"},
-		i18n.EN: {"Reply to your request: \"%s\"", "The betorun team replied",
+		i18n.EN: {"Reply to your request: \"%s\"", "The Bisorun team replied",
 			"New reply to your request \"%s\":", "Reply"},
 	}
 	resolvedCopy = map[i18n.Locale]supportCopy{
 		i18n.FR: {"Demande traitée : « %s »", "Votre demande a été traitée",
-			"L'équipe betorun a clôturé votre demande « %s ». Si le problème persiste, rouvrez-la depuis la console.", "Voir la demande"},
+			"L'équipe Bisorun a clôturé votre demande « %s ». Si le problème persiste, rouvrez-la depuis la console.", "Voir la demande"},
 		i18n.EN: {"Request handled: \"%s\"", "Your request was handled",
-			"The betorun team closed your request \"%s\". If the problem persists, reopen it from the console.", "View the request"},
+			"The Bisorun team closed your request \"%s\". If the problem persists, reopen it from the console.", "View the request"},
 	}
 	staffUrgentCopy = map[i18n.Locale]supportCopy{
 		i18n.FR: {"Ticket prioritaire : « %s »", "Nouveau ticket prioritaire",
@@ -210,7 +210,7 @@ func (n *MailNotifier) render(ctx context.Context, copies map[i18n.Locale]suppor
 	if quote != "" {
 		text.WriteString("\n" + quote + "\n")
 	}
-	text.WriteString("\n" + c.Button + " : " + link + "\n\n— betorun\n")
+	text.WriteString("\n" + c.Button + " : " + link + "\n\n— Bisorun\n")
 	var html bytes.Buffer
 	if err := supportHTML.Execute(&html, data); err != nil {
 		n.log().Warnw("support e-mail template failed", zap.Error(err))
@@ -222,7 +222,7 @@ var supportHTML = htmltemplate.Must(htmltemplate.New("support").Parse(`<!doctype
 <html lang="{{.Lang}}"><body style="margin:0;padding:24px;background:#f6f4f2;font-family:'IBM Plex Sans',Arial,sans-serif;color:#1d1a19">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;padding:32px">
-<tr><td style="font-size:20px;font-weight:600;color:#7A1F3D;padding-bottom:16px">betorun</td></tr>
+<tr><td style="font-size:20px;font-weight:600;color:#7A1F3D;padding-bottom:16px">Bisorun</td></tr>
 <tr><td style="font-size:18px;font-weight:600;padding-bottom:12px">{{.Title}}</td></tr>
 <tr><td style="font-size:15px;line-height:1.5;padding-bottom:8px">{{.Greeting}}</td></tr>
 <tr><td style="font-size:15px;line-height:1.5;padding-bottom:16px">{{.Body}}</td></tr>

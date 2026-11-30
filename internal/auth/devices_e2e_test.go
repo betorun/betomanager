@@ -38,5 +38,5 @@ func TestE2E_DevicesSeen(t *testing.T) {
 	s, err = d.Seen(ctx, user, KindCLI, "betorun-cli (linux)")
 	require.NoError(t, err)
 	assert.True(t, s.New && !s.First, "nouvel appareil : e-mail")
-	assert.Equal(t, "CLI betorun · Linux", s.Label)
+	assert.Equal(t, "CLI Bisorun · Linux", s.Label)
 }

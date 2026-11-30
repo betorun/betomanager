@@ -129,7 +129,7 @@ func (s *Service) exchangeWorkload(ctx context.Context, subjectToken, rawIssuer 
 		ORDER BY w.created_at DESC LIMIT 1`, ns, name, s.WorkloadClusterID, cluster).
 		Row().Scan(&workloadID, &saID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, "", true, invalidGrant(fmt.Sprintf("no betorun workload runs as a service account for %q", c.Subject))
+		return nil, "", true, invalidGrant(fmt.Sprintf("no Bisorun workload runs as a service account for %q", c.Subject))
 	}
 	if err != nil {
 		return nil, "", true, err

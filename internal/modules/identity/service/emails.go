@@ -57,35 +57,35 @@ type emailCopy struct {
 
 var emailCopies = map[emailKind]map[i18n.Locale]emailCopy{
 	emailNewDevice: {
-		i18n.FR: {Subject: "Nouvelle connexion à votre compte betorun", Title: "Nouvelle connexion",
+		i18n.FR: {Subject: "Nouvelle connexion à votre compte Bisorun", Title: "Nouvelle connexion",
 			Intro:  "Bonjour {{.Name}}, votre compte vient d'être utilisé depuis un appareil que nous ne connaissions pas : {{.Device}}, adresse IP {{.IP}}, {{.When}}.",
 			Button: "Voir mes sessions", Outro: securityOutro[i18n.FR]},
-		i18n.EN: {Subject: "New sign-in to your betorun account", Title: "New sign-in",
+		i18n.EN: {Subject: "New sign-in to your Bisorun account", Title: "New sign-in",
 			Intro:  "Hello {{.Name}}, your account was just used from a device we didn't know: {{.Device}}, IP address {{.IP}}, {{.When}}.",
 			Button: "View my sessions", Outro: securityOutro[i18n.EN]},
 	},
 	emailMFAEnabled: {
 		i18n.FR: {Subject: "Double authentification activée", Title: "Double authentification activée",
-			Intro:  "Bonjour {{.Name}}, la double authentification est maintenant active sur votre compte betorun. Gardez vos codes de secours en lieu sûr : ils servent si vous perdez votre téléphone.",
+			Intro:  "Bonjour {{.Name}}, la double authentification est maintenant active sur votre compte Bisorun. Gardez vos codes de secours en lieu sûr : ils servent si vous perdez votre téléphone.",
 			Button: "Voir la sécurité du compte", Outro: securityOutro[i18n.FR]},
 		i18n.EN: {Subject: "Two-step verification turned on", Title: "Two-step verification turned on",
-			Intro:  "Hello {{.Name}}, two-step verification is now on for your betorun account. Keep your recovery codes somewhere safe: you need them if you lose your phone.",
+			Intro:  "Hello {{.Name}}, two-step verification is now on for your Bisorun account. Keep your recovery codes somewhere safe: you need them if you lose your phone.",
 			Button: "View account security", Outro: securityOutro[i18n.EN]},
 	},
 	emailMFADisabled: {
 		i18n.FR: {Subject: "Double authentification désactivée", Title: "Double authentification désactivée",
-			Intro:  "Bonjour {{.Name}}, la double authentification vient d'être désactivée sur votre compte betorun. Votre mot de passe suffit désormais pour vous connecter.",
+			Intro:  "Bonjour {{.Name}}, la double authentification vient d'être désactivée sur votre compte Bisorun. Votre mot de passe suffit désormais pour vous connecter.",
 			Button: "La réactiver", Outro: securityOutro[i18n.FR]},
 		i18n.EN: {Subject: "Two-step verification turned off", Title: "Two-step verification turned off",
-			Intro:  "Hello {{.Name}}, two-step verification was just turned off for your betorun account. Your password alone is now enough to sign in.",
+			Intro:  "Hello {{.Name}}, two-step verification was just turned off for your Bisorun account. Your password alone is now enough to sign in.",
 			Button: "Turn it back on", Outro: securityOutro[i18n.EN]},
 	},
 	emailRecoveryRegenerated: {
 		i18n.FR: {Subject: "Nouveaux codes de secours", Title: "Nouveaux codes de secours",
-			Intro:  "Bonjour {{.Name}}, de nouveaux codes de secours ont été créés pour votre compte betorun. Les anciens ne fonctionnent plus.",
+			Intro:  "Bonjour {{.Name}}, de nouveaux codes de secours ont été créés pour votre compte Bisorun. Les anciens ne fonctionnent plus.",
 			Button: "Voir la sécurité du compte", Outro: securityOutro[i18n.FR]},
 		i18n.EN: {Subject: "New recovery codes", Title: "New recovery codes",
-			Intro:  "Hello {{.Name}}, new recovery codes were created for your betorun account. The old ones no longer work.",
+			Intro:  "Hello {{.Name}}, new recovery codes were created for your Bisorun account. The old ones no longer work.",
 			Button: "View account security", Outro: securityOutro[i18n.EN]},
 	},
 	emailRecoveryUsed: {
@@ -97,59 +97,59 @@ var emailCopies = map[emailKind]map[i18n.Locale]emailCopy{
 			Button: "View account security", Outro: securityOutro[i18n.EN]},
 	},
 	emailIdentityLinked: {
-		i18n.FR: {Subject: "Compte {{.Provider}} lié à votre compte betorun", Title: "Nouveau moyen de connexion",
-			Intro:  "Bonjour {{.Name}}, un compte {{.Provider}} ({{.Email}}) vient d'être lié à votre compte betorun : il permet désormais de vous connecter.",
+		i18n.FR: {Subject: "Compte {{.Provider}} lié à votre compte Bisorun", Title: "Nouveau moyen de connexion",
+			Intro:  "Bonjour {{.Name}}, un compte {{.Provider}} ({{.Email}}) vient d'être lié à votre compte Bisorun : il permet désormais de vous connecter.",
 			Button: "Voir mes moyens de connexion", Outro: securityOutro[i18n.FR]},
-		i18n.EN: {Subject: "{{.Provider}} account linked to your betorun account", Title: "New sign-in method",
-			Intro:  "Hello {{.Name}}, a {{.Provider}} account ({{.Email}}) was just linked to your betorun account: it can now be used to sign in.",
+		i18n.EN: {Subject: "{{.Provider}} account linked to your Bisorun account", Title: "New sign-in method",
+			Intro:  "Hello {{.Name}}, a {{.Provider}} account ({{.Email}}) was just linked to your Bisorun account: it can now be used to sign in.",
 			Button: "View my sign-in methods", Outro: securityOutro[i18n.EN]},
 	},
 	emailPasskeyAdded: {
-		i18n.FR: {Subject: "Nouvelle passkey sur votre compte betorun", Title: "Nouvelle passkey",
-			Intro:  "Bonjour {{.Name}}, une passkey ({{.Passkey}}) vient d'être ajoutée à votre compte betorun : elle permet de vous connecter et de confirmer les actions sensibles.",
+		i18n.FR: {Subject: "Nouvelle passkey sur votre compte Bisorun", Title: "Nouvelle passkey",
+			Intro:  "Bonjour {{.Name}}, une passkey ({{.Passkey}}) vient d'être ajoutée à votre compte Bisorun : elle permet de vous connecter et de confirmer les actions sensibles.",
 			Button: "Voir la sécurité du compte", Outro: securityOutro[i18n.FR]},
-		i18n.EN: {Subject: "New passkey on your betorun account", Title: "New passkey",
-			Intro:  "Hello {{.Name}}, a passkey ({{.Passkey}}) was just added to your betorun account: it can be used to sign in and to confirm sensitive actions.",
+		i18n.EN: {Subject: "New passkey on your Bisorun account", Title: "New passkey",
+			Intro:  "Hello {{.Name}}, a passkey ({{.Passkey}}) was just added to your Bisorun account: it can be used to sign in and to confirm sensitive actions.",
 			Button: "View account security", Outro: securityOutro[i18n.EN]},
 	},
 	emailPasskeyRemoved: {
-		i18n.FR: {Subject: "Passkey retirée de votre compte betorun", Title: "Passkey retirée",
-			Intro:  "Bonjour {{.Name}}, une passkey vient d'être retirée de votre compte betorun.",
+		i18n.FR: {Subject: "Passkey retirée de votre compte Bisorun", Title: "Passkey retirée",
+			Intro:  "Bonjour {{.Name}}, une passkey vient d'être retirée de votre compte Bisorun.",
 			Button: "Voir la sécurité du compte", Outro: securityOutro[i18n.FR]},
-		i18n.EN: {Subject: "Passkey removed from your betorun account", Title: "Passkey removed",
-			Intro:  "Hello {{.Name}}, a passkey was just removed from your betorun account.",
+		i18n.EN: {Subject: "Passkey removed from your Bisorun account", Title: "Passkey removed",
+			Intro:  "Hello {{.Name}}, a passkey was just removed from your Bisorun account.",
 			Button: "View account security", Outro: securityOutro[i18n.EN]},
 	},
 	emailVerify: {
-		i18n.FR: {Subject: "Confirmez votre adresse email", Title: "Bienvenue sur betorun",
+		i18n.FR: {Subject: "Confirmez votre adresse email", Title: "Bienvenue sur Bisorun",
 			Intro:  "Bonjour {{.Name}}, confirmez votre adresse email pour activer votre compte.",
 			Button: "Confirmer mon adresse", Outro: "Ce lien est valable 24 heures. Si vous n'avez pas créé de compte, ignorez cet email."},
-		i18n.EN: {Subject: "Confirm your email address", Title: "Welcome to betorun",
+		i18n.EN: {Subject: "Confirm your email address", Title: "Welcome to Bisorun",
 			Intro:  "Hello {{.Name}}, confirm your email address to activate your account.",
 			Button: "Confirm my address", Outro: "This link is valid for 24 hours. If you did not create an account, ignore this email."},
 	},
 	emailReset: {
 		i18n.FR: {Subject: "Réinitialisez votre mot de passe", Title: "Mot de passe oublié",
-			Intro:  "Bonjour {{.Name}}, choisissez un nouveau mot de passe pour votre compte betorun.",
+			Intro:  "Bonjour {{.Name}}, choisissez un nouveau mot de passe pour votre compte Bisorun.",
 			Button: "Choisir un nouveau mot de passe", Outro: "Ce lien est valable 1 heure et ne sert qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez cet email : votre mot de passe ne change pas."},
 		i18n.EN: {Subject: "Reset your password", Title: "Forgot your password?",
-			Intro:  "Hello {{.Name}}, choose a new password for your betorun account.",
+			Intro:  "Hello {{.Name}}, choose a new password for your Bisorun account.",
 			Button: "Choose a new password", Outro: "This link is valid for 1 hour and works only once. If you did not request this, ignore this email: your password stays the same."},
 	},
 	emailAccountExists: {
-		i18n.FR: {Subject: "Vous avez déjà un compte betorun", Title: "Vous avez déjà un compte",
-			Intro:  "Bonjour, quelqu'un (vous, sans doute) a tenté de créer un compte betorun avec cette adresse, qui en a déjà un.",
+		i18n.FR: {Subject: "Vous avez déjà un compte Bisorun", Title: "Vous avez déjà un compte",
+			Intro:  "Bonjour, quelqu'un (vous, sans doute) a tenté de créer un compte Bisorun avec cette adresse, qui en a déjà un.",
 			Button: "Me connecter", Outro: "Mot de passe oublié ? Réinitialisez-le depuis la page de connexion. Si ce n'était pas vous, ignorez cet email."},
-		i18n.EN: {Subject: "You already have a betorun account", Title: "You already have an account",
-			Intro:  "Hello, someone (probably you) tried to create a betorun account with this address, which already has one.",
+		i18n.EN: {Subject: "You already have a Bisorun account", Title: "You already have an account",
+			Intro:  "Hello, someone (probably you) tried to create a Bisorun account with this address, which already has one.",
 			Button: "Sign in", Outro: "Forgot your password? Reset it from the sign-in page. If this wasn't you, ignore this email."},
 	},
 	emailPasswordChanged: {
 		i18n.FR: {Subject: "Votre mot de passe a été modifié", Title: "Mot de passe modifié",
-			Intro:  "Bonjour {{.Name}}, le mot de passe de votre compte betorun vient d'être modifié. Vos autres sessions ont été fermées.",
+			Intro:  "Bonjour {{.Name}}, le mot de passe de votre compte Bisorun vient d'être modifié. Vos autres sessions ont été fermées.",
 			Button: "Me connecter", Outro: "Si vous n'êtes pas à l'origine de ce changement, réinitialisez votre mot de passe immédiatement."},
 		i18n.EN: {Subject: "Your password was changed", Title: "Password changed",
-			Intro:  "Hello {{.Name}}, the password of your betorun account was just changed. Your other sessions were signed out.",
+			Intro:  "Hello {{.Name}}, the password of your Bisorun account was just changed. Your other sessions were signed out.",
 			Button: "Sign in", Outro: "If you did not make this change, reset your password immediately."},
 	},
 }
@@ -162,14 +162,14 @@ var textLayout = texttemplate.Must(texttemplate.New("text").Parse(`{{.Title}}
 
 {{.Outro}}
 
-— betorun
+— Bisorun
 `))
 
 var htmlLayout = htmltemplate.Must(htmltemplate.New("html").Parse(`<!doctype html>
 <html lang="{{.Lang}}"><body style="margin:0;padding:24px;background:#f6f4f2;font-family:'IBM Plex Sans',Arial,sans-serif;color:#1d1a19">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;padding:32px">
-<tr><td style="font-size:20px;font-weight:600;color:#7A1F3D;padding-bottom:16px">betorun</td></tr>
+<tr><td style="font-size:20px;font-weight:600;color:#7A1F3D;padding-bottom:16px">Bisorun</td></tr>
 <tr><td style="font-size:18px;font-weight:600;padding-bottom:12px">{{.Title}}</td></tr>
 <tr><td style="font-size:15px;line-height:1.5;padding-bottom:24px">{{.Intro}}</td></tr>
 <tr><td style="padding-bottom:24px"><a href="{{.Link}}" style="display:inline-block;background:#7A1F3D;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:600">{{.Button}}</a></td></tr>
