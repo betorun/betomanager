@@ -22,6 +22,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
+	"k8s.io/client-go/util/retry"
 
 	"github.com/thekrauss/kubemanager/internal/infrastructure/helm"
 	k8sprovider "github.com/thekrauss/kubemanager/internal/infrastructure/kubernetes"
@@ -609,17 +610,23 @@ func (s *WorkloadService) cluster(ctx context.Context, w *domain.Workload) (*k8s
 	return kube, nil
 }
 
+// Relit et réessaie sur conflit : juste après un arrêt, le contrôleur des
+// deployments réécrit l'objet (statut) entre GetScale et UpdateScale, et
+// l'écriture portant l'ancienne resourceVersion est refusée (« the object
+// has been modified »), ce qui faisait échouer Start en 500.
 func scaleTo(ctx context.Context, kube kubernetes.Interface, w *domain.Workload, replicas int32) error {
-	scale, err := kube.AppsV1().Deployments(w.Namespace).GetScale(ctx, w.Name, metav1.GetOptions{})
-	if err != nil {
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		scale, err := kube.AppsV1().Deployments(w.Namespace).GetScale(ctx, w.Name, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		if scale.Spec.Replicas == replicas {
+			return nil
+		}
+		scale.Spec.Replicas = replicas
+		_, err = kube.AppsV1().Deployments(w.Namespace).UpdateScale(ctx, w.Name, scale, metav1.UpdateOptions{})
 		return err
-	}
-	if scale.Spec.Replicas == replicas {
-		return nil
-	}
-	scale.Spec.Replicas = replicas
-	_, err = kube.AppsV1().Deployments(w.Namespace).UpdateScale(ctx, w.Name, scale, metav1.UpdateOptions{})
-	return err
+	})
 }
 
 func (s *WorkloadService) newHelmActionConfig(cfg *rest.Config, namespace string) (*action.Configuration, error) {
