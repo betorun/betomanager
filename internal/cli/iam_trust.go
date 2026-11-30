@@ -223,7 +223,7 @@ func githubSnippet(c ciSetup) string {
 	}
 	return trigger + `
 permissions:
-  id-token: write   # jeton OIDC du job, échangé contre un jeton betorun
+  id-token: write   # jeton OIDC du job, échangé contre un jeton Bisorun
   contents: read
 
 jobs:

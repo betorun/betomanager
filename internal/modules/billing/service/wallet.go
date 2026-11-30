@@ -203,7 +203,7 @@ func (s *Service) CreateTopup(ctx context.Context, org uuid.UUID, req domain.Top
 		return nil, err
 	}
 	p, err := s.Payments.Create(ctx, xykpay.Charge{Amount: req.Amount, Currency: c.Currency, Phone: phone, Operator: req.Operator,
-		Description: "Recharge betorun", Reference: domain.TopupReference(t.ID)}, t.ID.String())
+		Description: "Recharge Bisorun", Reference: domain.TopupReference(t.ID)}, t.ID.String())
 	if err != nil {
 		code := "PAYMENT_UNAVAILABLE"
 		var apiErr *xykpay.APIError

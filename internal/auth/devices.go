@@ -72,12 +72,12 @@ func (d *Devices) Seen(ctx context.Context, userID uuid.UUID, kind, userAgent st
 }
 
 // DescribeDevice : empreinte (hachée) et libellé lisible (« Chrome · Windows »,
-// « CLI betorun · Linux »).
+// « CLI Bisorun · Linux »).
 func DescribeDevice(kind, userAgent string) (fingerprint, label string) {
 	ua := strings.ToLower(userAgent)
 	client := browserOf(ua)
 	if kind == KindCLI || strings.HasPrefix(ua, "betorun-cli") {
-		kind, client = KindCLI, "CLI betorun"
+		kind, client = KindCLI, "CLI Bisorun"
 	}
 	if kind == KindMobile {
 		client = "App back-office"

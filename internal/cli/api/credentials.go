@@ -170,7 +170,7 @@ func KeyFileSource(path string) (TokenSource, error) {
 		return nil, fmt.Errorf("%s %s: %w", i18n.T("creds.key_file"), path, err)
 	}
 	if f.Type != keyFileType || f.KeyID == "" || f.Principal == "" || f.TokenURI == "" {
-		return nil, fmt.Errorf("key file %s: not a betorun service account key", path)
+		return nil, fmt.Errorf("key file %s: not a Bisorun service account key", path)
 	}
 	block, _ := pem.Decode([]byte(f.PrivateKey))
 	if block == nil {

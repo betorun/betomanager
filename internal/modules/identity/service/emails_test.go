@@ -34,7 +34,7 @@ func TestNewDeviceEmail(t *testing.T) {
 	msg, err := renderEmailWith(ctx, emailNewDevice, "awa@x.test", "Awa", "https://c/settings#sessions",
 		map[string]string{"Device": "<b>Firefox</b> · Linux", "IP": "41.82.1.2", "When": whenText(ctx, time.Date(2026, 11, 19, 22, 5, 0, 0, time.UTC))})
 	require.NoError(t, err)
-	assert.Equal(t, "Nouvelle connexion à votre compte betorun", msg.Subject)
+	assert.Equal(t, "Nouvelle connexion à votre compte Bisorun", msg.Subject)
 	assert.Contains(t, msg.Text, "Firefox")
 	assert.Contains(t, msg.Text, "41.82.1.2")
 	assert.Contains(t, msg.Text, "le 19/11/2026 à 22:05 UTC")
@@ -45,6 +45,6 @@ func TestLinkedEmailSubject(t *testing.T) {
 	msg, err := renderEmailWith(i18n.With(context.Background(), i18n.EN), emailIdentityLinked, "a@x.test", "", "https://c",
 		map[string]string{"Provider": providerTitle("github"), "Email": "a@users.noreply.github.com"})
 	require.NoError(t, err)
-	assert.Equal(t, "GitHub account linked to your betorun account", msg.Subject)
+	assert.Equal(t, "GitHub account linked to your Bisorun account", msg.Subject)
 	assert.True(t, strings.Contains(msg.Text, "Hello a,"))
 }

@@ -35,9 +35,9 @@ func TestTOTP_MatchSkewAndReplay(t *testing.T) {
 
 func TestTOTPURI(t *testing.T) {
 	uri := TOTPURI([]byte("12345678901234567890"), "awa@ex.sn")
-	assert.True(t, strings.HasPrefix(uri, "otpauth://totp/betorun:awa@ex.sn?"), uri)
+	assert.True(t, strings.HasPrefix(uri, "otpauth://totp/Bisorun:awa@ex.sn?"), uri)
 	assert.Contains(t, uri, "secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
-	assert.Contains(t, uri, "issuer=betorun")
+	assert.Contains(t, uri, "issuer=Bisorun")
 	assert.Equal(t, "GEZD GNBV GY3T QOJQ GEZD GNBV GY3T QOJQ", FormatTOTPSecret([]byte("12345678901234567890")))
 }
 

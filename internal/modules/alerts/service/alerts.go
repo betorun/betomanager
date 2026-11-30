@@ -260,11 +260,11 @@ var buildCopies = map[string]map[i18n.Locale]alertCopy{
 			"A build of project \"{{.Project}}\" could not start: no Dockerfile or known project type. The live version did not change.",
 			"View the build"}),
 	buildsDomain.FailureGitAccess: pair(
-		alertCopy{"Accès au dépôt perdu dans « {{.Project}} »", "betorun n'a plus accès au dépôt",
-			"Un build du projet « {{.Project}} » n'a pas pu lire le dépôt GitHub : l'accès accordé à betorun a été retiré. Reconnectez le dépôt depuis la console.",
+		alertCopy{"Accès au dépôt perdu dans « {{.Project}} »", "Bisorun n'a plus accès au dépôt",
+			"Un build du projet « {{.Project}} » n'a pas pu lire le dépôt GitHub : l'accès accordé à Bisorun a été retiré. Reconnectez le dépôt depuis la console.",
 			"Voir le build"},
-		alertCopy{"Repository access lost in \"{{.Project}}\"", "betorun lost access to the repository",
-			"A build of project \"{{.Project}}\" could not read the GitHub repository: the access granted to betorun was removed. Reconnect the repository from the console.",
+		alertCopy{"Repository access lost in \"{{.Project}}\"", "Bisorun lost access to the repository",
+			"A build of project \"{{.Project}}\" could not read the GitHub repository: the access granted to Bisorun was removed. Reconnect the repository from the console.",
 			"View the build"}),
 	buildsDomain.FailureInternal: pair(
 		alertCopy{"Build interrompu dans « {{.Project}} »", "Le build a été interrompu",
@@ -289,14 +289,14 @@ var textLayout = texttemplate.Must(texttemplate.New("text").Parse(`{{.Title}}
 {{.UnsubscribeText}} : {{.Unsubscribe}}
 {{- end}}
 
-— betorun
+— Bisorun
 `))
 
 var htmlLayout = htmltemplate.Must(htmltemplate.New("html").Parse(`<!doctype html>
 <html lang="{{.Lang}}"><body style="margin:0;padding:24px;background:#f6f4f2;font-family:'IBM Plex Sans',Arial,sans-serif;color:#1d1a19">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;padding:32px">
-<tr><td style="font-size:20px;font-weight:600;color:#7A1F3D;padding-bottom:16px">betorun</td></tr>
+<tr><td style="font-size:20px;font-weight:600;color:#7A1F3D;padding-bottom:16px">Bisorun</td></tr>
 <tr><td style="font-size:18px;font-weight:600;padding-bottom:12px">{{.Title}}</td></tr>
 <tr><td style="font-size:15px;line-height:1.5;padding-bottom:8px">{{.Greeting}}</td></tr>
 <tr><td style="font-size:15px;line-height:1.5;padding-bottom:24px">{{.Body}}</td></tr>

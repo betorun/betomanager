@@ -284,8 +284,8 @@
   "en": "Add a service (Redis via Valkey, MariaDB, Meilisearch)"
  },
  {
-  "fr": "Services additionnels (Redis via Valkey, MariaDB, Meilisearch) : installés et surveillés par betorun, joignables seulement depuis les conteneurs du projet.",
-  "en": "Additional services (Redis via Valkey, MariaDB, Meilisearch): installed and monitored by betorun, reachable only from the project's containers."
+  "fr": "Services additionnels (Redis via Valkey, MariaDB, Meilisearch) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.",
+  "en": "Additional services (Redis via Valkey, MariaDB, Meilisearch): installed and monitored by Bisorun, reachable only from the project's containers."
  },
  {
   "fr": "Relancer une base arrêtée (prête en une minute environ)",
@@ -512,8 +512,8 @@
   "en": "API key of a service account."
  },
  {
-  "fr": "Clé publique PEM à enregistrer (la clé privée ne quitte pas le client). Vide : betorun génère la paire et remet la clé privée une seule fois.",
-  "en": "PEM public key to register (the private key never leaves the client). If empty, betorun generates the pair and returns the private key once."
+  "fr": "Clé publique PEM à enregistrer (la clé privée ne quitte pas le client). Vide : Bisorun génère la paire et remet la clé privée une seule fois.",
+  "en": "PEM public key to register (the private key never leaves the client). If empty, Bisorun generates the pair and returns the private key once."
  },
  {
   "fr": "Clés API personnelles",
@@ -2168,8 +2168,8 @@
   "en": "Move to a newer version (the service restarts; never goes back)"
  },
  {
-  "fr": "Services additionnels (Redis via Valkey…) : installés et surveillés par betorun, joignables seulement depuis les conteneurs du projet.",
-  "en": "Additional services (Redis via Valkey…): installed and monitored by betorun, reachable only from the project's containers."
+  "fr": "Services additionnels (Redis via Valkey…) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.",
+  "en": "Additional services (Redis via Valkey…): installed and monitored by Bisorun, reachable only from the project's containers."
  },
  {
   "fr": "Supprimer un service et son disque (les conteneurs branchés gardent leur variable)",
@@ -2700,8 +2700,8 @@
   "en": "Mark a ticket as resolved"
  },
  {
-  "fr": "Demandes à l'équipe betorun : questions, facturation, abus, demandes (port 25, déblocage d'adresse…).",
-  "en": "Requests to the betorun team: questions, billing, abuse, requests (port 25, address unblocking…)."
+  "fr": "Demandes à l'équipe Bisorun : questions, facturation, abus, demandes (port 25, déblocage d'adresse…).",
+  "en": "Requests to the Bisorun team: questions, billing, abuse, requests (port 25, address unblocking…)."
  },
  {
   "fr": "Support client",
@@ -3100,8 +3100,8 @@
   "en": "Scheduled automatic renewal"
  },
  {
-  "fr": "Accès de l'équipe betorun sur l'organisation : demandes, accès ouverts, passés",
-  "en": "betorun team access to the organization: requests, open access, past access"
+  "fr": "Accès de l'équipe Bisorun sur l'organisation : demandes, accès ouverts, passés",
+  "en": "Bisorun team access to the organization: requests, open access, past access"
  },
  {
   "fr": "Accepter une demande d'accès de l'équipe (durée de 1 à 24 h)",
@@ -3148,12 +3148,12 @@
   "en": "Assistance access"
  },
  {
-  "fr": "Accès d'assistance de l'équipe betorun",
-  "en": "betorun team assistance access"
+  "fr": "Accès d'assistance de l'équipe Bisorun",
+  "en": "Bisorun team assistance access"
  },
  {
-  "fr": "Accès temporaires de l'équipe betorun à l'organisation : demandes, accès ouverts, révocation.",
-  "en": "Temporary access of the betorun team to the organization: requests, open access, revocation."
+  "fr": "Accès temporaires de l'équipe Bisorun à l'organisation : demandes, accès ouverts, révocation.",
+  "en": "Temporary access of the Bisorun team to the organization: requests, open access, revocation."
  },
  {
   "fr": "Ticket concerné",
