@@ -1,8 +1,7 @@
 #!/bin/sh
 # shellcheck shell=busybox
-# push <nom> : chiffre l'entrée standard pour BACKUP_AGE_RECIPIENT et l'envoie au
-# fil de l'eau sous <nom>. Rien en clair sur disque. Seule la clé publique est ici :
-# ce conteneur peut chiffrer, jamais relire.
+# push <nom> : chiffre l'entrée standard pour BACKUP_AGE_RECIPIENT et l'envoie sous
+# <nom>. Seule la clé publique est ici : ce conteneur peut chiffrer, jamais relire.
 set -eu -o pipefail
 name="${1:?objet manquant}"
 : "${BACKUP_AGE_RECIPIENT:?}"
@@ -18,10 +17,15 @@ if [ -z "$remote" ]; then
   remote=":s3:${BACKUP_BUCKET:?}"
 fi
 
-# Clé en écriture seule : ni contrôle du bucket ni relecture après envoi.
-# Parts de 32 Mio : flux de taille inconnue jusqu'à 320 Gio, 64 Mio de mémoire.
-age -r "$BACKUP_AGE_RECIPIENT" \
-  | rclone --config "" rcat \
-      --s3-no-check-bucket --s3-no-head \
-      --s3-chunk-size 32M --s3-upload-concurrency 2 \
-      "$remote/$name"
+# Clé en écriture seule : aucune lecture possible dans le bucket. Un envoi en
+# flux (rclone rcat, taille inconnue) relit l'objet à la fin pour connaître sa
+# taille : refusé (403). On chiffre donc d'abord dans un fichier (déjà chiffré,
+# jamais en clair sur disque), puis on l'envoie avec une taille connue, sans
+# lire la destination ni l'objet envoyé.
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+age -r "$BACKUP_AGE_RECIPIENT" -o "$tmp"
+rclone --config "" copyto \
+  --no-check-dest --s3-no-check-bucket --s3-no-head \
+  --s3-chunk-size 32M --s3-upload-concurrency 2 \
+  "$tmp" "$remote/$name"
