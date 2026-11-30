@@ -411,7 +411,23 @@ ensure_admin_client() {
   else
     log "Admin client ${clientId} already exists (${uuid})"
   fi
+  ensure_admin_api_scope "$realm" "$uuid"
   echo "$uuid"
+}
+
+# Keycloak 26.8.2 et suivants : l'API d'administration n'accepte que les
+# jetons portant le scope intégré kc-admin-api (et l'audience qu'il ajoute).
+# Rien à faire sur une version qui ne le connaît pas.
+ensure_admin_api_scope() {
+  local realm="$1" client_uuid="$2" scope_id
+  scope_id="$(api GET "/admin/realms/${realm}/client-scopes" | jq -r '.[] | select(.name == "kc-admin-api") | .id')"
+  [ -n "$scope_id" ] || return 0
+  if api GET "/admin/realms/${realm}/clients/${client_uuid}/default-client-scopes" |
+    jq -e --arg id "$scope_id" 'any(.[]; .id == $id)' >/dev/null; then
+    return 0
+  fi
+  log "Adding default client scope kc-admin-api to the admin client"
+  api PUT "/admin/realms/${realm}/clients/${client_uuid}/default-client-scopes/${scope_id}" >/dev/null
 }
 
 # Client de la CLI. Public (pas de secret dans un binaire distribué).

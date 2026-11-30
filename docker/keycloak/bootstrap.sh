@@ -5,6 +5,14 @@
 set -eu
 apk add --no-cache --quiet bash curl jq
 
+# « Prêt » n'est pas « disponible » : au premier démarrage, Keycloak 26 répond
+# 503 quelques secondes de plus, le temps de créer le realm master.
+i=0
+until curl -fsS -o /dev/null "$KEYCLOAK_BASE_URL/realms/master/.well-known/openid-configuration"; do
+  i=$((i + 1)); [ "$i" -lt 60 ] || { echo "Keycloak indisponible après 2 min" >&2; exit 1; }
+  sleep 2
+done
+
 # La sortie du script d'origine contient le secret du client admin : on la coupe.
 bash /bootstrap/bootstrap_platform.sh >/dev/null
 

@@ -65,7 +65,8 @@ x-app-env: &app-env
   KUBEMANAGER_SERVER_ALLOWED_ORIGINS: https://${CONSOLE_HOST:?}
   KUBEMANAGER_SERVER_TRUSTED_PROXIES: 172.30.0.10,172.30.0.11
   KUBEMANAGER_FRONTEND_URL: https://${CONSOLE_HOST:?}
-  # Liens des e-mails à l'équipe : back-office ouvert par tunnel SSH.
+  # Liens des e-mails à l'équipe : back-office servi sur le réseau privé de
+  # l'équipe (BACKOFFICE_HOST, Tailscale), sinon ouvert par tunnel SSH.
   KUBEMANAGER_FRONTEND_PLATFORM_URL: ${PLATFORM_CONSOLE_URL:-http://localhost:3001}
   KUBEMANAGER_RATE_LIMIT_ENABLED: "true"
   KUBEMANAGER_RATE_LIMIT_LIMIT: ${RATE_LIMIT_PER_MINUTE:-600}
@@ -341,11 +342,12 @@ services:
   # est aussi l'émetteur des jetons, qui ne sortent jamais du backend.
   keycloak:
     <<: *service
-    image: quay.io/keycloak/keycloak:25.0.6
+    image: quay.io/keycloak/keycloak:26.8.2
     command: ["start"]
     environment:
-      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN_USER:?}
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      # Compte du realm master, créé au premier démarrage seulement.
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://k8sdb:5432/keycloak
       KC_DB_USERNAME: keycloak
@@ -403,14 +405,15 @@ services:
 
   centrifugo:
     <<: *service
-    image: centrifugo/centrifugo:v5.4.9
+    image: centrifugo/centrifugo:v6.10.3
     command: ["centrifugo", "-c", "/etc/centrifugo/config.json"]
     environment:
-      CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:?}
-      CENTRIFUGO_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_HMAC_SECRET:?}
+      # Noms de la v6 (CENTRIFUGO_<chemin de l'option>) ; config au format v6.
+      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:?}
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_HMAC_SECRET:?}
       # Console des clients, et back-office de l'équipe lancé sur son poste
       # (tunnel SSH, deploy/README.txt 7 sexies) : jetons exigés dans les deux cas.
-      CENTRIFUGO_ALLOWED_ORIGINS: https://${CONSOLE_HOST:?} http://localhost:3001
+      CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: https://${CONSOLE_HOST:?} https://${BACKOFFICE_HOST:-localhost} http://localhost:3001
     volumes:
       - ./docker/centrifugo/config.prod.json:/etc/centrifugo/config.json:ro
     ulimits:
@@ -583,10 +586,11 @@ services:
       backend:
       outbound:
 
-  # API du back-office (routes /admin, connexion, IAM), à la demande :
-  #   deploy/compose.sh --profile admin up -d api-platform
-  # Port sur la boucle locale seulement (jamais ouvert au monde) ; la console
-  # de l'équipe tourne sur son poste (npm run dev:platform, tunnel SSH).
+  # API du back-office (routes /admin, connexion, IAM) et sa console :
+  #   deploy/compose.sh --profile admin up -d api-platform console-platform
+  # Ports sur la boucle locale seulement (jamais ouverts au monde) ; Tailscale
+  # les sert à l'équipe sous https://BACKOFFICE_HOST (deploy/README.txt,
+  # 7 sexies) : « / » vers la console, « /kmanager » vers cette API.
   api-platform:
     <<: *service
     profiles: [admin]
@@ -597,8 +601,11 @@ services:
       KUBEMANAGER_DATABASE_SKIP_MIGRATIONS: "true"
       KUBEMANAGER_DATABASE_MAX_OPEN_CONNS: "5"
       KUBEMANAGER_DATABASE_MAX_IDLE_CONNS: "2"
-      KUBEMANAGER_SERVER_ALLOWED_ORIGINS: http://localhost:3001,http://127.0.0.1:3001
-      KUBEMANAGER_FRONTEND_URL: http://localhost:3001
+      KUBEMANAGER_SERVER_ALLOWED_ORIGINS: https://${BACKOFFICE_HOST:-localhost},http://localhost:3001,http://127.0.0.1:3001
+      KUBEMANAGER_FRONTEND_URL: ${PLATFORM_CONSOLE_URL:-http://localhost:3001}
+      # Console du back-office (172.30.0.12) : elle transmet l'adresse de la
+      # personne (sessions, limites de tentatives).
+      KUBEMANAGER_SERVER_TRUSTED_PROXIES: 172.30.0.10,172.30.0.11,172.30.0.12
       KUBEMANAGER_COMPUTE_ORDERING_ENABLED: ${COMPUTE_ORDERING_ENABLED:-false}
       GOMEMLIMIT: 300MiB
     ports:
@@ -619,6 +626,40 @@ services:
     networks:
       backend:
       outbound:
+
+  # Console du back-office : image construite avec NEXT_PUBLIC_CONSOLE=platform
+  # et NEXT_PUBLIC_API_BASE_URL=/kmanager/v1 (même origine que la console).
+  # Le navigateur passe par Tailscale ; le serveur de la console appelle
+  # l'API du back-office directement sur le réseau interne.
+  console-platform:
+    <<: *service
+    profiles: [admin]
+    image: ${CONSOLE_PLATFORM_IMAGE:?}
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      NODE_OPTIONS: --max-old-space-size=256
+      API_INTERNAL_BASE_URL: http://api-platform:8080/kmanager/v1
+      CSP_CONNECT_SRC: wss://${REALTIME_HOST:?}
+    ports:
+      - "127.0.0.1:3001:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/robots.txt').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      api-platform:
+        condition: service_healthy
+    cap_drop: [ALL]
+    mem_limit: 384m
+    networks:
+      backend:
+        ipv4_address: 172.30.0.12
+      # Réseau non interne : seul moyen de publier le port sur la boucle locale.
+      backoffice:
 
   # static-edge (sites statiques) tourne dans le cluster du serveur 2, derrière
   # Traefik : deploy/k8s/static-edge.yaml. Il lit la table des sites par l'API
@@ -793,3 +834,4 @@ networks:
         - subnet: 172.30.0.0/24
   public:
   outbound:
+  backoffice:
