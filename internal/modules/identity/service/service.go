@@ -15,6 +15,7 @@ import (
 	"github.com/thekrauss/kubemanager/internal/auth/sso"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/mail"
 
+	"github.com/thekrauss/kubemanager/internal/core/background"
 	"github.com/thekrauss/kubemanager/internal/core/cache"
 	"github.com/thekrauss/kubemanager/internal/modules/auth/domain"
 	authrepos "github.com/thekrauss/kubemanager/internal/modules/auth/repository"
@@ -38,13 +39,10 @@ var (
 	ErrMFANotConfigured           = errors.New("two-factor authentication is not configured on this platform")
 	ErrDeviceLoginDisabled        = errors.New("CLI login (device flow) is not enabled on this platform")
 	ErrCLIRedirectURI             = errors.New("CLI redirect_uri must be http://127.0.0.1:<port>/callback")
+	// ErrMobileNeedsMFA : l'application mobile du back-office exige un second
+	// facteur actif (ADR 0020 §4).
+	ErrMobileNeedsMFA = errors.New("set up two-factor authentication before connecting the mobile app")
 )
-
-// validProviders : nom exposé → alias IDP configuré dans Keycloak (voir bootstrap_platform.sh).
-var validProviders = map[string]string{
-	"google": "google",
-	"github": "github",
-}
 
 type BootstrapPrincipal struct {
 	KeycloakUserID string
@@ -139,12 +137,18 @@ type StateStore interface {
 }
 
 type Deps struct {
-	Keycloak          keycloakadmin.KeycloakClient
-	Users             authrepos.AuthRepository
-	Projects          projectsSvc.IProjectService
-	ProjectMembers    authrepos.AuthRepository
-	OIDCClientID      string
-	FrontendBaseURL   string
+	Keycloak        keycloakadmin.KeycloakClient
+	Users           authrepos.AuthRepository
+	Projects        projectsSvc.IProjectService
+	ProjectMembers  authrepos.AuthRepository
+	OIDCClientID    string
+	FrontendBaseURL string
+	// PlatformURL : console de l'équipe, qui porte la page d'autorisation de
+	// l'application mobile (vide : FrontendBaseURL).
+	PlatformURL string
+	// MobileRedirects : adresses de retour acceptées de l'application mobile
+	// du back-office (ADR 0020), comparées à l'identique.
+	MobileRedirects   []string
 	SocialRedirectURI string          // redirect URI par défaut pour les flux sociaux
 	Cache             cache.AuthCache // legacy — conservé pour compat (non utilisé pour state)
 	StateStore        StateStore      // store distribué du state CSRF (fix H9 : Redis)
@@ -163,6 +167,8 @@ type Deps struct {
 	Devices *auth.Devices
 	// SSO : connexion d'entreprise par organisation (nil : indisponible).
 	SSO *sso.Store
+	// Spawner : e-mails de sécurité suivis par l'arrêt (nil : goroutine simple).
+	Spawner background.Spawner
 }
 
 type service struct {
@@ -172,6 +178,8 @@ type service struct {
 	projectMembers    authrepos.AuthRepository
 	oidcClientID      string
 	frontendBaseURL   string
+	platformURL       string
+	mobileRedirects   map[string]bool
 	socialRedirectURI string
 	cache             cache.AuthCache
 	stateStore        StateStore
@@ -185,6 +193,7 @@ type service struct {
 	identities        *auth.Identities
 	devices           *auth.Devices
 	sso               *sso.Store
+	spawner           background.Spawner
 }
 
 func NewService(deps Deps) Service {
@@ -195,6 +204,8 @@ func NewService(deps Deps) Service {
 		projectMembers:    deps.ProjectMembers,
 		oidcClientID:      strings.TrimSpace(deps.OIDCClientID),
 		frontendBaseURL:   strings.TrimSpace(deps.FrontendBaseURL),
+		platformURL:       strings.TrimSpace(deps.PlatformURL),
+		mobileRedirects:   redirectSet(deps.MobileRedirects),
 		socialRedirectURI: strings.TrimSpace(deps.SocialRedirectURI),
 		cache:             deps.Cache,
 		stateStore:        deps.StateStore,
@@ -208,6 +219,7 @@ func NewService(deps Deps) Service {
 		identities:        deps.Identities,
 		devices:           deps.Devices,
 		sso:               deps.SSO,
+		spawner:           deps.Spawner,
 	}
 }
 
@@ -228,6 +240,9 @@ func (s *service) Bootstrap(ctx context.Context, principal BootstrapPrincipal, r
 	fullName := firstNonEmpty(strings.TrimSpace(req.FullName), strings.TrimSpace(keycloakUser.FullName), deriveDisplayName(email))
 	phoneNumber := firstNonEmpty(strings.TrimSpace(req.PhoneNumber), strings.TrimSpace(keycloakUser.PhoneNumber))
 	country := normalizeCountry(req.Country)
+	if country == "" { // pays donné à l'inscription, gardé dans l'annuaire
+		country = keycloakUser.Country
+	}
 	user, err := s.users.FindByKeycloakUserID(ctx, keycloakUserID)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err

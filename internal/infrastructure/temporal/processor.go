@@ -9,11 +9,10 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/rest"
-	metricsv1 "k8s.io/metrics/pkg/client/clientset/versioned"
 
 	"github.com/thekrauss/kubemanager/internal/core/configs"
 	idempotency "github.com/thekrauss/kubemanager/internal/infrastructure/idempotence"
+	k8sprovider "github.com/thekrauss/kubemanager/internal/infrastructure/kubernetes"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/objectstore"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/realtime"
 	authSvc "github.com/thekrauss/kubemanager/internal/modules/auth/service"
@@ -22,29 +21,35 @@ import (
 	projectActivities "github.com/thekrauss/kubemanager/internal/modules/projects/activities"
 	projectRepo "github.com/thekrauss/kubemanager/internal/modules/projects/repository"
 	projectWorkflows "github.com/thekrauss/kubemanager/internal/modules/projects/workflows"
+	"github.com/thekrauss/kubemanager/internal/modules/registries/pull"
 	siteActivities "github.com/thekrauss/kubemanager/internal/modules/sites/activities"
 	siteRepository "github.com/thekrauss/kubemanager/internal/modules/sites/repository"
 	siteWorkflows "github.com/thekrauss/kubemanager/internal/modules/sites/workflows"
+	storageActivities "github.com/thekrauss/kubemanager/internal/modules/storages3/activities"
 	workloadActivities "github.com/thekrauss/kubemanager/internal/modules/workloads/activities"
 	workloadRepository "github.com/thekrauss/kubemanager/internal/modules/workloads/repository"
-	"github.com/thekrauss/kubemanager/internal/modules/registries/pull"
 	workloadWorkflows "github.com/thekrauss/kubemanager/internal/modules/workloads/workflows"
 )
 
 type WorkerConfig struct {
-	Client       client.Client
-	Config       *configs.GlobalConfig
-	Logger       *zap.SugaredLogger
-	K8sClient    *kubernetes.Clientset
-	K8sConfig    *rest.Config
-	DB           *gorm.DB
-	RBACSvc      authSvc.IRBACService
-	Idempotency  idempotency.AtomicManager
-	Publisher    realtime.Publisher
-	ObjectStore  objectstore.Store                // nil si sites statiques désactivés
-	Builds       *buildActivities.Activities      // nil si builds désactivés
-	Pull         *pull.Secrets                    // nil sans cluster
-	Variables    workloadRepository.VariableStore
+	Client client.Client
+	Config *configs.GlobalConfig
+	Logger *zap.SugaredLogger
+	// K8sClient : cluster de la configuration (domaines de la passerelle).
+	K8sClient *kubernetes.Clientset
+	// Kube : clients du cluster de chaque projet (namespaces, Helm, Secrets).
+	Kube        k8sprovider.Resolver
+	DB          *gorm.DB
+	RBACSvc     authSvc.IRBACService
+	Idempotency idempotency.AtomicManager
+	Publisher   realtime.Publisher
+	ObjectStore objectstore.Store           // nil si sites statiques désactivés
+	Builds      *buildActivities.Activities // nil si builds désactivés
+	Pull        *pull.Secrets               // nil sans cluster
+	Variables   workloadRepository.VariableStore
+	// Storage : effacement des buckets d'un projet supprimé (Purger nil :
+	// stockage non configuré).
+	Storage *storageActivities.StorageActivities
 }
 
 type TemporalProcessor struct {
@@ -77,22 +82,16 @@ func (p *TemporalProcessor) Start() (<-chan error, error) {
 	worker.SetStickyWorkflowCacheSize(tc.StickyCacheSize)
 	w := worker.New(p.cfg.Client, tc.TaskQueue, workerOptions(tc))
 
-	metricsClient, err := metricsv1.NewForConfig(p.cfg.K8sConfig)
-	if err != nil {
-		return nil, fmt.Errorf("metrics client: %w", err)
-	}
-
 	projDBActs := &projectActivities.ProjectDBActivities{
 		Repo:         projectRepo.NewProjectRepository(p.cfg.DB),
 		WorkloadRepo: workloadRepository.NewWorkloadRepository(p.cfg.DB),
 		Logger:       p.cfg.Logger,
 	}
 	projK8sActs := &projectActivities.ProjectK8sActivities{
-		K8sClient:     p.cfg.K8sClient,
-		MetricsClient: metricsClient,
-		Logger:        p.cfg.Logger,
-		Rbac:          p.cfg.RBACSvc,
-		Idempotency:   p.cfg.Idempotency,
+		Kube:        p.cfg.Kube,
+		Logger:      p.cfg.Logger,
+		Rbac:        p.cfg.RBACSvc,
+		Idempotency: p.cfg.Idempotency,
 	}
 	workloadDBActs := &workloadActivities.WorkloadDBActivities{
 		DB:        p.cfg.DB,
@@ -101,8 +100,7 @@ func (p *TemporalProcessor) Start() (<-chan error, error) {
 		Publisher: p.cfg.Publisher,
 	}
 	helmActs := &workloadActivities.WorkloadActivities{
-		K8sConfig:   p.cfg.K8sConfig,
-		K8sClient:   p.cfg.K8sClient,
+		Kube:        p.cfg.Kube,
 		Idempotency: p.cfg.Idempotency,
 		Pull:        p.cfg.Pull,
 		Variables:   p.cfg.Variables,
@@ -141,6 +139,13 @@ func (p *TemporalProcessor) Start() (<-chan error, error) {
 			Logger: p.cfg.Logger,
 		})
 	}
+
+	// Toujours enregistrée : DeleteProjectWorkflow l'appelle.
+	storage := p.cfg.Storage
+	if storage == nil {
+		storage = &storageActivities.StorageActivities{}
+	}
+	p.registerActivities(w, storage)
 
 	if p.cfg.Builds != nil {
 		w.RegisterWorkflow(buildWorkflows.BuildImageWorkflow)

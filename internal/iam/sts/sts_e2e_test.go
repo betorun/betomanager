@@ -46,7 +46,11 @@ func db(t *testing.T) *gorm.DB {
 	if os.Getenv("IAM_E2E") == "" {
 		t.Skip("IAM_E2E not set")
 	}
-	d, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	target := dsn
+	if v := os.Getenv("IAM_E2E_DSN"); v != "" {
+		target = v
+	}
+	d, err := gorm.Open(postgres.Open(target), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	require.NoError(t, err)
 	return d
 }
@@ -235,6 +239,7 @@ func TestE2E_JWTBearerFlow(t *testing.T) {
 		assert.Equal(t, "invalid_grant", body["error"], name)
 	}
 	code, body = exchange("")
+	assert.Equal(t, http.StatusBadRequest, code)
 	assert.Equal(t, "invalid_request", body["error"])
 	form := url.Values{"grant_type": {"client_credentials"}}
 	req := httptest.NewRequest("POST", "/iam/token", strings.NewReader(form.Encode()))

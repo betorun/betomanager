@@ -4,6 +4,23 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/thekrauss/kubemanager/internal/core/apierr"
+	"github.com/thekrauss/kubemanager/internal/core/country"
+	egressDomain "github.com/thekrauss/kubemanager/internal/modules/egress/domain"
+	egressRepo "github.com/thekrauss/kubemanager/internal/modules/egress/repository"
+	orgDomain "github.com/thekrauss/kubemanager/internal/modules/organizations/domain"
+	vpcDomain "github.com/thekrauss/kubemanager/internal/modules/vpc/domain"
+
+	clustersDomain "github.com/thekrauss/kubemanager/internal/modules/clusters/domain"
+	clustersRepo "github.com/thekrauss/kubemanager/internal/modules/clusters/repository"
+	clustersSvc "github.com/thekrauss/kubemanager/internal/modules/clusters/service"
+	"github.com/thekrauss/kubemanager/internal/modules/compute"
+	computeDomain "github.com/thekrauss/kubemanager/internal/modules/compute/domain"
+	legalDomain "github.com/thekrauss/kubemanager/internal/modules/legal/domain"
+	mailSvc "github.com/thekrauss/kubemanager/internal/modules/mail/service"
+	statusDomain "github.com/thekrauss/kubemanager/internal/modules/status/domain"
+	supportDomain "github.com/thekrauss/kubemanager/internal/modules/support/domain"
+
 	"github.com/thekrauss/kubemanager/internal/auth/sso"
 	sitesDomain "github.com/thekrauss/kubemanager/internal/modules/sites/domain"
 	workloadsSvc "github.com/thekrauss/kubemanager/internal/modules/workloads/service"
@@ -36,6 +53,9 @@ type ErrorBody struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Error   string `json:"error"`
+	// Reason : code machine stable (jamais traduit) quand deux refus
+	// partagent le même code ; le client compare celui-ci, jamais message.
+	Reason string `json:"reason,omitempty"`
 }
 
 type sentinelMapping struct {
@@ -117,6 +137,9 @@ var sentinelErrors = []sentinelMapping{
 	{workloadsDomain.ErrInvalidTimeZone, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{workloadsDomain.ErrMaxDuration, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{workloadsDomain.ErrStartupTimeout, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{workloadsDomain.ErrInvalidHealthPath, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	// Le détail dit quel port pose problème.
+	{workloadsDomain.ErrInvalidExtraPorts, http.StatusBadRequest, betoerrors.CodeInvalidInput, true},
 	{githubDomain.ErrDisabled, http.StatusNotFound, "GITHUB_DISABLED", false},
 	{githubDomain.ErrStateInvalid, http.StatusBadRequest, "GITHUB_STATE_INVALID", false},
 	{githubDomain.ErrCodeRequired, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
@@ -157,6 +180,7 @@ var sentinelErrors = []sentinelMapping{
 	{identitySvc.ErrIdentityServiceUnavailable, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", false},
 	{identitySvc.ErrMFANotConfigured, http.StatusConflict, "FAILED_PRECONDITION", false},
 	{identitySvc.ErrCLIRedirectURI, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{identitySvc.ErrMobileNeedsMFA, http.StatusConflict, "MFA_NOT_ENROLLED", false},
 	{identitySvc.ErrDeviceLoginDisabled, http.StatusNotImplemented, "UNIMPLEMENTED", false},
 
 	{authSvc.ErrUserAPIKeysRetired, http.StatusGone, "GONE", false},
@@ -218,6 +242,149 @@ var sentinelErrors = []sentinelMapping{
 	{iam.ErrDenyPolicyEtag, http.StatusConflict, "ABORTED", false},
 	{iam.ErrDenyPolicyLockout, http.StatusConflict, "FAILED_PRECONDITION", false},
 	{iam.ErrInvalidDenyPermission, http.StatusBadRequest, betoerrors.CodeInvalidInput, true},
+	{mailSvc.ErrNotSuppressed, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{mailSvc.ErrNoSuppressions, http.StatusServiceUnavailable, "UNAVAILABLE", false},
+	// Conditions de vente et politique d'usage (docs/modules/legal.md).
+	// Support (docs/modules/support.md).
+	{supportDomain.ErrTicketNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{supportDomain.ErrMacroNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{supportDomain.ErrAttachmentNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{supportDomain.ErrInvalidSubject, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrInvalidDescription, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrInvalidBody, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrInvalidStatus, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrInvalidPriority, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrInvalidCategory, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrInvalidTags, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrInvalidResource, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrProjectNotInOrg, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrInvalidAssignee, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrInvalidMacro, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrMessageNotOnTicket, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrAttachmentMissing, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{supportDomain.ErrTicketClosed, http.StatusConflict, "TICKET_CLOSED", false},
+	{supportDomain.ErrAttachmentTooLarge, http.StatusRequestEntityTooLarge, "ATTACHMENT_TOO_LARGE", false},
+	{supportDomain.ErrAttachmentType, http.StatusBadRequest, "ATTACHMENT_TYPE_NOT_ALLOWED", false},
+	{supportDomain.ErrAttachmentLimit, http.StatusConflict, "ATTACHMENT_LIMIT", false},
+	{supportDomain.ErrAttachmentsUnavailable, http.StatusServiceUnavailable, "ATTACHMENTS_UNAVAILABLE", false},
+	{legalDomain.ErrUnknownKind, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{legalDomain.ErrDocumentNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{legalDomain.ErrNotDraft, http.StatusConflict, "LEGAL_VERSION_PUBLISHED", false},
+	{legalDomain.ErrDraftExists, http.StatusConflict, "LEGAL_DRAFT_EXISTS", false},
+	{legalDomain.ErrInvalidDocument, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{legalDomain.ErrDocumentTooLong, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{legalDomain.ErrNothingToCopy, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{legalDomain.ErrInvalidLegalQuery, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{legalDomain.ErrNotCurrent, http.StatusConflict, "LEGAL_VERSION_NOT_CURRENT", false},
+	{legalDomain.ErrTermsNotAccepted, http.StatusConflict, "TERMS_NOT_ACCEPTED", false},
+	// Page de statut (docs/modules/status.md).
+	{statusDomain.ErrIncidentNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{statusDomain.ErrIncidentResolved, http.StatusConflict, "INCIDENT_RESOLVED", false},
+	{statusDomain.ErrInvalidIncident, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{statusDomain.ErrIncidentTooLong, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{statusDomain.ErrInvalidImpact, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{statusDomain.ErrInvalidStatus, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{statusDomain.ErrInvalidComponents, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{statusDomain.ErrInvalidWindow, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{statusDomain.ErrInvalidStatusUpdate, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrClusterNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{clustersDomain.ErrClusterExists, http.StatusConflict, "ALREADY_EXISTS", false},
+	{clustersDomain.ErrInvalidClusterID, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrInvalidProvider, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrInvalidDistribution, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrInvalidState, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrInvalidRegion, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrNameTooLong, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrNotesTooLong, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrDefaultCluster, http.StatusConflict, "DEFAULT_CLUSTER", false},
+	{clustersDomain.ErrDisabledDefault, http.StatusConflict, "CLUSTER_DISABLED", false},
+	{clustersDomain.ErrClusterUnreachable, http.StatusUnprocessableEntity, "CLUSTER_UNREACHABLE", false},
+	{clustersDomain.ErrAccessDenied, http.StatusUnprocessableEntity, "CLUSTER_ACCESS_DENIED", false},
+	{clustersDomain.ErrNoClusterInRegion, http.StatusConflict, "NO_CAPACITY_IN_REGION", false},
+	{clustersDomain.ErrInvalidRegionCode, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrUnknownRegion, http.StatusBadRequest, "UNKNOWN_REGION", false},
+	{clustersDomain.ErrRegionExists, http.StatusConflict, "REGION_EXISTS", false},
+	{clustersDomain.ErrRegionInUse, http.StatusConflict, "REGION_IN_USE", false},
+	{clustersDomain.ErrInvalidRegionZone, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrInvalidRegionCity, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrInvalidProbeURL, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersSvc.ErrNoRegionStore, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", false},
+	{country.ErrInvalid, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{orgDomain.ErrNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{clustersDomain.ErrClusterHasProjects, http.StatusConflict, "CLUSTER_HAS_PROJECTS", false},
+	{clustersDomain.ErrInvalidSetting, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrInvalidEgressGateway, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	// VPC (ADR 0019) : codes sans rien de la mise en œuvre.
+	{vpcDomain.ErrUnavailable, http.StatusServiceUnavailable, "VPC_UNAVAILABLE", false},
+	{vpcDomain.ErrRegionMismatch, http.StatusConflict, "VPC_REGION_MISMATCH", false},
+	{vpcDomain.ErrRangeExhausted, http.StatusConflict, "VPC_RANGE_EXHAUSTED", false},
+	{vpcDomain.ErrNotAttached, http.StatusNotFound, "VPC_NOT_ATTACHED", false},
+	{vpcDomain.ErrVPSNotReady, http.StatusConflict, "VPS_NOT_READY", false},
+	{vpcDomain.ErrInvalidEnrollment, http.StatusBadRequest, "VPC_ENROLLMENT_INVALID", false},
+	{vpcDomain.ErrNotEnrollable, http.StatusConflict, "VPC_ENROLLMENT_NOT_NEEDED", false},
+	{vpcDomain.ErrInvalidPublicKey, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{vpcDomain.ErrTooManyRules, http.StatusBadRequest, "FIREWALL_TOO_MANY_RULES", false},
+	{vpcDomain.ErrInvalidRule, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{vpcDomain.ErrInvalidMonth, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{egressDomain.ErrAddressNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{egressDomain.ErrProjectNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{egressDomain.ErrAddressExists, http.StatusConflict, "ALREADY_EXISTS", false},
+	{egressDomain.ErrInvalidAddress, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{egressDomain.ErrInvalidNode, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{egressDomain.ErrNotesTooLong, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{egressDomain.ErrAddressInUse, http.StatusConflict, "EGRESS_ADDRESS_IN_USE", false},
+	{egressDomain.ErrNoGateway, http.StatusConflict, "EGRESS_NOT_OFFERED", false},
+	{egressDomain.ErrNoFreeAddress, http.StatusConflict, "EGRESS_NONE_FREE", false},
+	{egressDomain.ErrAlreadyHasAddress, http.StatusConflict, "EGRESS_ALREADY_ASSIGNED", false},
+	{egressDomain.ErrNoAddress, http.StatusNotFound, "EGRESS_NONE", false},
+	{egressRepo.ErrGatewayMissing, http.StatusServiceUnavailable, "EGRESS_GATEWAY_MISSING", false},
+	{egressRepo.ErrUnknownCluster, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{clustersDomain.ErrAgentImageMissing, http.StatusBadRequest, "AGENT_IMAGE_MISSING", false},
+	{clustersDomain.ErrInvalidAgentImage, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{clustersDomain.ErrAgentAPIURLMissing, http.StatusServiceUnavailable, "UNAVAILABLE", false},
+	{clustersDomain.ErrAgentKeysUnavailable, http.StatusServiceUnavailable, "UNAVAILABLE", false},
+	{clustersDomain.ErrAdminRequired, http.StatusUnprocessableEntity, "CLUSTER_ADMIN_REQUIRED", false},
+	{clustersDomain.ErrPlatformTokenPending, http.StatusGatewayTimeout, "CLUSTER_TOKEN_PENDING", false},
+	{clustersDomain.ErrClusterDisabled, http.StatusConflict, "CLUSTER_DISABLED", false},
+	{clustersRepo.ErrKubeconfigInvalid, http.StatusBadRequest, "KUBECONFIG_INVALID", false},
+	{clustersRepo.ErrKubeconfigExec, http.StatusBadRequest, "KUBECONFIG_EXEC_FORBIDDEN", false},
+	{clustersRepo.ErrKubeconfigFiles, http.StatusBadRequest, "KUBECONFIG_FILES_FORBIDDEN", false},
+	{clustersRepo.ErrKubeconfigHTTPS, http.StatusBadRequest, "KUBECONFIG_HTTPS_REQUIRED", false},
+	{clustersRepo.ErrKubeconfigNoContext, http.StatusBadRequest, "KUBECONFIG_INVALID", false},
+	{clustersRepo.ErrKubeconfigNoCredentials, http.StatusBadRequest, "KUBECONFIG_INVALID", false},
+	{clustersSvc.ErrNoSealer, http.StatusServiceUnavailable, "UNAVAILABLE", false},
+	{computeDomain.ErrOfferNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{computeDomain.ErrInvalidOffer, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{computeDomain.ErrUnavailable, http.StatusServiceUnavailable, "UNAVAILABLE", false},
+	{compute.ErrRequestNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{computeDomain.ErrNotSold, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{computeDomain.ErrPriceChanged, http.StatusConflict, "VPS_PRICE_CHANGED", false},
+	{computeDomain.ErrInvalidName, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{computeDomain.ErrNameTaken, http.StatusConflict, "ALREADY_EXISTS", false},
+	{computeDomain.ErrInvalidSSHKey, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{computeDomain.ErrVPSNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{computeDomain.ErrProjectNotInOrganization, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{computeDomain.ErrBusy, http.StatusConflict, "VPS_BUSY", false},
+	{computeDomain.ErrNotReady, http.StatusConflict, "VPS_NOT_READY", false},
+	{computeDomain.ErrSuspended, http.StatusConflict, "VPS_SUSPENDED", false},
+	{computeDomain.ErrBackupsUnavailable, http.StatusConflict, "BACKUPS_UNAVAILABLE", false},
+	{computeDomain.ErrSnapshotNotSubscribed, http.StatusConflict, "SNAPSHOT_NOT_SUBSCRIBED", false},
+	{computeDomain.ErrSnapshotExists, http.StatusConflict, "SNAPSHOT_EXISTS", false},
+	{computeDomain.ErrNoSnapshot, http.StatusNotFound, "NO_SNAPSHOT", false},
+	{computeDomain.ErrRestorePointNotFound, http.StatusNotFound, "RESTORE_POINT_NOT_FOUND", false},
+	{computeDomain.ErrSnapshotNotSold, http.StatusConflict, "SNAPSHOT_NOT_SOLD", false},
+	{computeDomain.ErrInRescue, http.StatusConflict, "VPS_IN_RESCUE", false},
+	{computeDomain.ErrNotInRescue, http.StatusConflict, "VPS_NOT_IN_RESCUE", false},
+	{computeDomain.ErrRescueSecretUnavailable, http.StatusGone, "RESCUE_PASSWORD_UNAVAILABLE", false},
+	{computeDomain.ErrInvalidReverse, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{computeDomain.ErrReverseNotPointing, http.StatusConflict, "REVERSE_NOT_POINTING", false},
+	{computeDomain.ErrNoAddress, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{computeDomain.ErrNotSpamBlocked, http.StatusConflict, "NOT_SPAM_BLOCKED", false},
+	{computeDomain.ErrOutOfStock, http.StatusConflict, "OUT_OF_STOCK", false},
+	{computeDomain.ErrQuotaReached, http.StatusConflict, "VPS_QUOTA_REACHED", false},
+	{computeDomain.ErrNewAccountLimit, http.StatusConflict, "NEW_ACCOUNT_LIMIT", false},
+	{computeDomain.ErrNotAbuseSuspended, http.StatusConflict, "NOT_ABUSE_SUSPENDED", false},
+	{computeDomain.ErrNotOrphan, http.StatusConflict, "NOT_ORPHAN", false},
 	{iam.ErrMFANotConfigured, http.StatusConflict, "FAILED_PRECONDITION", false},
 	{iam.ErrInvalidDomain, http.StatusBadRequest, betoerrors.CodeInvalidInput, true},
 	{sso.ErrNoSSO, http.StatusNotFound, "SSO_NOT_CONFIGURED", false},
@@ -253,6 +420,10 @@ var sentinelErrors = []sentinelMapping{
 	{projectsSvc.ErrInvalidProjectName, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{projectsSvc.ErrInvalidOrganization, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{projectsSvc.ErrProjectNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
+	{projectsSvc.ErrProjectHasVPS, http.StatusConflict, "PROJECT_HAS_VPS", false},
+	{projectsSvc.ErrProjectNotDeletable, http.StatusConflict, "PROJECT_NOT_READY", false},
+	{projectsSvc.ErrProjectNotPendingDeletion, http.StatusConflict, "PROJECT_NOT_PENDING_DELETION", false},
+	{projectsSvc.ErrProjectPendingDeletion, http.StatusConflict, "PROJECT_PENDING_DELETION", false},
 	{projectsSvc.ErrInvalidProjectLimits, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{projectsSvc.ErrLimitsBelowUsage, http.StatusConflict, "FAILED_PRECONDITION", false},
 	{projectsSvc.ErrLimitsUpdateInProgress, http.StatusConflict, betoerrors.CodeConflict, false},
@@ -276,6 +447,8 @@ var sentinelErrors = []sentinelMapping{
 	{billingDomain.ErrInvalidAdminAmount, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{billingDomain.ErrOrganizationNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
 	{billingDomain.ErrAccountSuspended, http.StatusPaymentRequired, "ACCOUNT_SUSPENDED", false},
+	{billingDomain.ErrProjectPendingDeletion, http.StatusConflict, "PROJECT_PENDING_DELETION", false},
+	{billingDomain.ErrBillingCheckUnavailable, http.StatusServiceUnavailable, "BILLING_CHECK_UNAVAILABLE", false},
 	{billingDomain.ErrInvalidProfile, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{billingDomain.ErrDocumentNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
 	{billingDomain.ErrInvalidBudget, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
@@ -319,7 +492,9 @@ func classifyError(err error) (int, ErrorBody) {
 	var typed *betoerrors.Error
 	if errors.As(err, &typed) {
 		status, _ := betoerrors.ToHTTPError(typed)
-		return status, body(typed.Code, typed.Message)
+		b := body(typed.Code, typed.Message)
+		b.Reason = apierr.Reason(err)
+		return status, b
 	}
 	for _, m := range sentinelErrors {
 		if errors.Is(err, m.err) {

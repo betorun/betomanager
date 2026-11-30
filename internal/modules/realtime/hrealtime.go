@@ -50,6 +50,9 @@ type Controller struct {
 	signer realtime.TokenSigner
 	authz  Authorizer
 	wsURL  string // URL WS publique (ex: ws://localhost:8000/connection/websocket)
+	// TicketOrganization : organisation d'un ticket de support (canaux
+	// support:ticket:<id>) ; nil : ces canaux sont refusés.
+	TicketOrganization func(ctx context.Context, ticket uuid.UUID) (uuid.UUID, error)
 }
 
 func NewController(cfg configs.CentrifugoConfig, signer realtime.TokenSigner, authz Authorizer) *Controller {
@@ -122,23 +125,49 @@ func (ctrl *Controller) GetSubscriptionToken(c *gin.Context, in *SubscribeReques
 		return nil, betoerrors.New(betoerrors.CodeInvalidInput, "channel is required")
 	}
 
-	projectID, err := parseProjectIDFromChannel(channel)
-	if err != nil {
-		return nil, err
-	}
-
 	// Authz : le principal IAM (identifiant interne, pas celui de l'annuaire
-	// porté par « userID ») doit pouvoir lire le projet.
+	// porté par « userID ») doit pouvoir lire la ressource du canal.
 	principal, ok := security.PrincipalFromContext(c)
 	if !ok {
 		return nil, betoerrors.New(betoerrors.CodeForbidden, "not a member of this project")
 	}
+	if target, isSupport, err := parseSupportChannel(channel); isSupport {
+		if err != nil {
+			return nil, err
+		}
+		if target.org {
+			// Fil d'une organisation : lister ses tickets.
+			if err := ctrl.require(c.Request.Context(), principal, iam.SupportTicketsList, iam.OrganizationName(target.id)); err != nil {
+				return nil, err
+			}
+		} else if err := ctrl.requireTicketRead(c.Request.Context(), principal, target.id); err != nil {
+			return nil, err
+		}
+		return ctrl.SubscriptionToken(c.Request.Context(), userID, channel)
+	}
+
+	projectID, err := parseProjectIDFromChannel(channel)
+	if err != nil {
+		return nil, err
+	}
 	if err := ctrl.requireProjectMembership(c.Request.Context(), principal, projectID); err != nil {
 		return nil, err
 	}
+	// Canal d'un VPS (objet complet : adresses, motif d'abus, secours) : il faut
+	// aussi pouvoir lire les VPS du projet.
+	if isVPSChannel(channel) {
+		if err := ctrl.require(c.Request.Context(), principal, iam.VPSGet, iam.ProjectName(projectID)); err != nil {
+			return nil, err
+		}
+	}
 
+	return ctrl.SubscriptionToken(c.Request.Context(), userID, channel)
+}
+
+// SubscriptionToken : jeton signé pour un canal déjà autorisé par l'appelant.
+func (ctrl *Controller) SubscriptionToken(ctx context.Context, userID, channel string) (*SubscriptionTokenResponse, error) {
 	exp := time.Now().Add(subscriptionTokenTTL)
-	token, err := ctrl.signer.GenerateSubscriptionToken(c.Request.Context(), userID, channel, exp)
+	token, err := ctrl.signer.GenerateSubscriptionToken(ctx, userID, channel, exp)
 	if err != nil {
 		return nil, fmt.Errorf("sign subscription token: %w", err)
 	}
@@ -147,6 +176,72 @@ func (ctrl *Controller) GetSubscriptionToken(c *gin.Context, in *SubscribeReques
 		Channel:   channel,
 		ExpiresAt: exp,
 	}, nil
+}
+
+// StaffTicketPath : ticket suivi en direct par l'équipe.
+type StaffTicketPath struct {
+	TicketID string `path:"ticketID" binding:"required" description:"Identifiant du ticket"`
+}
+
+// GetStaffTicketToken : jeton du canal d'un ticket pour l'équipe (back-office).
+// La route porte la garde staff du ticket (motif, accès journalisé).
+func (ctrl *Controller) GetStaffTicketToken(c *gin.Context, in *StaffTicketPath) (*SubscriptionTokenResponse, error) {
+	userID, err := requireUserID(c)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(strings.TrimSpace(in.TicketID))
+	if err != nil {
+		return nil, betoerrors.New(betoerrors.CodeInvalidInput, "invalid ticket id")
+	}
+	return ctrl.SubscriptionToken(c.Request.Context(), userID, realtime.SupportTicketChannel(id.String()))
+}
+
+// GetStaffFeedToken : jeton du fil de l'équipe (support:staff). Pas de
+// motif : le fil ne montre que ce que la file montre déjà.
+func (ctrl *Controller) GetStaffFeedToken(c *gin.Context) (*SubscriptionTokenResponse, error) {
+	userID, err := requireUserID(c)
+	if err != nil {
+		return nil, err
+	}
+	return ctrl.SubscriptionToken(c.Request.Context(), userID, realtime.SupportStaffChannel)
+}
+
+// supportTarget : ticket ou organisation d'un canal du support.
+type supportTarget struct {
+	id  uuid.UUID
+	org bool
+}
+
+// parseSupportChannel : "support:ticket:<id>" ou "support:org:<id>" ;
+// isSupport faux pour tout autre espace de canaux. Le fil de l'équipe
+// (support:staff) n'est jamais servi ici.
+func parseSupportChannel(channel string) (supportTarget, bool, error) {
+	parts := strings.Split(channel, realtime.ChannelSeparator)
+	if parts[0] != realtime.ChannelSupportNamespace {
+		return supportTarget{}, false, nil
+	}
+	if len(parts) != 3 || (parts[1] != "ticket" && parts[1] != "org") {
+		return supportTarget{}, true, betoerrors.New(betoerrors.CodeInvalidInput, "channel must be 'support:ticket:<ticketID>' or 'support:org:<organizationID>'")
+	}
+	id, err := uuid.Parse(strings.TrimSpace(parts[2]))
+	if err != nil {
+		return supportTarget{}, true, betoerrors.New(betoerrors.CodeInvalidInput, "invalid id in support channel")
+	}
+	return supportTarget{id: id, org: parts[1] == "org"}, true, nil
+}
+
+// requireTicketRead : lire les tickets de l'organisation du ticket. Ticket
+// inconnu : même refus (son existence n'est pas révélée).
+func (ctrl *Controller) requireTicketRead(ctx context.Context, principal iam.Principal, ticket uuid.UUID) error {
+	if ctrl.TicketOrganization == nil {
+		return betoerrors.New(betoerrors.CodeForbidden, "not allowed to follow this channel")
+	}
+	org, err := ctrl.TicketOrganization(ctx, ticket)
+	if err != nil {
+		return betoerrors.New(betoerrors.CodeForbidden, "not allowed to follow this channel")
+	}
+	return ctrl.require(ctx, principal, iam.SupportTicketsGet, iam.OrganizationName(org))
 }
 
 //  Helpers ─
@@ -171,6 +266,24 @@ func parseProjectIDFromChannel(channel string) (uuid.UUID, error) {
 		return uuid.Nil, betoerrors.New(betoerrors.CodeInvalidInput, "invalid projectID in channel")
 	}
 	return pid, nil
+}
+
+// isVPSChannel : "project:<id>:vps:<id>".
+func isVPSChannel(channel string) bool {
+	parts := strings.Split(channel, realtime.ChannelSeparator)
+	return len(parts) >= 3 && parts[2] == "vps"
+}
+
+// require : permission sur la ressource, refus uniforme.
+func (ctrl *Controller) require(ctx context.Context, principal iam.Principal, perm iam.Permission, r iam.ResourceName) error {
+	decision, err := ctrl.authz.Check(ctx, principal, perm, r)
+	if errors.Is(err, iam.ErrResourceNotFound) || (err == nil && !decision.Allowed) {
+		return betoerrors.New(betoerrors.CodeForbidden, "not allowed to follow this channel")
+	}
+	if err != nil {
+		return fmt.Errorf("authorization check: %w", err)
+	}
+	return nil
 }
 
 // requireProjectMembership : s'abonner aux événements d'un projet exige

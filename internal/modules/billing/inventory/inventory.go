@@ -6,7 +6,6 @@ package inventory
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -28,7 +27,7 @@ func New(db *gorm.DB) *Inventory { return &Inventory{DB: db} }
 func (i *Inventory) Reservations(ctx context.Context, since time.Time) ([]domain.Reservation, error) {
 	var out []domain.Reservation
 	for _, read := range []func(context.Context, time.Time) ([]domain.Reservation, error){
-		i.containers, i.databases, i.builds, i.siteDomains, i.plans,
+		i.containers, i.databases, i.builds, i.siteDomains, i.egressIPs, i.buckets, i.plans,
 	} {
 		rs, err := read(ctx, since)
 		if err != nil {
@@ -56,7 +55,7 @@ func (i *Inventory) containers(ctx context.Context, _ time.Time) ([]domain.Reser
 	err := i.DB.WithContext(ctx).Raw(`
 		SELECT w.id, w.project_id, p.organization_id, w.name, w.status, w.replicas,
 		       w.cpu_limit, w.memory_limit, w.persistence_enabled, w.storage_size
-		FROM workloads w JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL
+		FROM workloads w JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL AND p.status <> 'PENDING_DELETION'
 		WHERE w.status <> 'DELETED'`).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("billing inventory containers: %w", err)
@@ -86,7 +85,7 @@ func (i *Inventory) databases(ctx context.Context, _ time.Time) ([]domain.Reserv
 	var rows []databaseRow
 	err := i.DB.WithContext(ctx).Raw(`
 		SELECT d.id, d.project_id, p.organization_id, d.name, d.storage_size
-		FROM databases d JOIN projects p ON p.id = d.project_id AND p.deleted_at IS NULL`).Scan(&rows).Error
+		FROM databases d JOIN projects p ON p.id = d.project_id AND p.deleted_at IS NULL AND p.status <> 'PENDING_DELETION'`).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("billing inventory databases: %w", err)
 	}
@@ -138,7 +137,7 @@ func (i *Inventory) siteDomains(ctx context.Context, _ time.Time) ([]domain.Rese
 	err := i.DB.WithContext(ctx).Raw(`
 		SELECT sd.id, s.project_id, p.organization_id, sd.hostname
 		FROM site_domains sd JOIN sites s ON s.id = sd.site_id
-		JOIN projects p ON p.id = s.project_id AND p.deleted_at IS NULL
+		JOIN projects p ON p.id = s.project_id AND p.deleted_at IS NULL AND p.status <> 'PENDING_DELETION'
 		WHERE sd.verified`).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("billing inventory site domains: %w", err)
@@ -149,6 +148,55 @@ func (i *Inventory) siteDomains(ctx context.Context, _ time.Time) ([]domain.Rese
 			ResourceID: r.ID, ResourceName: r.Hostname})
 	}
 	return out, nil
+}
+
+// egressIPs : IP de sortie dédiées attribuées à un projet vivant (ADR 0014).
+func (i *Inventory) egressIPs(ctx context.Context, _ time.Time) ([]domain.Reservation, error) {
+	var rows []domainRow
+	err := i.DB.WithContext(ctx).Raw(`
+		SELECT e.id, e.project_id, p.organization_id, e.address AS hostname
+		FROM egress_addresses e JOIN projects p ON p.id = e.project_id AND p.deleted_at IS NULL AND p.status <> 'PENDING_DELETION'`).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("billing inventory egress addresses: %w", err)
+	}
+	out := make([]domain.Reservation, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, domain.Reservation{Kind: domain.KindEgressIP, OrganizationID: r.OrganizationID, ProjectID: r.ProjectID,
+			ResourceID: r.ID, ResourceName: r.Hostname})
+	}
+	return out, nil
+}
+
+type bucketRow struct {
+	ID, ProjectID, OrganizationID uuid.UUID
+	Name                          string
+	UsedBytes                     int64
+}
+
+// buckets : espace occupé par les buckets de stockage au dernier relevé
+// (ADR 0015), arrondi au Go supérieur comme les disques. Un bucket vide ne
+// coûte rien ; projet en délai de grâce : rien n'est compté.
+func (i *Inventory) buckets(ctx context.Context, _ time.Time) ([]domain.Reservation, error) {
+	var rows []bucketRow
+	err := i.DB.WithContext(ctx).Raw(`
+		SELECT b.id, b.project_id, p.organization_id, b.name, b.used_bytes
+		FROM storage_buckets b JOIN projects p ON p.id = b.project_id AND p.deleted_at IS NULL AND p.status <> 'PENDING_DELETION'
+		WHERE b.used_bytes > 0 AND NOT b.suspended`).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("billing inventory buckets: %w", err)
+	}
+	out := make([]domain.Reservation, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, domain.Reservation{Kind: domain.KindBucket, OrganizationID: r.OrganizationID, ProjectID: r.ProjectID,
+			ResourceID: r.ID, ResourceName: r.Name, DiskGi: ceilGB(r.UsedBytes)})
+	}
+	return out, nil
+}
+
+// ceilGB : octets → Go (2^30) commencés.
+func ceilGB(b int64) int64 {
+	const gb = int64(1) << 30
+	return (b + gb - 1) / gb
 }
 
 // ProjectNames : nom des projets (y compris supprimés : leur usage reste dû).
@@ -211,17 +259,30 @@ func (i *Inventory) RunningWorkloads(ctx context.Context, org uuid.UUID, project
 	return out, err
 }
 
+// ProjectPendingDeletion : projet en suppression programmée (rien n'y
+// redémarre avant sa restauration).
+func (i *Inventory) ProjectPendingDeletion(ctx context.Context, project uuid.UUID) (bool, error) {
+	var status []string
+	if err := i.DB.WithContext(ctx).Raw(`SELECT status FROM projects WHERE id = ?`, project).Scan(&status).Error; err != nil {
+		return false, fmt.Errorf("billing inventory: project %s: %w", project, err)
+	}
+	return len(status) == 1 && status[0] == "PENDING_DELETION", nil
+}
+
 // ProjectOrg : organisation d'un projet.
 func (i *Inventory) ProjectOrg(ctx context.Context, project uuid.UUID) (uuid.UUID, error) {
 	var rows []uuid.UUID
 	err := i.DB.WithContext(ctx).Raw(`SELECT organization_id FROM projects WHERE id = ?`, project).Scan(&rows).Error
-	if err != nil || len(rows) == 0 {
-		return uuid.Nil, fmt.Errorf("billing inventory: project %s: %w", project, errProjectUnknown)
+	if err != nil {
+		// Erreur de lecture : remontée telle quelle (jamais « projet inconnu »,
+		// qui ouvrirait la garde CanRun pendant une panne de la base).
+		return uuid.Nil, fmt.Errorf("billing inventory: project %s: %w", project, err)
+	}
+	if len(rows) == 0 {
+		return uuid.Nil, fmt.Errorf("billing inventory: project %s: %w", project, domain.ErrProjectUnknown)
 	}
 	return rows[0], nil
 }
-
-var errProjectUnknown = errors.New("unknown project")
 
 // plans : abonnement des organisations à un plan payant (dans la monnaie du
 // compte). Rattaché à l'organisation, pas à un projet (ProjectID nul).

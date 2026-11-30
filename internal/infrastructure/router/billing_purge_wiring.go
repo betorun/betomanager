@@ -9,8 +9,8 @@ import (
 	"github.com/google/uuid"
 
 	billingSvc "github.com/thekrauss/kubemanager/internal/modules/billing/service"
-	"github.com/thekrauss/kubemanager/internal/modules/databases"
 	databasesDomain "github.com/thekrauss/kubemanager/internal/modules/databases/domain"
+	databasesSvc "github.com/thekrauss/kubemanager/internal/modules/databases/service"
 	sitesSvc "github.com/thekrauss/kubemanager/internal/modules/sites/service"
 	workloadsSvc "github.com/thekrauss/kubemanager/internal/modules/workloads/service"
 )
@@ -35,19 +35,19 @@ func (a *App) startSuspensionPurge(ctx context.Context) {
 	if n := a.alertNotifier(); n != nil { // pas d'interface non nulle autour d'un nil
 		billing.PurgeAlerts = n
 	}
-	go billing.RunPurge(ctx, billingSvc.DefaultPurgeEvery)
+	a.goWith(ctx, "billing-purge", func(ctx context.Context) { billing.RunPurge(ctx, billingSvc.DefaultPurgeEvery) })
 	if p.databases != nil {
-		go p.expireArchives(ctx)
+		a.goWith(ctx, "database-archives-expiry", p.expireArchives)
 	}
 }
 
-// orgPurger : supprime conteneurs (et disques), bases (copie finale d'abord)
-// et sites d'une organisation. Les suppressions passent par les services
+// orgPurger : supprime conteneurs (et disques), bases (copie finale d'abord),
+// sites et buckets d'une organisation. Les suppressions passent par les services
 // habituels (workflows Temporal) : « lancée » suffit.
 type orgPurger struct {
 	a         *App
 	workloads workloadsSvc.IWorkloadService
-	databases *databases.Service
+	databases *databasesSvc.Service
 	sites     sitesSvc.ISiteService // nil : sites désactivés
 }
 
@@ -73,6 +73,9 @@ const (
 		WHERE p.organization_id = ? AND d.status <> 'DELETING'`
 	purgeSitesSQL = `SELECT s.id, s.project_id FROM sites s JOIN projects p ON p.id = s.project_id
 		WHERE p.organization_id = ? AND s.status <> 'DELETING'`
+	// Projets qui ont des buckets de stockage (une purge par projet).
+	purgeBucketProjectsSQL = `SELECT DISTINCT b.project_id AS id, b.project_id FROM storage_buckets b JOIN projects p ON p.id = b.project_id
+		WHERE p.organization_id = ?`
 )
 
 func (p *orgPurger) PurgeOrganization(ctx context.Context, org uuid.UUID, archiveUntil time.Time) error {
@@ -103,6 +106,13 @@ func (p *orgPurger) PurgeOrganization(ctx context.Context, org uuid.UUID, archiv
 			failed++
 		}
 	}
+	// VPS : résiliés (coupés, plus renouvelés chez le fournisseur).
+	if c := p.a.computeSuspender(); c != nil {
+		if err := c.TerminateOrganization(ctx, org); err != nil {
+			log.Warnw("purge: VPS not all cancelled", "error", err)
+			failed++
+		}
+	}
 	if p.sites != nil {
 		ss, err := p.list(ctx, purgeSitesSQL, org)
 		if err != nil {
@@ -111,6 +121,19 @@ func (p *orgPurger) PurgeOrganization(ctx context.Context, org uuid.UUID, archiv
 		for _, s := range ss {
 			if err := p.sites.DeleteSite(ctx, s.ProjectID, s.ID); err != nil {
 				log.Warnw("purge: site not deleted", "site", s.ID, "error", err)
+				failed++
+			}
+		}
+	}
+	// Stockage objet : identités, contenu et buckets.
+	if st := p.a.storageController(); st != nil && st.Service != nil {
+		ps, err := p.list(ctx, purgeBucketProjectsSQL, org)
+		if err != nil {
+			return err
+		}
+		for _, pr := range ps {
+			if err := st.Service.PurgeProject(ctx, pr.ProjectID); err != nil {
+				log.Warnw("purge: buckets not all deleted", "project", pr.ProjectID, "error", err)
 				failed++
 			}
 		}

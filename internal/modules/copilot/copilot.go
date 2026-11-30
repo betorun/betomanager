@@ -5,7 +5,7 @@
 // jeton délégué en lecture (sts.MethodDelegated, portée read), et répond en
 // flux (SSE). Voir docs/adr/0008 (couche llm) et le plan du Copilot.
 //
-//	POST /copilot/chat                     message → flux d'événements
+//	POST /copilot/chat                     message (+ fichiers joints) → flux d'événements
 //	GET  /copilot/status                   le Copilot est-il disponible ?
 //	DELETE /copilot/conversations/:id      oublier une conversation
 package copilot
@@ -18,107 +18,31 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promauto"
-	"github.com/redis/go-redis/v9"
-	"go.uber.org/zap"
 
 	"github.com/thekrauss/kubemanager/internal/iam/sts"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/llm"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
 	"github.com/thekrauss/kubemanager/internal/modules/copilot/agent"
+	"github.com/thekrauss/kubemanager/internal/modules/copilot/domain"
+	"github.com/thekrauss/kubemanager/internal/modules/copilot/grounding"
+	"github.com/thekrauss/kubemanager/internal/modules/copilot/service"
 	"github.com/thekrauss/kubemanager/internal/modules/copilot/store"
 	"github.com/thekrauss/kubemanager/internal/modules/copilot/tools"
 )
 
-// Minter : jetons délégués (*sts.Service).
-type Minter interface {
-	MintDelegated(d sts.Delegation) (string, time.Time, error)
-}
-
-// Config : réglages du Copilot.
-type Config struct {
-	Limits agent.Limits
-	// MessagesPerMinute : messages par personne et par minute (défaut 12).
-	MessagesPerMinute int
-}
-
-// Service : le Copilot. LLM nil = désactivé (llm.enabled=false).
-type Service struct {
-	LLM   llm.Provider
-	STS   Minter
-	Store *store.Store
-	Redis redis.UniversalClient
-	// Proposals : cartes d'action (nil : Redis).
-	Proposals ProposalStore
-	Config    Config
-	Logger    *zap.SugaredLogger
-	Now       func() time.Time
-
-	mu      sync.RWMutex
-	handler http.Handler
-	catalog *tools.Catalog
-}
-
-// Bind : branche le moteur HTTP de l'API et construit les outils depuis la
-// spécification publique (routes marquées ForCopilot). Appelé une fois les
-// routes enregistrées.
-func (s *Service) Bind(h http.Handler, routes []tools.Route, publicSpec []byte) error {
-	cat, err := tools.Build(routes, publicSpec)
-	if err != nil {
-		return err
-	}
-	if err := tools.AddDiagnose(cat); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	s.handler, s.catalog = h, cat
-	s.mu.Unlock()
-	return nil
-}
-
-// Enabled : modèle configuré et outils construits.
-func (s *Service) Enabled() bool {
-	if s == nil || s.LLM == nil {
-		return false
-	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.catalog != nil && s.handler != nil
-}
-
-func (s *Service) now() time.Time {
-	if s.Now != nil {
-		return s.Now()
-	}
-	return time.Now()
-}
-
 // ── Métriques (labels bornés : nom d'outil = catalogue fixe) ──────────────
-
-var (
-	turnsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
-		Namespace: "kubemanager", Subsystem: "copilot", Name: "turns_total",
-		Help: "Messages traités par le Copilot, par raison d'arrêt.",
-	}, []string{"stop"})
-	toolCallsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
-		Namespace: "kubemanager", Subsystem: "copilot", Name: "tool_calls_total",
-		Help: "Appels d'outils du Copilot, par outil et résultat (ok|error).",
-	}, []string{"tool", "outcome"})
-)
 
 // ── Contrôleur ─────────────────────────────────────────────────────────────
 
 type Controller struct {
-	Service *Service
+	Service *service.Service
 }
 
-func NewController(s *Service) *Controller { return &Controller{Service: s} }
+func NewController(s *service.Service) *Controller { return &Controller{Service: s} }
 
 // StatusResponse : disponibilité du Copilot pour la console.
 type StatusResponse struct {
@@ -138,11 +62,12 @@ type PageContext struct {
 	SiteID     string `json:"site_id"`
 }
 
-// ChatRequest : un message.
+// ChatRequest : un message, et ses fichiers joints (voir attachments.go).
 type ChatRequest struct {
-	Message        string      `json:"message"`
-	ConversationID string      `json:"conversation_id"`
-	Page           PageContext `json:"page"`
+	Message        string              `json:"message"`
+	ConversationID string              `json:"conversation_id"`
+	Page           PageContext         `json:"page"`
+	Attachments    []domain.Attachment `json:"attachments"`
 }
 
 const maxMessageRunes = 4000
@@ -185,13 +110,30 @@ func (h *Controller) Chat(c *gin.Context) {
 		return
 	}
 	var in ChatRequest
-	if err := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)).Decode(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, domain.MaxChatBody)).Decode(&in); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			jsonError(c, http.StatusRequestEntityTooLarge, domain.CodeAttachmentsTooLarge, "attached files must total 128 KB at most")
+			return
+		}
 		jsonError(c, http.StatusBadRequest, "INVALID_REQUEST", "invalid request body")
 		return
 	}
 	in.Message = strings.TrimSpace(in.Message)
+	if in.Message == "" && len(in.Attachments) > 0 {
+		in.Message = "(attached files)"
+	}
 	if in.Message == "" || len([]rune(in.Message)) > maxMessageRunes {
 		jsonError(c, http.StatusBadRequest, "INVALID_REQUEST", "the message must contain 1 to 4000 characters")
+		return
+	}
+	if err := domain.CheckAttachments(in.Attachments); err != nil {
+		var ae *domain.AttachmentError
+		status := http.StatusBadRequest
+		if errors.As(err, &ae) && ae.Code == domain.CodeAttachmentsTooLarge {
+			status = http.StatusRequestEntityTooLarge
+		}
+		jsonError(c, status, ae.Code, ae.Message)
 		return
 	}
 	convID := in.ConversationID
@@ -199,7 +141,7 @@ func (h *Controller) Chat(c *gin.Context) {
 		convID = uuid.NewString()
 	}
 	ctx := c.Request.Context()
-	if retry, ok := s.allow(ctx, user.String()); !ok {
+	if retry, ok := s.Allow(ctx, user.String()); !ok {
 		c.Header("Retry-After", strconv.Itoa(retry))
 		jsonError(c, http.StatusTooManyRequests, "COPILOT_RATE_LIMITED", "too many messages, please wait a moment")
 		return
@@ -226,28 +168,41 @@ func (h *Controller) Chat(c *gin.Context) {
 	}
 
 	sse := newSSE(c)
-	s.mu.RLock()
-	runner := &boundRunner{cat: s.catalog, inv: tools.Invoker{
-		Handler: s.handler, Token: token, ClientIP: c.ClientIP(),
+	s.Mu.RLock()
+	runner := &service.BoundRunner{Cat: s.Catalog, Inv: tools.Invoker{
+		Handler: s.Handler, Token: token, ClientIP: c.ClientIP(),
 		AcceptLanguage: c.GetHeader("Accept-Language"),
-	}, svc: s, userID: user.String(), conversationID: convID,
-		onProposal: func(v View) { sse.send("action", v) }}
-	s.mu.RUnlock()
+	}, Svc: s, UserID: user.String(), ConversationID: convID,
+		OnProposal: func(v service.View) { sse.send("action", v) }}
+	s.Mu.RUnlock()
 
 	sse.send("meta", gin.H{"conversation_id": convID})
+
+	// Preuves (lot A3) : jetons des tours précédents, message et pièces
+	// jointes, page, échanges gardés ; les résultats d'outils s'y ajoutent.
+	ev := grounding.NewEvidence()
+	if ts, err := s.Store.LoadEvidence(ctx, user.String(), convID); err == nil {
+		ev.AddTokens(ts)
+	}
+	for _, m := range stored {
+		ev.Add(m.Text)
+	}
+	runner.Evidence = ev
 
 	page := agent.Page{Path: in.Page.Path, ProjectID: in.Page.ProjectID, WorkloadID: in.Page.WorkloadID,
 		BuildID: in.Page.BuildID, SiteID: in.Page.SiteID}
 	turn := agent.Turn{
-		System:  agent.Prompt(s.now(), agent.Language(c.GetHeader("Accept-Language")), "", page),
+		System:  agent.Prompt(s.CurrentTime(), agent.Language(c.GetHeader("Accept-Language")), "", page),
 		History: store.History(stored),
-		Message: in.Message,
+		Message: domain.WithAttachments(in.Message, in.Attachments),
 		// Budget par personne et par jour (llm.Budget) : pas encore par organisation.
 		Caller: llm.Caller{OrgID: "user:" + user.String(), UserID: user.String(), TurnID: uuid.NewString()},
 	}
+	ev.Add(turn.Message)
+	ev.Add(strings.Join([]string{page.Path, page.ProjectID, page.WorkloadID, page.BuildID, page.SiteID}, " "))
 	ag := &agent.Agent{LLM: s.LLM, Limits: lim}
 	res, err := ag.Run(ctx, turn, runner, sse)
-	turnsTotal.WithLabelValues(string(res.Stop)).Inc()
+	service.TurnsTotal.WithLabelValues(string(res.Stop)).Inc()
 	if err != nil {
 		code, msg := errorCode(err)
 		s.Logger.Warnw("copilot: no answer", "kind", llm.KindOf(err), "error", err)
@@ -255,8 +210,14 @@ func (h *Controller) Chat(c *gin.Context) {
 		return
 	}
 	if res.Answer != "" {
+		res.Answer = h.verify(ctx, ag, turn, runner, sse, res.Answer, ev, c.GetHeader("Accept-Language"))
+		if err := s.Store.SaveEvidence(context.WithoutCancel(ctx), user.String(), convID, ev.Tokens()); err != nil {
+			s.Logger.Warnw("copilot: evidence not saved", "error", err)
+		}
+	}
+	if res.Answer != "" {
 		// Contexte détaché : la personne a pu fermer l'onglet, l'échange a eu lieu.
-		if err := s.Store.Append(context.WithoutCancel(ctx), user.String(), convID, in.Message, res.Answer); err != nil {
+		if err := s.Store.Append(context.WithoutCancel(ctx), user.String(), convID, domain.HistoryNote(in.Message, in.Attachments), res.Answer); err != nil {
 			s.Logger.Warnw("copilot: history not saved", "error", err)
 		}
 	}
@@ -264,6 +225,55 @@ func (h *Controller) Chat(c *gin.Context) {
 }
 
 // errorCode : erreur du modèle → code stable pour la console.
+// verify : la réponse ne cite que des éléments prouvés. Sinon le modèle la
+// réécrit une fois, avec la liste de ce qui n'a pas de preuve (il peut
+// relire un outil) ; s'il insiste, ces éléments sont retirés. La console
+// remplace la réponse affichée (événement replace).
+func (h *Controller) verify(ctx context.Context, ag *agent.Agent, turn agent.Turn, runner *service.BoundRunner,
+	sse *sse, answer string, ev *grounding.Evidence, acceptLanguage string) string {
+	s := h.Service
+	vs := grounding.Check(answer, ev, s.Grounding)
+	if len(vs) == 0 {
+		service.GroundingTotal.WithLabelValues("clean").Inc()
+		return answer
+	}
+	for _, v := range vs {
+		service.GroundingViolationsTotal.WithLabelValues(v.Kind).Inc()
+	}
+	s.Logger.Infow("copilot: answer not grounded, revising", "violations", vs)
+	sse.send("revising", gin.H{})
+	fix := turn
+	fix.History = append(append([]llm.Message(nil), turn.History...),
+		llm.Message{Role: llm.RoleUser, Text: turn.Message}, llm.Message{Role: llm.RoleAssistant, Text: answer})
+	fix.Message = grounding.Feedback(vs)
+	quiet := &toolEventsOnly{sse: sse}
+	revised := answer
+	if res, err := ag.Run(ctx, fix, runner, quiet); err == nil && strings.TrimSpace(res.Answer) != "" {
+		revised = strings.TrimSpace(res.Answer)
+	}
+	outcome := "revised"
+	if left := grounding.Check(revised, ev, s.Grounding); len(left) > 0 {
+		label := "(non vérifié)"
+		if agent.Language(acceptLanguage) == "English" {
+			label = "(unverified)"
+		}
+		revised = grounding.Sanitize(revised, left, label)
+		outcome = "sanitized"
+		s.Logger.Warnw("copilot: answer sanitized", "violations", left)
+	}
+	service.GroundingTotal.WithLabelValues(outcome).Inc()
+	sse.send("replace", gin.H{"answer": revised})
+	return revised
+}
+
+// toolEventsOnly : pendant une réécriture, l'activité des outils reste
+// visible ; le texte, lui, arrive d'un bloc (événement replace).
+type toolEventsOnly struct{ sse *sse }
+
+func (t *toolEventsOnly) Text(string)                      {}
+func (t *toolEventsOnly) ToolStart(id, name string)        { t.sse.ToolStart(id, name) }
+func (t *toolEventsOnly) ToolEnd(id, name string, ok bool) { t.sse.ToolEnd(id, name, ok) }
+
 func errorCode(err error) (string, string) {
 	switch llm.KindOf(err) {
 	case llm.KindBudgetExceeded:
@@ -274,64 +284,6 @@ func errorCode(err error) (string, string) {
 		return "COPILOT_CANCELED", "the request was canceled"
 	}
 	return "COPILOT_UNAVAILABLE", "the Copilot is temporarily unavailable"
-}
-
-// allow : quota de messages par personne et par minute (Redis, fenêtre fixe).
-// Redis injoignable : on refuse (même règle que le rate limit global, ADR 0006).
-func (s *Service) allow(ctx context.Context, userID string) (retryAfter int, ok bool) {
-	limit := s.Config.MessagesPerMinute
-	if limit <= 0 {
-		limit = 12
-	}
-	now := s.now().UTC()
-	key := "betorun:copilot:rl:" + userID + ":" + now.Format("200601021504")
-	n, err := s.Redis.Incr(ctx, key).Result()
-	if err != nil {
-		return 60, false
-	}
-	if n == 1 {
-		s.Redis.Expire(ctx, key, 2*time.Minute)
-	}
-	if n > int64(limit) {
-		return 60 - now.Second(), false
-	}
-	return 0, true
-}
-
-// boundRunner : le catalogue lié à la personne de la requête.
-type boundRunner struct {
-	cat *tools.Catalog
-	inv tools.Invoker
-	// Écritures : propositions (cartes), une par message au plus.
-	svc            *Service
-	userID         string
-	conversationID string
-	onProposal     func(View)
-	proposed       int
-}
-
-func (r *boundRunner) Definitions() []llm.Tool { return r.cat.Definitions() }
-
-func (r *boundRunner) Run(ctx context.Context, name string, args json.RawMessage) tools.Result {
-	if t, ok := r.cat.Lookup(name); ok && t.Write {
-		res := r.propose(ctx, t, args)
-		outcome := "proposed"
-		if res.IsError {
-			outcome = "error"
-		}
-		toolCallsTotal.WithLabelValues(name, outcome).Inc()
-		return res
-	}
-	res := r.cat.Call(ctx, r.inv, name, args)
-	outcome := "ok"
-	if res.IsError {
-		outcome = "error"
-	}
-	if _, known := r.cat.Lookup(name); !known {
-		name = "unknown" // label borné
-	}
-	toolCallsTotal.WithLabelValues(name, outcome).Inc()
-	return res
 }
 
 // ── SSE ────────────────────────────────────────────────────────────────────

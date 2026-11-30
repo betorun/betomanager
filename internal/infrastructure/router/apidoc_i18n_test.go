@@ -2,6 +2,9 @@ package router
 
 import (
 	"encoding/json"
+	"github.com/thekrauss/kubemanager/internal/modules/assistance"
+	mailmod "github.com/thekrauss/kubemanager/internal/modules/mail"
+	"github.com/thekrauss/kubemanager/internal/modules/operatoraccess"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -10,14 +13,26 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/thekrauss/kubemanager/internal/modules/compute"
+	"github.com/thekrauss/kubemanager/internal/modules/support"
+
 	"github.com/thekrauss/kubemanager/internal/modules/addons"
 	"github.com/thekrauss/kubemanager/internal/modules/alerts"
 	"github.com/thekrauss/kubemanager/internal/modules/billing"
+	"github.com/thekrauss/kubemanager/internal/modules/clusters"
+	clustersRepo "github.com/thekrauss/kubemanager/internal/modules/clusters/repository"
+	clustersSvc "github.com/thekrauss/kubemanager/internal/modules/clusters/service"
 	"github.com/thekrauss/kubemanager/internal/modules/databases"
 	"github.com/thekrauss/kubemanager/internal/modules/diskresize"
 	"github.com/thekrauss/kubemanager/internal/modules/diskusage"
 	"github.com/thekrauss/kubemanager/internal/modules/domainsales"
+	"github.com/thekrauss/kubemanager/internal/modules/egress"
+	"github.com/thekrauss/kubemanager/internal/modules/insights"
+	"github.com/thekrauss/kubemanager/internal/modules/legal"
+	"github.com/thekrauss/kubemanager/internal/modules/network"
 	"github.com/thekrauss/kubemanager/internal/modules/registries"
+	"github.com/thekrauss/kubemanager/internal/modules/storages3"
+	"github.com/thekrauss/kubemanager/internal/modules/vpc"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -30,13 +45,13 @@ import (
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
 	controller "github.com/thekrauss/kubemanager/internal/modules/auth"
 	"github.com/thekrauss/kubemanager/internal/modules/builds"
-	clustersCtrl "github.com/thekrauss/kubemanager/internal/modules/clusters"
 	"github.com/thekrauss/kubemanager/internal/modules/github"
 	"github.com/thekrauss/kubemanager/internal/modules/iamapi"
 	identity "github.com/thekrauss/kubemanager/internal/modules/identity"
 	"github.com/thekrauss/kubemanager/internal/modules/projects"
 	realtimeCtrl "github.com/thekrauss/kubemanager/internal/modules/realtime"
 	"github.com/thekrauss/kubemanager/internal/modules/sites"
+	"github.com/thekrauss/kubemanager/internal/modules/status"
 	workload "github.com/thekrauss/kubemanager/internal/modules/workloads"
 )
 
@@ -65,27 +80,39 @@ func documentedAPI(t *testing.T) *fizz.Fizz {
 				Realtime: struct {
 					realtimeCtrl.IRealtimeController
 				}{},
-				Clusters: struct {
-					clustersCtrl.IClusterController
-				}{},
-				Site:        struct{ sites.ISiteController }{},
-				IAM:         &iamapi.Controller{},
-				Builds:      &builds.Controller{},
-				GitHub:      &github.Controller{},
-				Registries:  &registries.Controller{},
-				Billing:     &billing.Controller{},
-				DomainSales: &domainsales.Controller{},
-				Databases:   &databases.Controller{},
-				Addons:      &addons.Controller{},
-				DiskUsage:   &diskusage.Controller{},
-				DiskResize:  &diskresize.Controller{},
-				Alerts:      &alerts.Controller{},
+				// Registre présent : GET /regions est documenté (les routes du
+				// back-office, internes, ne le sont pas).
+				Clusters:       &clusters.Controller{Registry: &clustersSvc.Registry{Geo: &clustersRepo.RegionStore{}}},
+				Site:           struct{ sites.ISiteController }{},
+				IAM:            &iamapi.Controller{},
+				Builds:         &builds.Controller{},
+				GitHub:         &github.Controller{},
+				Registries:     &registries.Controller{},
+				Billing:        &billing.Controller{},
+				DomainSales:    &domainsales.Controller{},
+				Compute:        &compute.Controller{},
+				Legal:          &legal.Controller{},
+				Status:         &status.Controller{},
+				Support:        &support.Controller{},
+				Mail:           &mailmod.Controller{},
+				OperatorAccess: &operatoraccess.Controller{},
+				Assistance:     &assistance.Controller{},
+				Databases:      &databases.Controller{},
+				StorageS3:      &storages3.Controller{},
+				Network:        &network.Controller{},
+				Egress:         &egress.Controller{},
+				VPC:            &vpc.Controller{},
+				Addons:         &addons.Controller{},
+				DiskUsage:      &diskusage.Controller{},
+				Insights:       &insights.Controller{},
+				DiskResize:     &diskresize.Controller{},
+				Alerts:         &alerts.Controller{},
 			},
 		}
 		docFizz = fizz.NewFromEngine(gin.New())
 		configureGenerator(docFizz)
 		AddAllRoutes(app)
-		require.NoError(t, RegisterRoutes(docFizz))
+		RegisterRoutes(docFizz)
 	})
 	require.Empty(t, docFizz.Errors(), "génération du spec")
 	return docFizz

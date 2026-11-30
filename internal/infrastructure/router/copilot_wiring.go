@@ -12,8 +12,8 @@ import (
 	"github.com/thekrauss/kubemanager/internal/core/i18n"
 	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/llm/llmsetup"
-	"github.com/thekrauss/kubemanager/internal/modules/copilot"
 	"github.com/thekrauss/kubemanager/internal/modules/copilot/agent"
+	copilotSvc "github.com/thekrauss/kubemanager/internal/modules/copilot/service"
 	"github.com/thekrauss/kubemanager/internal/modules/copilot/store"
 	"github.com/thekrauss/kubemanager/internal/modules/copilot/tools"
 )
@@ -36,6 +36,12 @@ type CopilotTool struct {
 	Only []string
 	// Undo : outil inverse (mêmes paramètres de chemin).
 	Undo string
+	// Strong : carte sensible (suppression, action sensible) : jouée avec la
+	// session de la personne, double authentification exigée par l'API.
+	Strong bool
+	// ConfirmName : nom de la ressource à retaper (lu par TargetTool).
+	ConfirmName bool
+	TargetTool  string
 }
 
 // ForCopilot : la route devient un outil du Copilot. Elle doit être une
@@ -60,7 +66,7 @@ func CopilotRoutes(groups []*RouteGroup) []tools.Route {
 				Name: r.Copilot.Name, Method: r.Method, Path: buildFullPath(absPath, r.Path),
 				Fixed: r.Copilot.Fixed, Max: r.Copilot.Max, Hint: r.Copilot.Hint,
 				Write: r.Copilot.Write, Risk: r.Copilot.Risk, Omit: r.Copilot.Omit, Only: r.Copilot.Only, Undo: r.Copilot.Undo,
-				Sensitive: info.Sensitive,
+				Sensitive: info.Sensitive, Strong: r.Copilot.Strong, ConfirmName: r.Copilot.ConfirmName, TargetTool: r.Copilot.TargetTool,
 			})
 		}
 		for _, child := range g.Groups {
@@ -75,12 +81,12 @@ func CopilotRoutes(groups []*RouteGroup) []tools.Route {
 
 // newCopilotService : le Copilot, désactivé (LLM nil) si llm.enabled=false
 // ou si la pile llm ne se construit pas (erreur journalisée, l'API démarre).
-func (a *App) newCopilotService() *copilot.Service {
-	s := &copilot.Service{
+func (a *App) newCopilotService() *copilotSvc.Service {
+	s := &copilotSvc.Service{
 		STS:    a.STS,
 		Redis:  a.Redis,
 		Logger: a.Logger,
-		Config: copilot.Config{Limits: agent.Limits{Timeout: 120 * time.Second}},
+		Config: copilotSvc.Config{Limits: agent.Limits{Timeout: 120 * time.Second}},
 	}
 	if a.Redis != nil {
 		s.Store = store.New(a.Redis)
@@ -114,7 +120,9 @@ func (a *App) bindCopilot(f *fizz.Fizz, h http.Handler) error {
 	if err != nil {
 		return fmt.Errorf("copilot: spécification : %w", err)
 	}
-	return s.Bind(h, CopilotRoutes(AllGroups), spec)
+	fr, guides := CopilotFeatureInput(AllGroups)
+	routes, guides, screens := withoutHiddenFeatures(CopilotRoutes(AllGroups), guides, CopilotScreens(), a.hiddenCopilotPaths())
+	return s.Bind(h, routes, spec, &copilotSvc.FeatureMap{RoutesFR: fr, Guides: guides, Screens: screens})
 }
 
 // addCopilotRoutes : routes de la console vers le Copilot (internes : hors de
@@ -133,4 +141,8 @@ func addCopilotRoutes(app *App) {
 	// ses droits) ou refuse. Jamais un jeton délégué : Authenticated() le refuse.
 	g.AddRoute("/actions/:token/approve", http.MethodPost, "Valider une action proposée par le Copilot", Authenticated(), r.Approve)
 	g.AddRoute("/actions/:token/reject", http.MethodPost, "Refuser une action proposée par le Copilot", Authenticated(), r.Reject)
+	// Plans « mettre en ligne » (lot B) : suivi d'un plan validé, et demande
+	// d'arrêt ; seulement par la personne qui l'a validé (sinon 404).
+	g.AddRoute("/plans/:token", http.MethodGet, "État d'un plan « mettre en ligne » validé", Authenticated(), r.GetPlan)
+	g.AddRoute("/plans/:token/pause", http.MethodPost, "Arrêter un plan « mettre en ligne » après l'étape en cours", Authenticated(), r.PausePlan)
 }

@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/loopfz/gadgeto/tonic"
-	"k8s.io/client-go/dynamic"
 
 	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
@@ -14,6 +13,8 @@ import (
 	"github.com/thekrauss/kubemanager/internal/modules/copilot/tools"
 	"github.com/thekrauss/kubemanager/internal/modules/databases"
 	databasesDomain "github.com/thekrauss/kubemanager/internal/modules/databases/domain"
+	databasesRepo "github.com/thekrauss/kubemanager/internal/modules/databases/repository"
+	databasesSvc "github.com/thekrauss/kubemanager/internal/modules/databases/service"
 	workloadsDomain "github.com/thekrauss/kubemanager/internal/modules/workloads/domain"
 	workloadsRepo "github.com/thekrauss/kubemanager/internal/modules/workloads/repository"
 	workloadsSvc "github.com/thekrauss/kubemanager/internal/modules/workloads/service"
@@ -22,30 +23,27 @@ import (
 // newDatabasesController : bases gérées. Sans accès au cluster, le contrôleur
 // existe mais répond « indisponible » (Clusters nil).
 func (a *App) newDatabasesController() *databases.Controller {
-	repo := &databases.GormRepository{DB: a.DB}
-	s := &databases.Service{Repo: repo, Projects: a.Repos.Project, Attachments: repo, Logger: a.Logger}
+	repo := &databasesRepo.GormRepository{DB: a.DB}
+	s := &databasesSvc.Service{Repo: repo, Projects: a.Repos.Project, Attachments: repo, Logger: a.Logger}
 	if a.Services != nil && a.Services.Workload != nil && a.Repos.Workload != nil {
 		s.Workloads = &databaseWorkloads{repo: a.Repos.Workload, svc: a.Services.Workload}
 	}
 	if a.K8sProvider != nil && a.K8sProvider.Client != nil && a.K8sProvider.Config != nil {
-		dyn, err := dynamic.NewForConfig(a.K8sProvider.Config)
-		if err != nil {
-			a.Logger.Errorw("databases disabled: dynamic client", "error", err)
+		// Chaque base sur le cluster de son projet (lot 2b).
+		cnpg := &databasesRepo.CNPG{Clients: a.cnpgClients(), StorageClass: a.Config.Databases.StorageClass,
+			StorageFor: a.storageFor()}
+		if target, err := databasesRepo.BackupTargetFrom(a.Config.Databases.Backup); err != nil {
+			a.Logger.Errorw("databases: backups disabled (configuration)", "error", err)
+		} else if target != nil {
+			cnpg.Backup = target
 		} else {
-			cnpg := &databases.CNPG{Dynamic: dyn, Kube: a.K8sProvider.Client, StorageClass: a.Config.Databases.StorageClass}
-			if target, err := databases.BackupTargetFrom(a.Config.Databases.Backup); err != nil {
-				a.Logger.Errorw("databases: backups disabled (configuration)", "error", err)
-			} else if target != nil {
-				cnpg.Backup = target
-			} else {
-				a.Logger.Warnw("databases: no backup storage configured (databases.backup.*): new databases will have NO backups")
-			}
-			s.Clusters = cnpg
-			s.Shell = cnpg
-			s.Snapshots = repo
-			s.Archives = repo
-			s.Imports = a.databaseImports(cnpg)
+			a.Logger.Warnw("databases: no backup storage configured (databases.backup.*): new databases will have NO backups")
 		}
+		s.Clusters = cnpg
+		s.Shell = cnpg
+		s.Snapshots = repo
+		s.Archives = repo
+		s.Imports = a.databaseImports(cnpg)
 	}
 	ctl := databases.NewController(s)
 	if a.IAM != nil { // pas d'interface non nulle autour d'un *Engine nil
@@ -60,7 +58,7 @@ const defaultImportFetchImage = "curlimages/curl:8.11.1"
 // databaseImports : import de dumps. Il faut le stockage d'objets (le dump y
 // attend le Job), l'API joignable des pods et le secret de signature des
 // builds (URL signées) ; sinon la fonction est indisponible.
-func (a *App) databaseImports(importer databases.Importer) *databases.ImportConfig {
+func (a *App) databaseImports(importer databasesSvc.Importer) *databasesSvc.ImportConfig {
 	c := a.Config.Builds.WithDefaults()
 	if a.ObjectStore == nil || c.Secret == "" || c.PublicAPIURL == "" {
 		a.Logger.Warnw("databases: dump import disabled (object store, builds.secret or builds.public_api_url missing)")
@@ -70,8 +68,8 @@ func (a *App) databaseImports(importer databases.Importer) *databases.ImportConf
 	if fetch == "" {
 		fetch = defaultImportFetchImage
 	}
-	return &databases.ImportConfig{
-		Store: &databases.GormRepository{DB: a.DB}, Dumps: a.ObjectStore,
+	return &databasesSvc.ImportConfig{
+		Store: &databasesRepo.GormRepository{DB: a.DB}, Dumps: a.ObjectStore,
 		Signer: registry.Credentials{Secret: []byte(c.Secret)}, Importer: importer,
 		PublicAPIURL: c.PublicAPIURL, FetchImage: fetch, EgressAllow: c.EgressAllowCIDRs,
 		MaxBytes: a.Config.Databases.ImportMaxBytes,
@@ -154,6 +152,12 @@ func addDatabaseRoutes(app *App) {
 		g.Perm(iam.DatabasesStop, db), tonic.Handler(r.Start, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "start_database", Write: true, Risk: tools.RiskLow,
 			Hint: "Starts a stopped database again on the same disk; ready in about a minute."})
+	// Bases créées avant que la plateforme ne sauvegarde : create, comme la
+	// restauration (des objets de sauvegarde sont créés dans le projet).
+	dbs.AddRoute("/:databaseID/backups/enable", http.MethodPost, "Activer les sauvegardes d'une base créée sans elles (l'instance redémarre, une minute environ)",
+		g.Perm(iam.DatabasesCreate, db), tonic.Handler(r.EnableBackups, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "enable_database_backups", Write: true, Risk: tools.RiskMedium,
+			Hint: "Turns on backups (continuous log archiving plus a nightly full backup) for a database created without them. The instance restarts (about a minute): containers using it lose their connection meanwhile. Only when get_database shows backups.enabled=false."})
 	dbs.AddRoute("/:databaseID", http.MethodDelete, "Supprimer une base (ses données sont perdues)", g.Perm(iam.DatabasesDelete, db),
 		tonic.Handler(r.Delete, http.StatusNoContent))
 

@@ -3,7 +3,7 @@ package cache
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -22,26 +22,10 @@ type RedisAuthCache struct {
 
 var _ AuthCache = (*RedisAuthCache)(nil)
 
-func NewRedisAuthCache(ctx context.Context, addr string, password string, db int) (*RedisAuthCache, error) {
-	if addr == "" {
-		return nil, fmt.Errorf("redis address is required")
-	}
-
-	client := redis.NewClient(&redis.Options{
-		Addr:     addr,
-		Password: password,
-		DB:       db,
-	})
-
-	pingCtx := ctx
-	if pingCtx == nil {
-		pingCtx = context.Background()
-	}
-	if err := client.Ping(pingCtx).Err(); err != nil {
-		return nil, err
-	}
-
-	return &RedisAuthCache{client: client}, nil
+// NewRedisAuthCacheFromClient : cache partagé sur le client Redis de
+// l'application (instrumenté, fermé à l'arrêt par elle).
+func NewRedisAuthCacheFromClient(client *redis.Client) *RedisAuthCache {
+	return &RedisAuthCache{client: client}
 }
 
 func (c *RedisAuthCache) SetAccessTokenClaims(ctx context.Context, token string, claims AccessTokenClaims, ttl time.Duration) error {
@@ -56,7 +40,7 @@ func (c *RedisAuthCache) SetAccessTokenClaims(ctx context.Context, token string,
 func (c *RedisAuthCache) GetAccessTokenClaims(ctx context.Context, token string) (AccessTokenClaims, bool, error) {
 	key := redisAccessClaimsPrefix + secureKey(token)
 	raw, err := c.client.Get(ctx, key).Result()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return AccessTokenClaims{}, false, nil
 	}
 	if err != nil {
@@ -96,7 +80,7 @@ func (c *RedisAuthCache) SetAPIKeyValidation(ctx context.Context, rawKey string,
 func (c *RedisAuthCache) GetAPIKeyValidation(ctx context.Context, rawKey string) (APIKeyValidation, bool, error) {
 	key := redisAPIKeyPrefix + secureKey(rawKey)
 	raw, err := c.client.Get(ctx, key).Result()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return APIKeyValidation{}, false, nil
 	}
 	if err != nil {
@@ -126,7 +110,7 @@ func (c *RedisAuthCache) IsAPIKeyPrefixRevoked(ctx context.Context, prefix strin
 
 func (c *RedisAuthCache) Get(ctx context.Context, key string) (string, error) {
 	val, err := c.client.Get(ctx, key).Result()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return "", nil
 	}
 	return val, err

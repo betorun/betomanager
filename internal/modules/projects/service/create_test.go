@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/thekrauss/kubemanager/internal/modules/projects/workflows"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/thekrauss/kubemanager/internal/modules/projects/workflows"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -19,6 +20,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/thekrauss/kubemanager/internal/core/configs"
+	k8sprovider "github.com/thekrauss/kubemanager/internal/infrastructure/kubernetes"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/temporal"
 	authdomain "github.com/thekrauss/kubemanager/internal/modules/auth/domain"
 	typesproject "github.com/thekrauss/kubemanager/internal/modules/projects/domain"
@@ -178,7 +180,7 @@ func TestDeleteProject_NotFound_ReturnsError(t *testing.T) {
 	repo := &fakeProjectRepo{getErr: errors.New("not found")}
 	svc := newProjectServiceForTest(dist, repo)
 
-	resp, err := svc.DeleteProject(context.Background(), uuid.NewString())
+	resp, err := svc.DeleteProject(context.Background(), uuid.NewString(), "")
 
 	require.Error(t, err)
 	assert.Nil(t, resp)
@@ -195,7 +197,7 @@ func TestDeleteProject_HappyPath_StartsDeleteWorkflow(t *testing.T) {
 	}}
 	svc := newProjectServiceForTest(dist, repo)
 
-	resp, err := svc.DeleteProject(context.Background(), projectID)
+	resp, err := svc.DeleteProject(context.Background(), projectID, "")
 
 	require.NoError(t, err)
 	require.NotNil(t, resp)
@@ -231,7 +233,7 @@ func TestDeleteProject_AlreadyRunning(t *testing.T) {
 	projectID := uuid.NewString()
 	dist := &fakeDistributor{err: fmt.Errorf("execute workflow: %w", serviceerror.NewWorkflowExecutionAlreadyStarted("started", "", "run"))}
 	repo := &fakeProjectRepo{project: &authdomain.Project{ID: uuid.MustParse(projectID), Name: "alpha"}}
-	resp, err := newProjectServiceForTest(dist, repo).DeleteProject(context.Background(), projectID)
+	resp, err := newProjectServiceForTest(dist, repo).DeleteProject(context.Background(), projectID, "")
 	require.NoError(t, err)
 	assert.Equal(t, workflows.WorkflowIDDeletePrefix+projectID, resp.WorkflowID)
 }
@@ -254,9 +256,11 @@ func TestGetMetrics_UsageError(t *testing.T) {
 	defer srv.Close()
 	down := errors.New("db down")
 	svc := newProjectServiceForTest(&fakeDistributor{}, &fakeProjectRepo{project: &authdomain.Project{ID: uuid.New(), Name: "alpha"}})
-	svc.K8sConfig = &rest.Config{Host: srv.URL}
+	kube, err := k8sprovider.FromConfig("", &rest.Config{Host: srv.URL})
+	require.NoError(t, err)
+	svc.Kube = k8sprovider.Single{P: kube}
 	svc.WorkloadRepo = failingUsage{err: down}
-	_, err := svc.GetMetrics(context.Background(), uuid.NewString())
+	_, err = svc.GetMetrics(context.Background(), uuid.NewString())
 	require.ErrorIs(t, err, down)
 }
 

@@ -65,10 +65,28 @@ type projectFile struct {
 	HealthPath string `yaml:"health_path,omitempty"`
 	// StartupTimeout : délai de démarrage toléré (ex. 5m) pour une application
 	// lente (Keycloak, JVM) ; défaut 150 s, 10 min au plus.
-	StartupTimeout string            `yaml:"startup_timeout,omitempty"`
-	Env            map[string]string `yaml:"env,omitempty"`
+	StartupTimeout string `yaml:"startup_timeout,omitempty"`
+	// ExtraPorts : ports internes supplémentaires, joignables par les
+	// conteneurs du projet seulement (ex. [{name: smtp, port: 1025}]). Le
+	// fichier fait foi : absents = retirés à la mise à jour.
+	ExtraPorts []fileExtraPort   `yaml:"extra_ports,omitempty"`
+	Env        map[string]string `yaml:"env,omitempty"`
 	// Secrets : noms ; chaque valeur est lue dans l'environnement au déploiement.
 	Secrets []string `yaml:"secrets,omitempty"`
+}
+
+type fileExtraPort struct {
+	Name string `yaml:"name"`
+	Port int    `yaml:"port"`
+}
+
+// extraPorts : ports du fichier pour l'API (jamais nil : liste vide = aucun).
+func (pf *projectFile) extraPorts() []api.ExtraPort {
+	out := make([]api.ExtraPort, 0, len(pf.ExtraPorts))
+	for _, p := range pf.ExtraPorts {
+		out = append(out, api.ExtraPort{Name: p.Name, Port: p.Port})
+	}
+	return out
 }
 
 type fileBuild struct {
@@ -120,6 +138,9 @@ func loadProjectFile(path string) (*projectFile, error) {
 	}
 	if origins != 1 {
 		return nil, errors.New(i18n.T("file.need_origin", path))
+	}
+	if pf.Kind == kindService && pf.Port <= 0 {
+		return nil, errors.New(i18n.T("file.service_port", path))
 	}
 	for k, v := range pf.Env {
 		expanded, err := expandEnv(v)
@@ -228,6 +249,18 @@ func newDeploy() *cobra.Command {
 				// Le fichier fait foi : sans commande, celle de l'image.
 				command, cmdArgs := append([]string{}, pf.Command...), append([]string{}, pf.Args...)
 				req.Command, req.Args = &command, &cmdArgs
+				ports := pf.extraPorts()
+				req.ExtraPorts = &ports
+				// Le fichier fait foi : sans startup_timeout, le délai par défaut.
+				startup, err := pf.startupTimeoutSeconds()
+				if err != nil {
+					return err
+				}
+				req.StartupTimeoutSeconds = &startup
+				if pf.HealthPath != "" {
+					healthPath := pf.HealthPath
+					req.HealthPath = &healthPath
+				}
 				printer(cmd).Title(i18n.T("wl.update.sending", pf.Name), image)
 				if err := cl.UpdateWorkload(ctx, id, req); err != nil {
 					return err
@@ -245,9 +278,12 @@ func newDeploy() *cobra.Command {
 			if req.StartupTimeoutSeconds, err = pf.startupTimeoutSeconds(); err != nil {
 				return err
 			}
-			if pf.Kind != "" && pf.Kind != kindWeb {
-				req.TargetPort = 0 // pas de port hors web
+			// Port : web et service (port TCP interne, obligatoire) ; aucun pour
+			// un worker ou un cron.
+			if pf.Kind != "" && pf.Kind != kindWeb && pf.Kind != kindService {
+				req.TargetPort = 0
 			}
+
 			if pf.TLS != nil {
 				req.TLSEnabled = *pf.TLS
 			}
@@ -256,6 +292,9 @@ func newDeploy() *cobra.Command {
 			}
 			req.ImageFrom = pf.ImageFrom
 			req.HealthCommand = pf.HealthCommand
+			if len(pf.ExtraPorts) > 0 {
+				req.ExtraPorts = pf.extraPorts()
+			}
 			printer(cmd).Title(i18n.T("wl.deploy.sending", pf.Name, image), "")
 			res, err := cl.CreateWorkload(ctx, req)
 			if err != nil {

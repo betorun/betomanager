@@ -36,6 +36,11 @@ type Route struct {
 	Raw *RawDoc
 	// Copilot : outil du Copilot (copilot_wiring.go), nil sinon.
 	Copilot *CopilotTool
+	// CopilotGuide : route connue du Copilot, faite dans la console
+	// (copilot_decisions.go), nil sinon.
+	CopilotGuide *CopilotGuide
+	// Operator : outil de lecture de l'Opérateur (operator_decisions.go).
+	Operator *OperatorTool
 }
 
 type RouteGroup struct {
@@ -84,7 +89,7 @@ func (g *RouteGroup) AddRoute(path string, method string, desc string, access Ac
 	return r
 }
 
-func RegisterSchema(router *fizz.Fizz, title, desc string, l *logrus.Entry) error {
+func RegisterSchema(router *fizz.Fizz, title, desc string, l *logrus.Entry) {
 	info := &openapi.Info{
 		Title:       title,
 		Description: desc,
@@ -128,7 +133,6 @@ func RegisterSchema(router *fizz.Fizz, title, desc string, l *logrus.Entry) erro
 	l.Infof("OpenAPI JSON: %s", openAPIPath)
 	l.Infof("Swagger UI: /swagger/")
 	l.Infof("Documentation: /docs → console")
-	return nil
 }
 
 // configureGenerator : sécurité et types du spec.
@@ -140,14 +144,39 @@ func configureGenerator(router *fizz.Fizz) {
 	// Sans cela, un UUID apparaît comme un tableau de 16 entiers.
 	_ = router.Generator().OverrideDataType(reflect.TypeOf(uuid.UUID{}), "string", "uuid")
 	_ = router.Generator().OverrideDataType(reflect.TypeOf(&uuid.UUID{}), "string", "uuid")
+	stableSchemaNames(router)
 }
 
-func RegisterRoutes(app *fizz.Fizz) error {
+// RegisterRoutes : toutes les routes (tests, documentation complète).
+func RegisterRoutes(app *fizz.Fizz) { RegisterRoutesFor(app, "") }
+
+// RegisterRoutesFor : routes servies par un mode ("" : toutes). L'API des
+// clients ne sert pas /admin ; l'API plateforme ne sert que /admin, la
+// connexion et l'IAM (ServedIn).
+func RegisterRoutesFor(app *fizz.Fizz, mode Mode) {
+	servingMode = mode
 	for _, g := range AllGroups {
 		registerGroup(app.Group(g.Path, g.tag.name, g.tag.description), g, g.Path, g.internal)
 	}
 	documentRawRoutes(app.Generator(), AllGroups)
-	return nil
+}
+
+// servingMode : mode en cours d'enregistrement ("" : toutes les routes).
+var servingMode Mode
+
+// ServedIn : un groupe de premier niveau (chemin sous /kmanager/v1) est-il
+// servi dans ce mode ?
+func ServedIn(mode Mode, groupPath string) bool {
+	admin := groupPath == "/admin" || strings.HasPrefix(groupPath, "/admin/")
+	switch mode {
+	case "":
+		return true
+	case ModePlatform:
+		return admin || groupPath == "/identity" || strings.HasPrefix(groupPath, "/identity/") ||
+			groupPath == "/iam" || strings.HasPrefix(groupPath, "/iam/")
+	default:
+		return !admin
+	}
 }
 
 func registerGroup(fg *fizz.RouterGroup, group *RouteGroup, absPath string, internal bool) {
@@ -198,6 +227,9 @@ func registerGroup(fg *fizz.RouterGroup, group *RouteGroup, absPath string, inte
 	}
 
 	for _, child := range group.Groups {
+		if absPath == PathAPIRoot && !ServedIn(servingMode, child.Path) {
+			continue
+		}
 		registerGroup(g.Group(child.Path, child.tag.name, child.tag.description), child, absPath+child.Path, internal || child.internal)
 	}
 }

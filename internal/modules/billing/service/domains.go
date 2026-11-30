@@ -56,3 +56,13 @@ func (s *Service) RefundPurchase(ctx context.Context, org uuid.UUID, amount doma
 	}
 	return s.settleAccount(ctx, org)
 }
+
+// AccountCatalogRate : taux euro de la grille de l'organisation (millièmes
+// d'unité pour 1 €), son palier d'arrondi (unités) et sa monnaie (VPS revendus).
+func (s *Service) AccountCatalogRate(ctx context.Context, org uuid.UUID) (rate, roundTo int64, currency string, err error) {
+	c, err := s.catalog(ctx, org)
+	if err != nil {
+		return 0, 0, "", err
+	}
+	return int64(c.EURRate), c.DomainRoundTo, c.Currency, nil
+}

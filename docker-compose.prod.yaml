@@ -20,9 +20,14 @@
 #   connexion.
 #
 # CONNEXIONS POSTGRES (max_connections=100, au maximum par processus)
-#   api 15 + worker 15 + keycloak 10
-#   + temporal 32 (4 services x (6 + 2 visibilité)) = 82 ; marge pour migrations,
+#   api 15 + worker 15 + compute 5 + api-platform 5 (profil admin) + keycloak 10
+#   + temporal 32 (4 services x (6 + 2 visibilité)) = 92 ; marge pour migrations,
 #   sauvegardes et administration.
+#
+# BACK-OFFICE (profil admin)
+#   api-platform n'a aucun nom public : port 8081 sur la boucle locale du
+#   serveur, joint par tunnel SSH depuis la console de l'équipe lancée sur son
+#   poste (deploy/README.txt, 7 sexies).
 #
 # TEMPORAL : image `server` et non `auto-setup`
 #   auto-setup est prévue pour le développement : elle crée le schéma à chaque
@@ -60,6 +65,9 @@ x-app-env: &app-env
   KUBEMANAGER_SERVER_ALLOWED_ORIGINS: https://${CONSOLE_HOST:?}
   KUBEMANAGER_SERVER_TRUSTED_PROXIES: 172.30.0.10,172.30.0.11
   KUBEMANAGER_FRONTEND_URL: https://${CONSOLE_HOST:?}
+  # Liens des e-mails à l'équipe : back-office servi sur le réseau privé de
+  # l'équipe (BACKOFFICE_HOST, Tailscale), sinon ouvert par tunnel SSH.
+  KUBEMANAGER_FRONTEND_PLATFORM_URL: ${PLATFORM_CONSOLE_URL:-http://localhost:3001}
   KUBEMANAGER_RATE_LIMIT_ENABLED: "true"
   KUBEMANAGER_RATE_LIMIT_LIMIT: ${RATE_LIMIT_PER_MINUTE:-600}
   KUBEMANAGER_RATE_LIMIT_WINDOW: 1m
@@ -111,6 +119,8 @@ x-app-env: &app-env
   KUBEMANAGER_MAIL_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   KUBEMANAGER_MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:?}
   KUBEMANAGER_MAIL_FROM_NAME: ${MAIL_FROM_NAME:-betorun}
+  # Webhook d'événements SendGrid (rebonds, plaintes) ; vide : désactivé.
+  KUBEMANAGER_MAIL_SENDGRID_WEBHOOK_PUBLIC_KEY: ${SENDGRID_WEBHOOK_PUBLIC_KEY:-}
   KUBEMANAGER_CENTRIFUGO_ENABLED: "true"
   KUBEMANAGER_CENTRIFUGO_URL: https://${REALTIME_HOST:?}
   KUBEMANAGER_CENTRIFUGO_API_URL: http://centrifugo:8000
@@ -123,6 +133,12 @@ x-app-env: &app-env
   KUBEMANAGER_OBJECT_STORE_BUCKET: betorun-sites
   KUBEMANAGER_OBJECT_STORE_REGION: us-east-1
   KUBEMANAGER_OBJECT_STORE_USE_SSL: "false"
+  # Stockage objet des clients (ADR 0015) : buckets bt-…, identité « storage ».
+  KUBEMANAGER_STORAGE_S3_ENDPOINT: seaweedfs:8333
+  KUBEMANAGER_STORAGE_S3_REGION: us-east-1
+  KUBEMANAGER_STORAGE_S3_ACCESS_KEY: betorun-storage
+  KUBEMANAGER_STORAGE_S3_SECRET_KEY: ${S3_STORAGE_SECRET_KEY:?}
+  KUBEMANAGER_STORAGE_S3_PUBLIC_ENDPOINT: https://${S3_PUBLIC_HOST:?}
   KUBEMANAGER_SITES_ENABLED: "true"
   KUBEMANAGER_SITES_BASE_DOMAIN: ${SITES_BASE_DOMAIN:?}
   KUBEMANAGER_SITES_EDGE_TARGET: ${SITES_EDGE_TARGET:?}
@@ -143,6 +159,15 @@ x-app-env: &app-env
   KUBEMANAGER_KUBERNETES_INGRESS_NAMESPACE: kube-system
   KUBEMANAGER_KUBERNETES_INGRESS_TARGET: ${SERVER2_IP:?}
   KUBEMANAGER_KUBERNETES_CLUSTER_ID: ${CLUSTER_ID:-}
+  # Image du watcher posé par « Préparer le cluster » (back-office, Clusters).
+  KUBEMANAGER_KUBERNETES_AGENT_IMAGE: ${WATCHER_IMAGE:-}
+  # Agent réseau des IP de sortie dédiées (ADR 0014) ; vide : montage à la main.
+  KUBEMANAGER_KUBERNETES_EGRESS_AGENT_IMAGE: ${EGRESS_AGENT_IMAGE:-}
+  # Réseau privé des VPS (ADR 0019) : image de la passerelle ; vide :
+  # rattachement indisponible. URL publique de l'API vue des VPS ; vide :
+  # déduite de l'émetteur STS.
+  KUBEMANAGER_VPC_GATEWAY_IMAGE: ${VPC_GATEWAY_IMAGE:-}
+  KUBEMANAGER_VPC_PUBLIC_API_URL: ${VPC_PUBLIC_API_URL:-}
   KUBEMANAGER_VPS_VPS_IP: ${SERVER2_IP:?}
   # Application GitHub (builds depuis un dépôt) : tout vide, désactivée ;
   # sinon complète, clé privée dans <secrets>/github (deploy/README.txt, 5 bis).
@@ -160,8 +185,26 @@ x-app-env: &app-env
   KUBEMANAGER_DATABASES_BACKUP_ACCESS_KEY: ${DATABASES_BACKUP_ACCESS_KEY:-}
   KUBEMANAGER_DATABASES_BACKUP_SECRET_KEY: ${DATABASES_BACKUP_SECRET_KEY:-}
   KUBEMANAGER_DATABASES_BACKUP_RETENTION: ${DATABASES_BACKUP_RETENTION:-7d}
-  # Copilot : désactivé tant qu'aucun fournisseur n'est choisi (ADR 0008).
-  KUBEMANAGER_LLM_ENABLED: "false"
+  # Copilot (ADR 0008) : Gemini 2.5 Flash par défaut ; éteint sans clé.
+  KUBEMANAGER_LLM_ENABLED: ${LLM_ENABLED:-false}
+  KUBEMANAGER_LLM_PRIMARY_NAME: ${LLM_PRIMARY_NAME:-gemini}
+  KUBEMANAGER_LLM_PRIMARY_BASE_URL: ${LLM_PRIMARY_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
+  KUBEMANAGER_LLM_PRIMARY_MODEL: ${LLM_PRIMARY_MODEL:-gemini-2.5-flash}
+  KUBEMANAGER_LLM_PRIMARY_API_KEY: ${LLM_PRIMARY_API_KEY:-}
+  KUBEMANAGER_LLM_PRIMARY_INPUT_MICRO_USD_PER_MTOK: ${LLM_PRIMARY_INPUT_MICRO_USD_PER_MTOK:-300000}
+  KUBEMANAGER_LLM_PRIMARY_OUTPUT_MICRO_USD_PER_MTOK: ${LLM_PRIMARY_OUTPUT_MICRO_USD_PER_MTOK:-2500000}
+  KUBEMANAGER_LLM_DAILY_BUDGET_MICRO_USD: ${LLM_DAILY_BUDGET_MICRO_USD:-2000000}
+  # Revente de domaines (OVH, marque blanche) : page vide sans clés ; achats
+  # réels seulement avec OVH_ORDERING_ENABLED=true.
+  # Boutique de domaines ouverte aux clients : même valeur que
+  # NEXT_PUBLIC_DOMAIN_STORE de la console (le Copilot suit cet interrupteur).
+  KUBEMANAGER_DOMAINS_STORE_ENABLED: ${DOMAIN_STORE_ENABLED:-false}
+  KUBEMANAGER_DOMAINS_OVH_ENDPOINT: ${OVH_ENDPOINT:-https://eu.api.ovh.com/1.0}
+  KUBEMANAGER_DOMAINS_OVH_SUBSIDIARY: ${OVH_SUBSIDIARY:-FR}
+  KUBEMANAGER_DOMAINS_OVH_APPLICATION_KEY: ${OVH_APPLICATION_KEY:-}
+  KUBEMANAGER_DOMAINS_OVH_APPLICATION_SECRET: ${OVH_APPLICATION_SECRET:-}
+  KUBEMANAGER_DOMAINS_OVH_CONSUMER_KEY: ${OVH_CONSUMER_KEY:-}
+  KUBEMANAGER_DOMAINS_OVH_ORDERING_ENABLED: ${OVH_ORDERING_ENABLED:-false}
   # Facultatifs : Swagger désactivé et fournisseurs absents si vides.
   KUBEMANAGER_SWAGGER_USER: ${SWAGGER_USER:-}
   KUBEMANAGER_SWAGGER_PASSWORD: ${SWAGGER_PASSWORD:-}
@@ -169,6 +212,10 @@ x-app-env: &app-env
   KUBEMANAGER_SOCIAL_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
   KUBEMANAGER_SOCIAL_GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
   KUBEMANAGER_SOCIAL_GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+  # VPS (docs/modules/compute.md) : routes et relais. Les clés du fournisseur
+  # ne sont données qu'au service compute.
+  KUBEMANAGER_COMPUTE_ENABLED: ${COMPUTE_ENABLED:-false}
+  KUBEMANAGER_COMPUTE_TASK_QUEUE: compute
 
 x-app-volumes: &app-volumes
   - ${BETORUN_SECRETS_DIR:?}/registry/token.crt:/etc/betorun/registry/token.crt:ro
@@ -295,11 +342,12 @@ services:
   # est aussi l'émetteur des jetons, qui ne sortent jamais du backend.
   keycloak:
     <<: *service
-    image: quay.io/keycloak/keycloak:25.0.6
+    image: quay.io/keycloak/keycloak:26.8.2
     command: ["start"]
     environment:
-      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN_USER:?}
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      # Compte du realm master, créé au premier démarrage seulement.
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://k8sdb:5432/keycloak
       KC_DB_USERNAME: keycloak
@@ -357,12 +405,15 @@ services:
 
   centrifugo:
     <<: *service
-    image: centrifugo/centrifugo:v5.4.9
+    image: centrifugo/centrifugo:v6.10.3
     command: ["centrifugo", "-c", "/etc/centrifugo/config.json"]
     environment:
-      CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:?}
-      CENTRIFUGO_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_HMAC_SECRET:?}
-      CENTRIFUGO_ALLOWED_ORIGINS: https://${CONSOLE_HOST:?}
+      # Noms de la v6 (CENTRIFUGO_<chemin de l'option>) ; config au format v6.
+      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:?}
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_HMAC_SECRET:?}
+      # Console des clients, et back-office de l'équipe lancé sur son poste
+      # (tunnel SSH, deploy/README.txt 7 sexies) : jetons exigés dans les deux cas.
+      CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: https://${CONSOLE_HOST:?} https://${BACKOFFICE_HOST:-localhost} http://localhost:3001
     volumes:
       - ./docker/centrifugo/config.prod.json:/etc/centrifugo/config.json:ro
     ulimits:
@@ -386,6 +437,10 @@ services:
       - -s3
       - -s3.port=8333
       - -s3.config=/etc/seaweedfs/s3.json
+      # IAM en écriture (module storages3, ADR 0015) ; une clé client ne
+      # gère pas ses propres clés.
+      - -s3.iam.readOnly=false
+      - -s3.iam.selfServiceRequiresGrant=true
       - -master.volumeSizeLimitMB=1024
       - -volume.max=50
     volumes:
@@ -432,6 +487,8 @@ services:
     environment:
       <<: *app-env
       GOMEMLIMIT: 410MiB
+      # Commandes réelles de VPS (faux : offres et prix seulement).
+      KUBEMANAGER_COMPUTE_ORDERING_ENABLED: ${COMPUTE_ORDERING_ENABLED:-false}
     volumes: *app-volumes
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/ready"]
@@ -488,6 +545,122 @@ services:
       backend:
       outbound:
 
+  # Mode compute : seul processus à détenir les clés du fournisseur de VPS. Il
+  # exécute les demandes que l'API dépose (outbox → Temporal, file « compute »).
+  # Sans clé : il démarre, et les demandes échouent proprement.
+  compute:
+    <<: *service
+    image: ${KUBEMANAGER_IMAGE:?}
+    environment:
+      <<: *app-env
+      APP_MODE: compute
+      KUBEMANAGER_DATABASE_SKIP_MIGRATIONS: "true"
+      KUBEMANAGER_DATABASE_MAX_OPEN_CONNS: "5"
+      KUBEMANAGER_DATABASE_MAX_IDLE_CONNS: "2"
+      KUBEMANAGER_COMPUTE_OVH_ENDPOINT: ${COMPUTE_OVH_ENDPOINT:-https://eu.api.ovh.com/1.0}
+      KUBEMANAGER_COMPUTE_OVH_SUBSIDIARY: ${COMPUTE_OVH_SUBSIDIARY:-FR}
+      KUBEMANAGER_COMPUTE_OVH_APPLICATION_KEY: ${COMPUTE_OVH_APPLICATION_KEY:-}
+      KUBEMANAGER_COMPUTE_OVH_APPLICATION_SECRET: ${COMPUTE_OVH_APPLICATION_SECRET:-}
+      KUBEMANAGER_COMPUTE_OVH_CONSUMER_KEY: ${COMPUTE_OVH_CONSUMER_KEY:-}
+      # Boîte e-mail technique (mot de passe du mode secours) ; vide : absent.
+      KUBEMANAGER_COMPUTE_IMAP_HOST: ${COMPUTE_IMAP_HOST:-}
+      KUBEMANAGER_COMPUTE_IMAP_PORT: ${COMPUTE_IMAP_PORT:-993}
+      KUBEMANAGER_COMPUTE_IMAP_USERNAME: ${COMPUTE_IMAP_USERNAME:-}
+      KUBEMANAGER_COMPUTE_IMAP_PASSWORD: ${COMPUTE_IMAP_PASSWORD:-}
+      KUBEMANAGER_COMPUTE_IMAP_MAILBOX: ${COMPUTE_IMAP_MAILBOX:-INBOX}
+      GOMEMLIMIT: 200MiB
+    volumes: *app-volumes
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    depends_on:
+      api:
+        condition: service_healthy
+    cap_drop: [ALL]
+    stop_grace_period: 30s
+    mem_limit: 256m
+    networks:
+      backend:
+      outbound:
+
+  # API du back-office (routes /admin, connexion, IAM) et sa console :
+  #   deploy/compose.sh --profile admin up -d api-platform console-platform
+  # Ports sur la boucle locale seulement (jamais ouverts au monde) ; Tailscale
+  # les sert à l'équipe sous https://BACKOFFICE_HOST (deploy/README.txt,
+  # 7 sexies) : « / » vers la console, « /kmanager » vers cette API.
+  api-platform:
+    <<: *service
+    profiles: [admin]
+    image: ${KUBEMANAGER_IMAGE:?}
+    environment:
+      <<: *app-env
+      APP_MODE: platform
+      KUBEMANAGER_DATABASE_SKIP_MIGRATIONS: "true"
+      KUBEMANAGER_DATABASE_MAX_OPEN_CONNS: "5"
+      KUBEMANAGER_DATABASE_MAX_IDLE_CONNS: "2"
+      KUBEMANAGER_SERVER_ALLOWED_ORIGINS: https://${BACKOFFICE_HOST:-localhost},http://localhost:3001,http://127.0.0.1:3001
+      KUBEMANAGER_FRONTEND_URL: ${PLATFORM_CONSOLE_URL:-http://localhost:3001}
+      # Console du back-office (172.30.0.12) : elle transmet l'adresse de la
+      # personne (sessions, limites de tentatives).
+      KUBEMANAGER_SERVER_TRUSTED_PROXIES: 172.30.0.10,172.30.0.11,172.30.0.12
+      KUBEMANAGER_COMPUTE_ORDERING_ENABLED: ${COMPUTE_ORDERING_ENABLED:-false}
+      GOMEMLIMIT: 300MiB
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes: *app-volumes
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    depends_on:
+      api:
+        condition: service_healthy
+    cap_drop: [ALL]
+    stop_grace_period: 20s
+    mem_limit: 384m
+    networks:
+      backend:
+      outbound:
+
+  # Console du back-office : image construite avec NEXT_PUBLIC_CONSOLE=platform
+  # et NEXT_PUBLIC_API_BASE_URL=/kmanager/v1 (même origine que la console).
+  # Le navigateur passe par Tailscale ; le serveur de la console appelle
+  # l'API du back-office directement sur le réseau interne.
+  console-platform:
+    <<: *service
+    profiles: [admin]
+    image: ${CONSOLE_PLATFORM_IMAGE:?}
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      NODE_OPTIONS: --max-old-space-size=256
+      API_INTERNAL_BASE_URL: http://api-platform:8080/kmanager/v1
+      CSP_CONNECT_SRC: wss://${REALTIME_HOST:?}
+    ports:
+      - "127.0.0.1:3001:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/robots.txt').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      api-platform:
+        condition: service_healthy
+    cap_drop: [ALL]
+    mem_limit: 384m
+    networks:
+      backend:
+        ipv4_address: 172.30.0.12
+      # Réseau non interne : seul moyen de publier le port sur la boucle locale.
+      backoffice:
+
   # static-edge (sites statiques) tourne dans le cluster du serveur 2, derrière
   # Traefik : deploy/k8s/static-edge.yaml. Il lit la table des sites par l'API
   # et les fichiers par S3_PUBLIC_HOST (Caddy, réservé à l'IP du serveur 2).
@@ -500,6 +673,9 @@ services:
       PORT: "3000"
       HOSTNAME: 0.0.0.0
       NODE_OPTIONS: --max-old-space-size=256
+      # Politique de contenu (kweb proxy.ts) : origines joignables en plus de
+      # l'API, lues au démarrage. Le temps réel est sur son propre hôte.
+      CSP_CONNECT_SRC: wss://${REALTIME_HOST:?}
     # Le BFF appelle l'API par son nom public : via Caddy, sur le réseau interne.
     extra_hosts:
       - ${API_HOST:?}:172.30.0.10
@@ -524,6 +700,7 @@ services:
       - "443:443/udp"
     environment:
       ACME_EMAIL: ${ACME_EMAIL:?}
+      LANDING_HOST: ${LANDING_HOST:?}
       CONSOLE_HOST: ${CONSOLE_HOST:?}
       API_HOST: ${API_HOST:?}
       REGISTRY_HOST: ${REGISTRY_HOST:?}
@@ -657,3 +834,4 @@ networks:
         - subnet: 172.30.0.0/24
   public:
   outbound:
+  backoffice:

@@ -12,30 +12,33 @@ import (
 	betoerrors "github.com/thekrauss/beto-shared/pkg/errors"
 
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
+	"github.com/thekrauss/kubemanager/internal/modules/alerts/domain"
+	"github.com/thekrauss/kubemanager/internal/modules/alerts/repository"
+	"github.com/thekrauss/kubemanager/internal/modules/alerts/service"
 )
 
 // Controller : préférences d'e-mail de la personne connectée et lien de
 // désabonnement.
 type Controller struct {
-	Prefs *PreferenceStore
+	Prefs *repository.PreferenceStore
 	// Key : clé des liens de désabonnement (la même que Notifier.UnsubscribeKey).
 	Key []byte
 	// Webhooks : webhooks des projets (nil : routes indisponibles).
-	Webhooks    *WebhookService
+	Webhooks    *service.WebhookService
 	ProjectName func(ctx context.Context, project uuid.UUID) (string, error)
 	ConsoleURL  string
 }
 
 func prefError(err error) error {
 	switch {
-	case errors.Is(err, ErrUnknownCategory), errors.Is(err, ErrInvalidLocale), errors.Is(err, ErrInvalidToken):
+	case errors.Is(err, domain.ErrUnknownCategory), errors.Is(err, domain.ErrInvalidLocale), errors.Is(err, domain.ErrInvalidToken):
 		return betoerrors.New(betoerrors.CodeInvalidInput, err.Error())
 	}
 	return err
 }
 
 // GetPreferences : GET /identity/me/preferences.
-func (c *Controller) GetPreferences(ctx *gin.Context) (*Preferences, error) {
+func (c *Controller) GetPreferences(ctx *gin.Context) (*domain.Preferences, error) {
 	id, ok := security.InternalUserID(ctx)
 	if !ok {
 		return nil, betoerrors.New(betoerrors.CodeUnauthorized, "authenticated user context missing")
@@ -45,7 +48,7 @@ func (c *Controller) GetPreferences(ctx *gin.Context) (*Preferences, error) {
 }
 
 // UpdatePreferences : PATCH /identity/me/preferences.
-func (c *Controller) UpdatePreferences(ctx *gin.Context, in *PreferencesUpdate) (*Preferences, error) {
+func (c *Controller) UpdatePreferences(ctx *gin.Context, in *domain.PreferencesUpdate) (*domain.Preferences, error) {
 	id, ok := security.InternalUserID(ctx)
 	if !ok {
 		return nil, betoerrors.New(betoerrors.CodeUnauthorized, "authenticated user context missing")
@@ -78,7 +81,7 @@ func (c *Controller) Unsubscribe(ctx *gin.Context) {
 		}
 		token = in.Token
 	}
-	user, category, err := ParseUnsubscribeToken(c.Key, token)
+	user, category, err := service.ParseUnsubscribeToken(c.Key, token)
 	if err == nil {
 		err = c.Prefs.Mute(ctx.Request.Context(), user, category)
 	}
@@ -107,16 +110,21 @@ type WebhookPath struct {
 // CreateWebhookInput : projet et webhook.
 type CreateWebhookInput struct {
 	WebhookProjectPath
-	CreateWebhookRequest
+	service.CreateWebhookRequest
 }
 
 func webhookError(err error) error {
 	switch {
-	case errors.Is(err, ErrWebhookURL), errors.Is(err, ErrWebhookKind), errors.Is(err, ErrWebhookName):
+	case errors.Is(err, service.ErrWebhookURL), errors.Is(err, service.ErrWebhookKind), errors.Is(err, service.ErrWebhookName),
+		errors.Is(err, service.ErrTelegramToken), errors.Is(err, service.ErrTelegramChat), errors.Is(err, service.ErrTelegramHooked):
 		return betoerrors.New(betoerrors.CodeInvalidInput, err.Error())
-	case errors.Is(err, ErrWebhookLimit):
+	case errors.Is(err, service.ErrEmailAddress), errors.Is(err, service.ErrEmailLink):
+		return betoerrors.New(betoerrors.CodeInvalidInput, err.Error())
+	case errors.Is(err, service.ErrTelegramFailure), errors.Is(err, service.ErrEmailUnavailable):
+		return betoerrors.New(betoerrors.CodeServiceUnavailable, err.Error())
+	case errors.Is(err, service.ErrWebhookLimit):
 		return betoerrors.New(betoerrors.CodeUnprocessable, err.Error())
-	case errors.Is(err, ErrWebhookNotFound):
+	case errors.Is(err, service.ErrWebhookNotFound):
 		return betoerrors.New(betoerrors.CodeNotFound, err.Error())
 	}
 	return err
@@ -132,7 +140,7 @@ func parseIDs(project, webhook string) (uuid.UUID, uuid.UUID, error) {
 	}
 	w, err := uuid.Parse(webhook)
 	if err != nil {
-		return uuid.Nil, uuid.Nil, betoerrors.New(betoerrors.CodeNotFound, ErrWebhookNotFound.Error())
+		return uuid.Nil, uuid.Nil, betoerrors.New(betoerrors.CodeNotFound, service.ErrWebhookNotFound.Error())
 	}
 	return p, w, nil
 }
@@ -145,7 +153,7 @@ func (c *Controller) webhooksReady() error {
 }
 
 // ListWebhooks : GET /projects/:id/alert-webhooks.
-func (c *Controller) ListWebhooks(ctx *gin.Context, in *WebhookProjectPath) (*WebhookList, error) {
+func (c *Controller) ListWebhooks(ctx *gin.Context, in *WebhookProjectPath) (*service.WebhookList, error) {
 	if err := c.webhooksReady(); err != nil {
 		return nil, err
 	}
@@ -157,7 +165,7 @@ func (c *Controller) ListWebhooks(ctx *gin.Context, in *WebhookProjectPath) (*We
 }
 
 // CreateWebhook : POST /projects/:id/alert-webhooks.
-func (c *Controller) CreateWebhook(ctx *gin.Context, in *CreateWebhookInput) (*CreatedWebhook, error) {
+func (c *Controller) CreateWebhook(ctx *gin.Context, in *CreateWebhookInput) (*service.CreatedWebhook, error) {
 	if err := c.webhooksReady(); err != nil {
 		return nil, err
 	}
@@ -174,7 +182,7 @@ func (c *Controller) CreateWebhook(ctx *gin.Context, in *CreateWebhookInput) (*C
 }
 
 // TestWebhook : POST /projects/:id/alert-webhooks/:webhookID/test.
-func (c *Controller) TestWebhook(ctx *gin.Context, in *WebhookPath) (*Webhook, error) {
+func (c *Controller) TestWebhook(ctx *gin.Context, in *WebhookPath) (*service.Webhook, error) {
 	if err := c.webhooksReady(); err != nil {
 		return nil, err
 	}
@@ -200,4 +208,64 @@ func (c *Controller) DeleteWebhook(ctx *gin.Context, in *WebhookPath) error {
 		return err
 	}
 	return webhookError(c.Webhooks.Delete(ctx.Request.Context(), p, w))
+}
+
+// TelegramChatsInput : projet et jeton du bot.
+type TelegramChatsInput struct {
+	WebhookProjectPath
+	service.TelegramChatsRequest
+}
+
+// TelegramChats : POST /projects/:id/alert-webhooks/telegram/chats. Nom du bot
+// et discussions où il a été ajouté ; rien n'est enregistré.
+func (c *Controller) TelegramChats(ctx *gin.Context, in *TelegramChatsInput) (*service.TelegramChats, error) {
+	if err := c.webhooksReady(); err != nil {
+		return nil, err
+	}
+	if _, _, err := parseIDs(in.ProjectID, ""); err != nil {
+		return nil, err
+	}
+	out, err := c.Webhooks.TelegramChats(ctx.Request.Context(), in.BotToken)
+	return out, webhookError(err)
+}
+
+// emailLinkToken : jeton dans l'URL (retrait « un clic » des messageries) ou
+// dans le corps JSON (page de la console).
+func emailLinkToken(ctx *gin.Context) string {
+	if t := ctx.Query("token"); t != "" {
+		return t
+	}
+	var in service.EmailLinkRequest
+	if strings.HasPrefix(ctx.ContentType(), "application/json") {
+		_ = ctx.ShouldBindJSON(&in)
+	} else {
+		_ = ctx.ShouldBind(&in)
+	}
+	return in.Token
+}
+
+func (c *Controller) emailLink(ctx *gin.Context, run func(context.Context, string) (*service.EmailLinkResult, error)) {
+	err := c.webhooksReady()
+	var out *service.EmailLinkResult
+	if err == nil {
+		out, err = run(ctx.Request.Context(), emailLinkToken(ctx))
+	}
+	if err != nil {
+		status, body := tonic.GetErrorHook()(ctx, webhookError(err))
+		ctx.JSON(status, body)
+		return
+	}
+	ctx.JSON(http.StatusOK, out)
+}
+
+// ConfirmEmail : POST /alerts/email/confirm. Lien reçu par l'adresse ajoutée
+// aux alertes d'un projet ; sans session.
+func (c *Controller) ConfirmEmail(ctx *gin.Context) {
+	c.emailLink(ctx, func(ctx context.Context, t string) (*service.EmailLinkResult, error) { return c.Webhooks.ConfirmEmail(ctx, t) })
+}
+
+// RemoveEmail : POST /alerts/email/remove. Lien « ne plus recevoir » d'une
+// alerte ; sans session, rejouable.
+func (c *Controller) RemoveEmail(ctx *gin.Context) {
+	c.emailLink(ctx, func(ctx context.Context, t string) (*service.EmailLinkResult, error) { return c.Webhooks.RemoveEmail(ctx, t) })
 }

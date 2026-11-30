@@ -1,5 +1,13 @@
 [
  {
+  "fr": "Origines (https://hôte[:port]) des adresses de mesure du temps de réponse des régions proposées",
+  "en": "Origins (https://host[:port]) of the response-time probe addresses of the offered regions"
+ },
+ {
+  "fr": "Origines des adresses de mesure du temps de réponse des régions proposées à la création d'un projet (lues par la console pour sa politique de contenu) ; sans connexion, rien d'autre que les origines",
+  "en": "Origins of the response-time probe addresses of the regions offered for new projects (read by the console for its content policy); no sign-in, nothing but the origins"
+ },
+ {
   "fr": "Adresse professionnelle : son domaine désigne l'organisation",
   "en": "Work email address: its domain identifies the organization"
  },
@@ -300,16 +308,16 @@
   "en": "Public https:// address (Slack incoming webhook URL, or your service)"
  },
  {
-  "fr": "Ajouter un webhook d'alertes (Slack ou JSON signé ; secret de signature montré une fois)",
-  "en": "Add an alert webhook (Slack or signed JSON; signing secret shown once)"
+  "fr": "Ajouter un webhook d'alertes (Slack, Telegram ou JSON signé ; secret de signature montré une fois)",
+  "en": "Add an alert webhook (Slack, Telegram or signed JSON; signing secret shown once)"
  },
  {
   "fr": "Ajouter un webhook d'alertes",
   "en": "Add an alert webhook"
  },
  {
-  "fr": "Alertes du projet envoyées aussi vers Slack ou vers votre service (JSON signé).",
-  "en": "Project alerts also sent to Slack or to your service (signed JSON)."
+  "fr": "Alertes du projet envoyées aussi vers Slack, Telegram ou votre service (JSON signé).",
+  "en": "Project alerts also sent to Slack, Telegram or your service (signed JSON)."
  },
  {
   "fr": "Envoyer un message d'essai au webhook",
@@ -1660,6 +1668,10 @@
   "en": "Worker: health command (empty list: none)"
  },
  {
+  "fr": "Conteneur web : chemin de santé interrogé par les sondes (ex. /healthz)",
+  "en": "Web container: health path checked by the probes (e.g. /healthz)"
+ },
+ {
   "fr": "Nom d'un conteneur du projet : chaque nouvelle image de celui-ci est déployée ici aussi",
   "en": "Name of a container in the project: each of its new images is deployed here too"
  },
@@ -2206,5 +2218,1093 @@
  {
   "fr": "Service annoncé (ex. mariadb)",
   "en": "Announced service (e.g. mariadb)"
+ },
+ {
+  "fr": "extension (même nom, autre extension) ou variant (variante du nom)",
+  "en": "extension (same name, another extension) or variant (variant of the name)"
+ },
+ {
+  "fr": "Suggestions : le nom sur d'autres extensions et des variantes, avec disponibilité et prix",
+  "en": "Suggestions: the name on other extensions and variants, with availability and price"
+ },
+ {
+  "fr": "Nom ou mot-clé recherché (ex. mon-site, mon-site.com)",
+  "en": "Name or keyword searched (e.g. my-site, my-site.com)"
+ },
+ {
+  "fr": "Offres de VPS en vente, prix mensuel dans la monnaie de l'organisation",
+  "en": "VPS offers for sale, monthly price in the organization's currency"
+ },
+ {
+  "fr": "Serveurs VPS",
+  "en": "VPS servers"
+ },
+ {
+  "fr": "Serveurs privés virtuels : offres et prix mensuels.",
+  "en": "Virtual private servers: offers and monthly prices."
+ },
+ {
+  "fr": "Système (ubuntu-24.04, debian-12)",
+  "en": "System (ubuntu-24.04, debian-12)"
+ },
+ {
+  "fr": "Emplacement (gra, rbx, sbg)",
+  "en": "Location (gra, rbx, sbg)"
+ },
+ {
+  "fr": "Prix mensuel affiché au client, dans la monnaie de l'organisation",
+  "en": "Monthly price shown to the customer, in the organization's currency"
+ },
+ {
+  "fr": "Nom du VPS (lettres minuscules, chiffres, tirets ; 63 au plus)",
+  "en": "VPS name (lowercase letters, digits, hyphens; 63 at most)"
+ },
+ {
+  "fr": "Code de l'offre (ex. VPS-1)",
+  "en": "Offer code (e.g. VPS-1)"
+ },
+ {
+  "fr": "Projet qui recevra le VPS",
+  "en": "Project that will receive the VPS"
+ },
+ {
+  "fr": "Clé publique SSH installée sur le VPS (aucun mot de passe n'est créé)",
+  "en": "SSH public key installed on the VPS (no password is created)"
+ },
+ {
+  "fr": "VPS de l'organisation",
+  "en": "The organization's VPS"
+ },
+ {
+  "fr": "Commander un VPS : le premier mois est débité du solde, puis le serveur est créé avec la clé SSH fournie",
+  "en": "Order a VPS: the first month is debited from the balance, then the server is created with the given SSH key"
+ },
+ {
+  "fr": "Un VPS de l'organisation",
+  "en": "One of the organization's VPS"
+ },
+ {
+  "fr": "Identifiant du VPS",
+  "en": "VPS ID"
+ },
+ {
+  "fr": "Clé publique SSH installée (aucun mot de passe n'est créé)",
+  "en": "SSH public key to install (no password is created)"
+ },
+ {
+  "fr": "Réinstaller un VPS avec un système et une clé SSH : son disque est effacé",
+  "en": "Reinstall a VPS with a system and an SSH key: its disk is erased"
+ },
+ {
+  "fr": "full : remplace tout le disque ; mount : attache la sauvegarde en disque supplémentaire",
+  "en": "full: replaces the whole disk; mount: attaches the backup as an extra disk"
+ },
+ {
+  "fr": "Point de restauration (date de la sauvegarde)",
+  "en": "Restore point (date of the backup)"
+ },
+ {
+  "fr": "Point de restauration monté",
+  "en": "Mounted restore point"
+ },
+ {
+  "fr": "Prix mensuel affiché de l'option, dans la monnaie de l'organisation",
+  "en": "Displayed monthly price of the option, in the organization's currency"
+ },
+ {
+  "fr": "Description du snapshot (facultative, 100 caractères au plus)",
+  "en": "Snapshot description (optional, 100 characters at most)"
+ },
+ {
+  "fr": "Sauvegardes d'un VPS : points de restauration, sauvegardes montées, snapshot",
+  "en": "Backups of a VPS: restore points, mounted backups, snapshot"
+ },
+ {
+  "fr": "Restaurer un VPS depuis une sauvegarde (full : remplace le disque ; mount : disque supplémentaire)",
+  "en": "Restore a VPS from a backup (full: replaces the disk; mount: extra disk)"
+ },
+ {
+  "fr": "Détacher une sauvegarde montée",
+  "en": "Detach a mounted backup"
+ },
+ {
+  "fr": "Supprimer le snapshot d'un VPS",
+  "en": "Delete a VPS snapshot"
+ },
+ {
+  "fr": "Créer le snapshot d'un VPS (un seul à la fois)",
+  "en": "Create a VPS snapshot (one at a time)"
+ },
+ {
+  "fr": "Revenir au snapshot : le disque reprend son état",
+  "en": "Revert to the snapshot: the disk returns to its state"
+ },
+ {
+  "fr": "Souscrire l'option snapshot : un mois débité du solde, renouvelé avec le VPS",
+  "en": "Subscribe to the snapshot option: one month debited from the balance, renewed with the VPS"
+ },
+ {
+  "fr": "Résilier l'option snapshot : le snapshot est supprimé, le mois entamé n'est pas remboursé",
+  "en": "Cancel the snapshot option: the snapshot is deleted, the current month is not refunded"
+ },
+ {
+  "fr": "Quitter le mode secours : le VPS redémarre sur son disque",
+  "en": "Leave rescue mode: the VPS reboots on its disk"
+ },
+ {
+  "fr": "Afficher le mot de passe du mode secours (une seule fois)",
+  "en": "Show the rescue mode password (only once)"
+ },
+ {
+  "fr": "Redémarrer un VPS sur le système de secours",
+  "en": "Reboot a VPS on the rescue system"
+ },
+ {
+  "fr": "Nom du VPS, pour confirmer la résiliation",
+  "en": "VPS name, to confirm the cancellation"
+ },
+ {
+  "fr": "Adresse : v4 ou v6",
+  "en": "Address: v4 or v6"
+ },
+ {
+  "fr": "Nom d'hôte complet qui pointe déjà vers l'adresse (vide : retirer)",
+  "en": "Full host name that already points to the address (empty: remove)"
+ },
+ {
+  "fr": "Régler le DNS inverse d'une adresse du VPS (le nom doit déjà pointer vers l'adresse)",
+  "en": "Set the reverse DNS of a VPS address (the name must already point to the address)"
+ },
+ {
+  "fr": "Résilier un VPS : coupé tout de suite, plus renouvelé, le mois entamé n'est pas remboursé",
+  "en": "Cancel a VPS: stopped at once, no longer renewed, the current month is not refunded"
+ },
+ {
+  "fr": "Conditions",
+  "en": "Terms"
+ },
+ {
+  "fr": "Conditions générales de vente et politique d'usage acceptable : textes publiés et acceptation par l'organisation.",
+  "en": "Terms of sale and acceptable use policy: published texts and acceptance by the organization."
+ },
+ {
+  "fr": "Statut",
+  "en": "Status"
+ },
+ {
+  "fr": "État des services de la plateforme, incidents en cours et maintenances programmées.",
+  "en": "Platform service status, ongoing incidents and scheduled maintenance."
+ },
+ {
+  "fr": "Version en vigueur d'un document (ou une version publiée plus ancienne), en français ou en anglais",
+  "en": "Version in force of a document (or an older published version), in French or English"
+ },
+ {
+  "fr": "Documents en vigueur et versions acceptées par l'organisation",
+  "en": "Documents in force and versions accepted by the organization"
+ },
+ {
+  "fr": "Accepter la version en vigueur d'un document au nom de l'organisation",
+  "en": "Accept the version in force of a document on behalf of the organization"
+ },
+ {
+  "fr": "État des services, incidents des 7 derniers jours et maintenances à venir (mis à jour toutes les 30 secondes)",
+  "en": "Service status, incidents from the last 7 days and upcoming maintenance (refreshed every 30 seconds)"
+ },
+ {
+  "fr": "Langue du texte : fr ou en (par défaut : la langue de la requête)",
+  "en": "Text language: fr or en (default: the request language)"
+ },
+ {
+  "fr": "Langue des titres : fr ou en (par défaut : la langue de la requête)",
+  "en": "Title language: fr or en (default: the request language)"
+ },
+ {
+  "fr": "Langue des textes : fr ou en (par défaut : la langue de la requête)",
+  "en": "Text language: fr or en (default: the request language)"
+ },
+ {
+  "fr": "Numéro d'une version publiée (par défaut : la version en vigueur)",
+  "en": "Number of a published version (default: the version in force)"
+ },
+ {
+  "fr": "Document : terms_vps (conditions de vente des VPS) ou aup (politique d'usage acceptable)",
+  "en": "Document: terms_vps (VPS terms of sale) or aup (acceptable use policy)"
+ },
+ {
+  "fr": "Document : terms_vps ou aup",
+  "en": "Document: terms_vps or aup"
+ },
+ {
+  "fr": "Numéro de la version",
+  "en": "Version number"
+ },
+ {
+  "fr": "Langue du texte : fr ou en",
+  "en": "Text language: fr or en"
+ },
+ {
+  "fr": "Titre",
+  "en": "Title"
+ },
+ {
+  "fr": "Texte au format Markdown",
+  "en": "Text in Markdown format"
+ },
+ {
+  "fr": "Date de publication",
+  "en": "Publication date"
+ },
+ {
+  "fr": "Version en vigueur",
+  "en": "Version in force"
+ },
+ {
+  "fr": "Titre de la version en vigueur, dans la langue de la requête",
+  "en": "Title of the version in force, in the request language"
+ },
+ {
+  "fr": "Date de publication de la version en vigueur",
+  "en": "Publication date of the version in force"
+ },
+ {
+  "fr": "Dernière version acceptée par l'organisation (null : jamais)",
+  "en": "Latest version accepted by the organization (null: never)"
+ },
+ {
+  "fr": "Date de cette acceptation",
+  "en": "Date of that acceptance"
+ },
+ {
+  "fr": "Qui l'a acceptée",
+  "en": "Who accepted it"
+ },
+ {
+  "fr": "La version en vigueur reste à accepter",
+  "en": "The version in force is still to be accepted"
+ },
+ {
+  "fr": "Documents publiés et leur acceptation par l'organisation",
+  "en": "Published documents and their acceptance by the organization"
+ },
+ {
+  "fr": "Document accepté : terms_vps ou aup",
+  "en": "Accepted document: terms_vps or aup"
+ },
+ {
+  "fr": "Version acceptée : celle en vigueur",
+  "en": "Accepted version: the one in force"
+ },
+ {
+  "fr": "Document accepté",
+  "en": "Accepted document"
+ },
+ {
+  "fr": "Version acceptée",
+  "en": "Accepted version"
+ },
+ {
+  "fr": "Date de l'acceptation",
+  "en": "Acceptance date"
+ },
+ {
+  "fr": "Composant : api, vps, domains",
+  "en": "Component: api, vps, domains"
+ },
+ {
+  "fr": "Nom du composant, dans la langue de la requête",
+  "en": "Component name, in the request language"
+ },
+ {
+  "fr": "État : operational, degraded, outage ou unknown",
+  "en": "State: operational, degraded, outage or unknown"
+ },
+ {
+  "fr": "Statut de l'incident à ce message : investigating, identified, monitoring ou resolved",
+  "en": "Incident status at this message: investigating, identified, monitoring or resolved"
+ },
+ {
+  "fr": "Message, dans la langue de la requête",
+  "en": "Message, in the request language"
+ },
+ {
+  "fr": "Date du message",
+  "en": "Message date"
+ },
+ {
+  "fr": "Identifiant de l'incident",
+  "en": "Incident identifier"
+ },
+ {
+  "fr": "Titre, dans la langue de la requête",
+  "en": "Title, in the request language"
+ },
+ {
+  "fr": "Description, dans la langue de la requête",
+  "en": "Description, in the request language"
+ },
+ {
+  "fr": "Impact : minor, major ou maintenance",
+  "en": "Impact: minor, major or maintenance"
+ },
+ {
+  "fr": "Statut : investigating, identified, monitoring ou resolved",
+  "en": "Status: investigating, identified, monitoring or resolved"
+ },
+ {
+  "fr": "Composants touchés",
+  "en": "Affected components"
+ },
+ {
+  "fr": "Début de l'incident",
+  "en": "Incident start"
+ },
+ {
+  "fr": "Fin de l'incident",
+  "en": "Incident end"
+ },
+ {
+  "fr": "Début prévu de la maintenance",
+  "en": "Planned maintenance start"
+ },
+ {
+  "fr": "Fin prévue de la maintenance",
+  "en": "Planned maintenance end"
+ },
+ {
+  "fr": "Messages, du plus récent au plus ancien",
+  "en": "Messages, newest first"
+ },
+ {
+  "fr": "État d'ensemble : operational, degraded, outage ou unknown",
+  "en": "Overall state: operational, degraded, outage or unknown"
+ },
+ {
+  "fr": "Composants et leur état",
+  "en": "Components and their state"
+ },
+ {
+  "fr": "Incidents en cours et résolus depuis 7 jours, les plus récents d'abord",
+  "en": "Ongoing incidents and incidents resolved in the last 7 days, newest first"
+ },
+ {
+  "fr": "Maintenances programmées à venir, les plus proches d'abord",
+  "en": "Upcoming scheduled maintenance, soonest first"
+ },
+ {
+  "fr": "Date du calcul de cette page",
+  "en": "Time this page was computed"
+ },
+ {
+  "fr": "Message, texte brut (10 000 caractères au plus)",
+  "en": "Message, plain text (at most 10,000 characters)"
+ },
+ {
+  "fr": "Catégorie (REQUEST : ouverture du port 25, déblocage d'une adresse…)",
+  "en": "Category (REQUEST: opening port 25, unblocking an address…)"
+ },
+ {
+  "fr": "Demande détaillée, texte brut (10 000 caractères au plus)",
+  "en": "Detailed request, plain text (at most 10,000 characters)"
+ },
+ {
+  "fr": "Priorité proposée (l'équipe peut la changer)",
+  "en": "Suggested priority (the team may change it)"
+ },
+ {
+  "fr": "Projet concerné",
+  "en": "Related project"
+ },
+ {
+  "fr": "Identifiant de la ressource concernée",
+  "en": "Identifier of the related resource"
+ },
+ {
+  "fr": "Type de la ressource concernée (ex: vps)",
+  "en": "Kind of the related resource (e.g. vps)"
+ },
+ {
+  "fr": "Sujet de la demande (3 à 150 caractères)",
+  "en": "Request subject (3 to 150 characters)"
+ },
+ {
+  "fr": "Étiquettes libres (10 au plus)",
+  "en": "Free tags (at most 10)"
+ },
+ {
+  "fr": "Tickets de l'organisation, activité la plus récente d'abord",
+  "en": "Organization tickets, most recent activity first"
+ },
+ {
+  "fr": "Priorité",
+  "en": "Priority"
+ },
+ {
+  "fr": "Taille de la page (100 au plus)",
+  "en": "Page size (at most 100)"
+ },
+ {
+  "fr": "Catégorie",
+  "en": "Category"
+ },
+ {
+  "fr": "Décalage",
+  "en": "Offset"
+ },
+ {
+  "fr": "Recherche dans le sujet, la description et l'e-mail de l'auteur",
+  "en": "Search in the subject, the description and the author's e-mail"
+ },
+ {
+  "fr": "Ouvrir un ticket",
+  "en": "Open a ticket"
+ },
+ {
+  "fr": "Joindre un fichier (multipart, champ file : PDF, image ou texte, 10 Mo)",
+  "en": "Attach a file (multipart, file field: PDF, image or text, 10 MB)"
+ },
+ {
+  "fr": "Fichier : PDF, JPEG, PNG, WebP ou texte, 10 Mo au plus",
+  "en": "File: PDF, JPEG, PNG, WebP or text, at most 10 MB"
+ },
+ {
+  "fr": "Message du ticket auquel rattacher le fichier",
+  "en": "Ticket message the file belongs to"
+ },
+ {
+  "fr": "Télécharger une pièce jointe",
+  "en": "Download an attachment"
+ },
+ {
+  "fr": "Identifiant de la pièce jointe",
+  "en": "Attachment identifier"
+ },
+ {
+  "fr": "Un ticket, avec ses messages, pièces jointes et événements",
+  "en": "A ticket, with its messages, attachments and events"
+ },
+ {
+  "fr": "Répondre à un ticket (un ticket résolu est rouvert, un ticket fermé refuse)",
+  "en": "Reply to a ticket (a resolved ticket is reopened, a closed ticket refuses)"
+ },
+ {
+  "fr": "Rouvrir un ticket résolu (un ticket fermé ne se rouvre pas)",
+  "en": "Reopen a resolved ticket (a closed ticket cannot be reopened)"
+ },
+ {
+  "fr": "Identifiant du ticket",
+  "en": "Ticket identifier"
+ },
+ {
+  "fr": "Marquer un ticket comme résolu",
+  "en": "Mark a ticket as resolved"
+ },
+ {
+  "fr": "Demandes à l'équipe betorun : questions, facturation, abus, demandes (port 25, déblocage d'adresse…).",
+  "en": "Requests to the betorun team: questions, billing, abuse, requests (port 25, address unblocking…)."
+ },
+ {
+  "fr": "Support client",
+  "en": "Customer support"
+ },
+ {
+  "fr": "Région du projet (voir GET /regions) ; vide : choisie par la plateforme",
+  "en": "Project region (see GET /regions); empty: chosen by the platform"
+ },
+ {
+  "fr": "Régions où créer un projet (disponibles maintenant ou non) ; la région choisie se passe à la création du projet",
+  "en": "Regions where a project can be created (available now or not); pass the chosen region when creating the project"
+ },
+ {
+  "fr": "Régions",
+  "en": "Regions"
+ },
+ {
+  "fr": "Code de la région (ex. eu-west-gra)",
+  "en": "Region code (e.g. eu-west-gra)"
+ },
+ {
+  "fr": "Un nouveau projet peut y être créé maintenant",
+  "en": "A new project can be created there now"
+ },
+ {
+  "fr": "Région proposée par défaut",
+  "en": "Region offered by default"
+ },
+ {
+  "fr": "Réseau",
+  "en": "Network"
+ },
+ {
+  "fr": "Réseau privé du projet : qui peut joindre qui, adresses internes et publiques.",
+  "en": "The project's private network: who can reach whom, internal and public addresses."
+ },
+ {
+  "fr": "Réseau privé du projet : conteneurs et bases, leurs adresses internes et publiques, liens déclarés (bases branchées, attentes au démarrage) et règles appliquées",
+  "en": "The project's private network: containers and databases, their internal and public addresses, declared links (attached databases, startup waits) and the rules enforced"
+ },
+ {
+  "fr": "IP de sortie dédiée",
+  "en": "Dedicated egress IP"
+ },
+ {
+  "fr": "Une adresse IP propre au projet, par laquelle sortent tous ses conteneurs (à faire autoriser chez un partenaire).",
+  "en": "An IP address of the project's own, used by all its containers for outgoing traffic (to allow-list at a partner)."
+ },
+ {
+  "fr": "IP de sortie dédiée du projet, ou si l'on peut en demander une",
+  "en": "The project's dedicated egress IP, or whether one can be requested"
+ },
+ {
+  "fr": "Demander une IP de sortie dédiée (facturée au mois) : tous les conteneurs du projet sortent par elle",
+  "en": "Request a dedicated egress IP (billed monthly): all the project's containers go out through it"
+ },
+ {
+  "fr": "Rendre l'IP de sortie dédiée : le trafic ressort par une adresse partagée, la facturation s'arrête",
+  "en": "Release the dedicated egress IP: traffic goes out through a shared address again and billing stops"
+ },
+ {
+  "fr": "Prix mensuel d'une IP de sortie dédiée d'un projet (0 : gratuite)",
+  "en": "Monthly price of a project's dedicated egress IP (0: free)"
+ },
+ {
+  "fr": "Passerelle de sortie installée sur le cluster : cilium, ou vide (pas d'IP de sortie dédiée)",
+  "en": "Egress gateway installed on the cluster: cilium, or empty (no dedicated egress IP)"
+ },
+ {
+  "fr": "Ce que l'assistant a remarqué : conteneurs en échec, builds ratés, budget, disques, domaines, bases et services (selon vos droits ; recalculé toutes les 60 s)",
+  "en": "What the assistant noticed: failing containers, failed builds, budget, disks, domains, databases and services (according to your rights; recomputed every 60 s)"
+ },
+ {
+  "fr": "Ce que l'assistant a remarqué : conteneurs en échec, builds ratés, budget, disques, domaines, bases et services",
+  "en": "What the assistant noticed: failing containers, failed builds, budget, disks, domains, databases and services"
+ },
+ {
+  "fr": "Type de ressource (conteneur, build, base de données, service, domaine ou projet)",
+  "en": "Resource type (container, build, database, service, domain or project)"
+ },
+ {
+  "fr": "Identifiant de la ressource",
+  "en": "Resource identifier"
+ },
+ {
+  "fr": "Nom de la ressource",
+  "en": "Resource name"
+ },
+ {
+  "fr": "Clé stable du constat (sorte:identifiant)",
+  "en": "Stable key of the insight (kind:identifier)"
+ },
+ {
+  "fr": "Sorte de constat (workload_crashloop, workload_oom, workload_image_pull, workload_failed, build_failed, budget_high, budget_stopped, disk_high, domain_unverified, database_stopped, addon_unhealthy)",
+  "en": "Kind of insight (workload_crashloop, workload_oom, workload_image_pull, workload_failed, build_failed, budget_high, budget_stopped, disk_high, domain_unverified, database_stopped, addon_unhealthy)"
+ },
+ {
+  "fr": "Gravité : danger, warn ou info",
+  "en": "Severity: danger, warn or info"
+ },
+ {
+  "fr": "Ressource concernée",
+  "en": "Resource concerned"
+ },
+ {
+  "fr": "Valeurs du constat (restarts, percent, hostname, workload_id, status…)",
+  "en": "Values of the insight (restarts, percent, hostname, workload_id, status…)"
+ },
+ {
+  "fr": "Depuis quand (si connu)",
+  "en": "Since when (if known)"
+ },
+ {
+  "fr": "Instant du calcul (le résultat est gardé 60 s)",
+  "en": "When it was computed (the result is kept 60 s)"
+ },
+ {
+  "fr": "Constats, du plus grave au moins grave puis du plus récent, 10 au plus",
+  "en": "Insights, most severe first then most recent, at most 10"
+ },
+ {
+  "fr": "Supprimer un projet : tout est arrêté, effacement définitif après 12 h (restaurable d'ici là)",
+  "en": "Delete a project: everything is stopped, erased for good after 12 hours (can be restored until then)"
+ },
+ {
+  "fr": "Restaurer un projet dont la suppression est programmée (avant l'effacement)",
+  "en": "Restore a project scheduled for deletion (before it is erased)"
+ },
+ {
+  "fr": "Activer les sauvegardes d'une base créée sans elles (l'instance redémarre, une minute environ)",
+  "en": "Turn on backups for a database created without them (the instance restarts, about a minute)"
+ },
+ {
+  "fr": "Activer les sauvegardes d'une base créée sans elles",
+  "en": "Turn on backups for a database created without them"
+ },
+ {
+  "fr": "Stockage objet",
+  "en": "Object storage"
+ },
+ {
+  "fr": "Buckets S3 du projet : fichiers des applications, joignables avec les bibliothèques S3 habituelles.",
+  "en": "The project's S3 buckets: application files, reachable with the usual S3 libraries."
+ },
+ {
+  "fr": "Lister les buckets du projet (espace utilisé, clés)",
+  "en": "List the project's buckets (space used, keys)"
+ },
+ {
+  "fr": "Lister les buckets du projet",
+  "en": "List the project's buckets"
+ },
+ {
+  "fr": "Créer un bucket (nom S3 généré, quota en Go)",
+  "en": "Create a bucket (generated S3 name, quota in GB)"
+ },
+ {
+  "fr": "Créer un bucket",
+  "en": "Create a bucket"
+ },
+ {
+  "fr": "Détails d'un bucket (jamais de secret)",
+  "en": "Bucket details (never a secret)"
+ },
+ {
+  "fr": "Détails d'un bucket",
+  "en": "Bucket details"
+ },
+ {
+  "fr": "Changer le quota d'un bucket",
+  "en": "Change a bucket's quota"
+ },
+ {
+  "fr": "Brancher le bucket sur un conteneur (clé propre au conteneur, variables posées, conteneur redéployé)",
+  "en": "Attach the bucket to a container (key for this container only, variables set, container redeployed)"
+ },
+ {
+  "fr": "Brancher le bucket sur un conteneur",
+  "en": "Attach the bucket to a container"
+ },
+ {
+  "fr": "Créer une clé d'accès (son secret n'est montré qu'une fois)",
+  "en": "Create an access key (its secret is shown only once)"
+ },
+ {
+  "fr": "Créer une clé d'accès",
+  "en": "Create an access key"
+ },
+ {
+  "fr": "Révoquer une clé (branchement : variables retirées du conteneur)",
+  "en": "Revoke a key (attachment: variables removed from the container)"
+ },
+ {
+  "fr": "Révoquer une clé",
+  "en": "Revoke a key"
+ },
+ {
+  "fr": "Supprimer un bucket (vide, ou confirmé par son nom : son contenu est effacé)",
+  "en": "Delete a bucket (empty, or confirmed by its name: its content is erased)"
+ },
+ {
+  "fr": "Supprimer un bucket",
+  "en": "Delete a bucket"
+ },
+ {
+  "fr": "ID du bucket",
+  "en": "Bucket ID"
+ },
+ {
+  "fr": "ID de la clé",
+  "en": "Key ID"
+ },
+ {
+  "fr": "ID du conteneur qui utilisera le bucket",
+  "en": "ID of the container that will use the bucket"
+ },
+ {
+  "fr": "Nom de la clé (ex. ci, laptop)",
+  "en": "Key name (e.g. ci, laptop)"
+ },
+ {
+  "fr": "Nom du bucket : efface aussi son contenu s'il n'est pas vide",
+  "en": "Bucket name: also erases its content if it is not empty"
+ },
+ {
+  "fr": "Nom du bucket, unique dans le projet (le nom S3 réel est généré)",
+  "en": "Bucket name, unique in the project (the real S3 name is generated)"
+ },
+ {
+  "fr": "Nouvelle taille maximale en Go : 1, 5, 10, 25, 50 ou 100",
+  "en": "New maximum size in GB: 1, 5, 10, 25, 50 or 100"
+ },
+ {
+  "fr": "Taille maximale en Go : 1, 5 (défaut), 10, 25, 50 ou 100",
+  "en": "Maximum size in GB: 1, 5 (default), 10, 25, 50 or 100"
+ },
+ {
+  "fr": "Préfixe des variables (défaut : S3 → S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID…)",
+  "en": "Variable prefix (default: S3 → S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID…)"
+ },
+ {
+  "fr": "read_write (défaut) ou read_only",
+  "en": "read_write (default) or read_only"
+ },
+ {
+  "fr": "Fichiers à supprimer ; un nom terminé par / supprime tout le dossier",
+  "en": "Files to delete; a name ending with / deletes the whole folder"
+ },
+ {
+  "fr": "Durée de validité en heures : 1 à 168 (24 par défaut)",
+  "en": "Validity in hours: 1 to 168 (24 by default)"
+ },
+ {
+  "fr": "Nom complet du fichier partagé",
+  "en": "Full name of the shared file"
+ },
+ {
+  "fr": "true : chaque fichier est lisible par tous à son adresse (lister reste refusé) ; false : privé",
+  "en": "true: every file can be read by anyone at its address (listing stays denied); false: private"
+ },
+ {
+  "fr": "Faire tourner le secret d'une clé (branchement : posé dans le conteneur, redéployé ; clé manuelle : montré une fois)",
+  "en": "Rotate a key's secret (attachment: set in the container, redeployed; manual key: shown once)"
+ },
+ {
+  "fr": "Faire tourner le secret d'une clé",
+  "en": "Rotate a key's secret"
+ },
+ {
+  "fr": "Supprimer des fichiers (un nom terminé par / supprime tout le dossier)",
+  "en": "Delete files (a name ending with / deletes the whole folder)"
+ },
+ {
+  "fr": "Supprimer des fichiers",
+  "en": "Delete files"
+ },
+ {
+  "fr": "Télécharger un fichier",
+  "en": "Download a file"
+ },
+ {
+  "fr": "Nom complet du fichier (ex. images/logo.png)",
+  "en": "Full file name (e.g. images/logo.png)"
+ },
+ {
+  "fr": "Lister un dossier du bucket (dossiers d'abord, par pages)",
+  "en": "List a bucket folder (folders first, paginated)"
+ },
+ {
+  "fr": "Lister un dossier du bucket",
+  "en": "List a bucket folder"
+ },
+ {
+  "fr": "Dossier parcouru (vide : racine ; sinon terminé par /)",
+  "en": "Folder to browse (empty: root; otherwise ending with /)"
+ },
+ {
+  "fr": "Objets par page (200 par défaut, 1000 au plus)",
+  "en": "Objects per page (200 by default, 1000 at most)"
+ },
+ {
+  "fr": "Reprise après ce nom (champ next de la page précédente)",
+  "en": "Resume after this name (next field of the previous page)"
+ },
+ {
+  "fr": "Lien de lecture d'un fichier, valable 1 h à 7 jours, sans compte",
+  "en": "Read link to a file, valid 1 hour to 7 days, no account needed"
+ },
+ {
+  "fr": "Envoyer un fichier (multipart, champ file, 100 Mo au plus ; nom terminé par / et sans fichier : nouveau dossier)",
+  "en": "Upload a file (multipart, file field, 100 MB at most; a name ending with / and no file: new folder)"
+ },
+ {
+  "fr": "Envoyer un fichier",
+  "en": "Upload a file"
+ },
+ {
+  "fr": "Nom complet du fichier à écrire (un fichier existant est remplacé)",
+  "en": "Full name of the file to write (an existing file is replaced)"
+ },
+ {
+  "fr": "Contenu du fichier",
+  "en": "File content"
+ },
+ {
+  "fr": "Ouvrir ou fermer la lecture publique (lire un fichier par son adresse ; lister reste refusé)",
+  "en": "Open or close public read (read a file at its address; listing stays denied)"
+ },
+ {
+  "fr": "Ouvrir ou fermer la lecture publique",
+  "en": "Open or close public read"
+ },
+ {
+  "fr": "Discussions Telegram où le bot a été ajouté (jeton du bot ; rien n'est enregistré)",
+  "en": "Telegram chats the bot was added to (bot token; nothing is stored)"
+ },
+ {
+  "fr": "Jeton du bot donné par @BotFather",
+  "en": "Bot token given by @BotFather"
+ },
+ {
+  "fr": "Telegram : jeton du bot, jamais renvoyé",
+  "en": "Telegram: bot token, never returned"
+ },
+ {
+  "fr": "Telegram : discussion (identifiant, ou @nom d'un canal public)",
+  "en": "Telegram: chat (ID, or @name of a public channel)"
+ },
+ {
+  "fr": "slack, telegram ou json",
+  "en": "slack, telegram or json"
+ },
+ {
+  "fr": "Slack ou json : adresse https:// publique (URL de webhook entrant Slack, ou votre service)",
+  "en": "Slack or json: public https:// address (Slack incoming webhook URL, or your service)"
+ },
+ {
+  "fr": "E-mail : adresse qui recevra les alertes après confirmation",
+  "en": "Email: address that will receive the alerts once confirmed"
+ },
+ {
+  "fr": "slack, telegram, email ou json",
+  "en": "slack, telegram, email or json"
+ },
+ {
+  "fr": "Ajouter un webhook d'alertes (Slack, Telegram, e-mail confirmé ou JSON signé ; secret de signature montré une fois)",
+  "en": "Add an alert webhook (Slack, Telegram, confirmed email or signed JSON; signing secret shown once)"
+ },
+ {
+  "fr": "Alertes du projet envoyées aussi vers Slack, Telegram, une adresse e-mail ou votre service (JSON signé).",
+  "en": "Project alerts also sent to Slack, Telegram, an email address or your service (signed JSON)."
+ },
+ {
+  "fr": "Confirmer une adresse e-mail ajoutée aux alertes d'un projet (jeton du lien reçu)",
+  "en": "Confirm an email address added to a project's alerts (token from the received link)"
+ },
+ {
+  "fr": "Retirer une adresse e-mail des alertes d'un projet (jeton du lien reçu ; retrait en un clic)",
+  "en": "Remove an email address from a project's alerts (token from the received link; one-click removal)"
+ },
+ {
+  "fr": "pending, active ou failed",
+  "en": "pending, active or failed"
+ },
+ {
+  "fr": "Raison de l'échec : rate_limited, challenge ou unknown",
+  "en": "Failure reason: rate_limited, challenge or unknown"
+ },
+ {
+  "fr": "Fin de validité du certificat",
+  "en": "Certificate expiry"
+ },
+ {
+  "fr": "Renouvellement automatique prévu",
+  "en": "Scheduled automatic renewal"
+ },
+ {
+  "fr": "Accès de l'équipe betorun sur l'organisation : demandes, accès ouverts, passés",
+  "en": "betorun team access to the organization: requests, open access, past access"
+ },
+ {
+  "fr": "Accepter une demande d'accès de l'équipe (durée de 1 à 24 h)",
+  "en": "Accept a team access request (1 to 24 h)"
+ },
+ {
+  "fr": "Refuser une demande d'accès de l'équipe",
+  "en": "Deny a team access request"
+ },
+ {
+  "fr": "Retirer un accès de l'équipe (effet immédiat)",
+  "en": "Remove a team access (immediate effect)"
+ },
+ {
+  "fr": "Ouvrir un accès à l'agent assigné à un ticket, sans attendre sa demande",
+  "en": "Open access to the agent assigned to a ticket, without waiting for a request"
+ },
+ {
+  "fr": "Durée en heures (1 à 24) ; défaut : la durée demandée",
+  "en": "Duration in hours (1 to 24); default: the requested duration"
+ },
+ {
+  "fr": "Durée en heures (1 à 24, défaut 4)",
+  "en": "Duration in hours (1 to 24, default 4)"
+ },
+ {
+  "fr": "Raison (facultative)",
+  "en": "Reason (optional)"
+ },
+ {
+  "fr": "Pourquoi l'équipe doit intervenir",
+  "en": "Why the team needs to step in"
+ },
+ {
+  "fr": "Organisation",
+  "en": "Organization"
+ },
+ {
+  "fr": "Ticket",
+  "en": "Ticket"
+ },
+ {
+  "fr": "Accès d'assistance",
+  "en": "Assistance access"
+ },
+ {
+  "fr": "Accès d'assistance de l'équipe betorun",
+  "en": "betorun team assistance access"
+ },
+ {
+  "fr": "Accès temporaires de l'équipe betorun à l'organisation : demandes, accès ouverts, révocation.",
+  "en": "Temporary access of the betorun team to the organization: requests, open access, revocation."
+ },
+ {
+  "fr": "Ticket concerné",
+  "en": "Related ticket"
+ },
+ {
+  "fr": "Nom du port (1 à 15 caractères : minuscules, chiffres et -, commence par une lettre), ex. smtp",
+  "en": "Port name (1 to 15 characters: lowercase letters, digits and -, starting with a letter), e.g. smtp"
+ },
+ {
+  "fr": "Numéro du port (1 à 65535), différent du port principal",
+  "en": "Port number (1 to 65535), different from the main port"
+ },
+ {
+  "fr": "Ports internes supplémentaires, joignables par les conteneurs du projet seulement",
+  "en": "Extra internal ports, reachable by the project's containers only"
+ },
+ {
+  "fr": "Adresses internes nom:port des ports supplémentaires (ex. mailpit:1025)",
+  "en": "Internal name:port addresses of the extra ports (e.g. mailpit:1025)"
+ },
+ {
+  "fr": "Ports internes supplémentaires (absent : inchangés ; liste vide : tous retirés ; sinon remplace la liste)",
+  "en": "Extra internal ports (omitted: unchanged; empty list: all removed; otherwise replaces the list)"
+ },
+ {
+  "fr": "Ports internes supplémentaires (5 au plus), joignables par les autres conteneurs du projet seulement (nom-du-conteneur:port), jamais publiés ; pas pour un cron",
+  "en": "Extra internal ports (at most 5), reachable only by the project's other containers (container-name:port), never published; not for a cron"
+ },
+ {
+  "fr": "Régions où créer un projet, région suggérée selon le pays de l'organisation et adresse de mesure du temps de réponse.",
+  "en": "Regions where a project can be created, region suggested from the organization's country and response-time probe address."
+ },
+ {
+  "fr": "Régions où créer un projet (disponibles maintenant ou non), avec l'adresse de mesure du temps de réponse de chacune ; avec organization_id, la région associée au pays de l'organisation est suggérée et passe en tête. La région choisie se passe à la création du projet",
+  "en": "Regions where a project can be created (available now or not), each with its response-time probe address; with organization_id, the region associated with the organization's country is suggested and listed first. The chosen region is passed when creating the project"
+ },
+ {
+  "fr": "Organisation du futur projet (facultatif) : la région associée à son pays est suggérée et passe en tête",
+  "en": "Organization of the future project (optional): the region associated with its country is suggested and listed first"
+ },
+ {
+  "fr": "Région suggérée pour le pays de l'organisation demandée (organization_id)",
+  "en": "Region suggested for the country of the requested organization (organization_id)"
+ },
+ {
+  "fr": "Adresse https à appeler depuis le navigateur pour mesurer le temps de réponse de la région ; vide si non réglée",
+  "en": "https address to call from the browser to measure the region's response time; empty if not set"
+ },
+ {
+  "fr": "Organisation : nom, pays et politique de sécurité.",
+  "en": "The organization: name, country and security policy."
+ },
+ {
+  "fr": "Organisation : nom, type (personnelle ou d'équipe) et pays",
+  "en": "Get the organization: name, type (personal or team) and country"
+ },
+ {
+  "fr": "Modifier l'organisation : pays du client (il désigne la région suggérée à la création d'un projet)",
+  "en": "Update the organization: the customer's country (it determines the region suggested when creating a project)"
+ },
+ {
+  "fr": "Pays du client (code ISO 3166-1 à deux lettres, ex. GA ; vide : inconnu). Il désigne la région suggérée à la création d'un projet.",
+  "en": "Customer's country (two-letter ISO 3166-1 code, e.g. GA; empty: unknown). It determines the region suggested when creating a project."
+ },
+ {
+  "fr": "Nom affiché",
+  "en": "Display name"
+ },
+ {
+  "fr": "PERSONAL (organisation personnelle) ou TEAM",
+  "en": "PERSONAL (personal organization) or TEAM"
+ },
+ {
+  "fr": "Pays (code ISO 3166-1 à deux lettres, ex. GA) ; vide si inconnu",
+  "en": "Country (two-letter ISO 3166-1 code, e.g. GA); empty if unknown"
+ },
+ {
+  "fr": "Pays de l'organisation (code ISO 3166-1 à deux lettres) ; vide si inconnu",
+  "en": "Organization's country (two-letter ISO 3166-1 code); empty if unknown"
+ },
+ {
+  "fr": "Pays (code ISO 3166-1 à deux lettres, ex. GA), facultatif : porté par l'organisation personnelle, il désigne la région suggérée",
+  "en": "Country (two-letter ISO 3166-1 code, e.g. GA), optional: carried by the personal organization, it determines the suggested region"
+ },
+ {
+  "fr": "Zone géographique de la région (ex. af-central)",
+  "en": "Geographic zone of the region (e.g. af-central)"
+ },
+ {
+  "fr": "Pays de la région (ISO 3166-1 à deux lettres)",
+  "en": "Country of the region (ISO 3166-1 two-letter code)"
+ },
+ {
+  "fr": "Ville de la région",
+  "en": "City of the region"
+ },
+ {
+  "fr": "Réseau privé (VPC)",
+  "en": "Private network (VPC)"
+ },
+ {
+  "fr": "Le réseau privé du projet étendu à ses VPS : adresses privées fixes, noms en .internal.",
+  "en": "The project's private network extended to its VPS: fixed private addresses, .internal names."
+ },
+ {
+  "fr": "Réseau privé (VPC) du projet : plage, VPS rattachés, leur adresse privée, leur nom et l'état du lien",
+  "en": "Project private network (VPC): range, attached VPS, their private address, their name and link status"
+ },
+ {
+  "fr": "Réseau privé d'un VPS",
+  "en": "VPS private network"
+ },
+ {
+  "fr": "Rattacher un VPS au réseau privé de son projet, ou l'en détacher.",
+  "en": "Attach a VPS to its project's private network, or detach it."
+ },
+ {
+  "fr": "Rattacher un VPS au réseau privé de son projet (un jeton d'inscription est rendu une seule fois s'il doit s'inscrire)",
+  "en": "Attach a VPS to its project's private network (an enrollment token is returned once if the VPS must enroll)"
+ },
+ {
+  "fr": "Détacher un VPS du réseau privé : effet immédiat, même VPS injoignable",
+  "en": "Detach a VPS from the private network: immediate, even if the VPS is unreachable"
+ },
+ {
+  "fr": "ID du VPS",
+  "en": "VPS ID"
+ },
+ {
+  "fr": "ID de l'organisation",
+  "en": "Organization ID"
+ },
+ {
+  "fr": "Inscription d'un VPS au réseau privé",
+  "en": "VPS private network enrollment"
+ },
+ {
+  "fr": "Inscription d'un VPS (jeton d'inscription et clé publique générée sur le VPS)",
+  "en": "VPS enrollment (enrollment token and public key generated on the VPS)"
+ },
+ {
+  "fr": "Jeton d'inscription (usage unique, 30 min)",
+  "en": "Enrollment token (single use, 30 min)"
+ },
+ {
+  "fr": "Clé publique générée sur le VPS",
+  "en": "Public key generated on the VPS"
+ },
+ {
+  "fr": "Rattacher le VPS au réseau privé (VPC) de son projet dès son premier démarrage",
+  "en": "Attach the VPS to its project's private network (VPC) from its first boot"
  }
 ]

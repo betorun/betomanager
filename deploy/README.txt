@@ -72,7 +72,9 @@ Machine de construction de la console : Docker. Pas le serveur 1 : next build
 ------
 
   Nom                       Type    Valeur   Rôle
-  app.<domaine>             A       <IP1>    console
+  <domaine>                 A       <IP1>    site public (LANDING_HOST)
+  www.<domaine>             A       <IP1>    redirection vers <domaine>
+  console.<domaine>         A       <IP1>    console (CONSOLE_HOST)
   api.<domaine>             A       <IP1>    API
   registry.<domaine>        A       <IP1>    registre d'images
   realtime.<domaine>        A       <IP1>    Centrifugo (wss)
@@ -225,8 +227,8 @@ Facultative : sans elle, les builds depuis un dépôt GitHub sont désactivés, 
 reste fonctionne. Créer une application NEUVE (jamais celle du développement),
 GitHub, Settings, Developer settings, GitHub Apps, New GitHub App :
 
-  Homepage URL               https://app.<domaine>
-  Callback URL               https://app.<domaine>/integrations/github/callback
+  Homepage URL               https://console.<domaine>
+  Callback URL               https://console.<domaine>/integrations/github/callback
   Request user authorization (OAuth) during installation : cochée
   Setup URL                  (vide : la Callback URL sert)
   Webhook URL                https://api.<domaine>/kmanager/v1/integrations/github/webhook
@@ -291,7 +293,10 @@ Serveur 1 :
 
 Depuis l'extérieur :
 
-    curl -I  https://app.<domaine>/                       # 200, en-tête HSTS
+    curl -I  https://console.<domaine>/                       # 200, en-tête HSTS
+    curl -sI https://<domaine>/                           # 200 (landing)
+    curl -sI https://<domaine>/sign-in | grep -i location # https://console.<domaine>/sign-in
+    curl -sI https://www.<domaine>/pricing | grep -i location   # https://<domaine>/pricing
     curl -sI https://api.<domaine>/api/v1/health          # 200
     curl -sI https://api.<domaine>/metrics                # 404
     curl -sI https://api.<domaine>/api/v1/ready           # 404
@@ -325,6 +330,11 @@ personnalisés qu'il faut s'appuyer.
 
 7 BIS. WATCHER DU CLUSTER
 -------------------------
+
+Clusters suivants : depuis le back-office (Clusters, « Préparer le cluster ») avec
+un kubeconfig administrateur utilisé une seule fois ; voir docs/modules/clusters.md,
+« Agent de chaque cluster ». Image : WATCHER_IMAGE dans .env.prod. La procédure
+ci-dessous reste celle du premier cluster.
 
 Agent du serveur 2 (dépôt watcher) : il remonte les événements des pods à l'API et
 publie les clés des jetons Kubernetes. Sans lui, CLUSTER_ID reste vide et l'identité
@@ -418,6 +428,169 @@ Mise à jour de l'image : la CI la publie mais ne la déploie pas (le serveur 2 
 pas joint par la CI) :
 
     sudo kubectl -n betorun-edge set image deploy/static-edge static-edge=thekrauss/static-edge:<sha>
+
+
+7 QUATER. CILIUM ET IP DE SORTIE DÉDIÉES (ADR 0014)
+---------------------------------------------------
+
+JAMAIS ESSAYÉ À CE JOUR : procédure à valider sur le terrain (préprod, coupure de
+quelques minutes : les pods sont recréés sur le nouveau réseau).
+
+Cilium remplace flannel et le kube-proxy de k3s ; sa passerelle de sortie fait
+sortir chaque projet par son IP dédiée.
+
+Cluster existant à un nœud (terrain) : bascule sur place, données gardées,
+avec relevé avant/après et retour arrière : deploy/k8s/cilium-migrate.sh
+(check, puis migrate ; resume si elle s'arrête après Cilium ; rollback au
+besoin). Les étapes a) et b) ci-dessous valent pour un nouveau cluster.
+Faite sur le terrain le 2026-11-23 (Cilium 1.20.3). Deux pièges, corrigés
+dans le script :
+  - nœud double pile : l'adresse de l'API donnée à Cilium doit être l'IPv4
+    seule (sinon opérateur et agent ne démarrent pas) ;
+  - ufw : sans kube-proxy ni flannel, plus rien ne laisse passer les pods vers
+    l'hôte avant ufw (API 6443 fermée → Traefik, cert-manager, CloudNativePG
+    bloqués sans erreur). « ufw insert 1 allow from 10.42.0.0/16 » : EN TÊTE,
+    ufw applique la première règle qui correspond.
+Après la bascule, l'hôte vu des pods n'est plus 10.42.0.1 (cni0 disparaît)
+mais l'adresse de cilium_host (10.42.0.109 sur le terrain) : tunnels
+« ssh -R » à ajuster. Terrain de développement (API et registre du PC joints
+par les pods) : deploy/terrain/tunnel-inverse.sh règle sshd, ufw et
+registries.yaml pour la bonne adresse et affiche la commande ssh ;
+deploy/terrain/k3s.sh installe le serveur.
+
+Disque : au-delà de ~85 % d'occupation, le nœud passe en DiskPressure et
+expulse les conteneurs (terrain, 25/11 : 88 %, bases et Gotenberg arrêtés).
+Le runner de la CI de SYK tourne aussi sur ce VPS et remplit le disque
+(caches de build, images de scan). Un disque additionnel reçoit les volumes
+(k3s local-path), les images (containerd) et Docker, par montages « bind »
+(chemins inchangés) : deploy/terrain/disque-donnees.sh check | apply /dev/sdX
+| cleanup (coupure de quelques minutes ; anciennes copies gardées jusqu'au
+cleanup).
+
+a) k3s sans flannel ni kube-proxy (nouveau cluster, ou réinstallation) :
+
+    curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--flannel-backend=none \
+      --disable-network-policy --disable-kube-proxy" sh -
+
+b) Cilium (CLI cilium, sur le serveur) :
+
+    sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml cilium install \
+      --set kubeProxyReplacement=true \
+      --set k8sServiceHost=<IP du serveur> --set k8sServicePort=6443 \
+      --set egressGateway.enabled=true --set bpf.masquerade=true
+    sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml cilium status --wait
+
+c) Droits du compte plateforme : réappliquer deploy/k8s/rbac.yaml (règle
+   cilium.io), ou « Préparer le cluster » depuis le back-office.
+
+d) Chaque IP de sortie : l'acheter chez l'hébergeur (IP additionnelle OVH
+   rattachée au serveur), puis dans le back-office : Clusters, le cluster,
+   passerelle de sortie « cilium », et ajouter l'IP à la réserve. Avec
+   l'agent réseau (EGRESS_AGENT_IMAGE dans .env.prod, posé par « Préparer le
+   cluster » ou « Mettre à jour l'agent »), l'IP est montée toute seule sur
+   le nœud passerelle ; sans lui, la monter à la main (netplan, en /32) AVANT
+   de l'ajouter à la réserve.
+
+
+7 QUINQUIES. STOCKAGE OBJET DES CLIENTS (ADR 0015)
+--------------------------------------------------
+
+Les buckets des clients vivent dans la même SeaweedFS que les sites (volume
+s3data), sous des noms générés bt-<12 caractères>. Le module a sa propre identité
+d'administration, « storage » (secret S3_STORAGE_SECRET_KEY), jamais celle des
+sites ; chaque clé client est une identité limitée à un seul bucket, créée par
+l'API IAM de la SeaweedFS (-s3.iam.readOnly=false, déjà dans le compose).
+
+Nouvelle installation : rien à faire, scripts/generate_prod_secrets.sh écrit le
+secret et l'identité.
+
+Installation existante (secrets générés avant le module) : ajouter le secret sans
+l'afficher, puis l'identité, puis redémarrer la SeaweedFS, l'API et le worker :
+
+    cd /opt/betorun/secrets
+    printf 'S3_STORAGE_SECRET_KEY=%s\n' "$(openssl rand -hex 32)" >> .env.prod
+    python3 - <<'PY'
+    import json
+    env = dict(l.rstrip("\n").split("=", 1) for l in open(".env.prod") if "=" in l and not l.startswith("#"))
+    p = "seaweedfs/s3.json"
+    c = json.load(open(p))
+    if not any(i["name"] == "storage" for i in c["identities"]):
+        c["identities"].append({"name": "storage", "actions": ["Admin"],
+            "credentials": [{"accessKey": "betorun-storage", "secretKey": env["S3_STORAGE_SECRET_KEY"]}]})
+        json.dump(c, open(p, "w"), indent=2)
+    PY
+    chmod 600 .env.prod seaweedfs/s3.json
+    cd /opt/betorun/kubemanager
+    deploy/compose.sh up -d seaweedfs api worker caddy
+
+Adresse : https://s3.<domaine> (S3_PUBLIC_HOST, DNS vers <IP1>). Caddy n'y ouvre
+que les chemins /bt-… (tout le S3, depuis partout : conteneurs, outils, liens
+signés, buckets publics) ; la liste des buckets, l'API IAM (POST /) et les
+buckets de la plateforme restent refusés de l'extérieur, les sites gardent leur
+accès en lecture depuis le serveur 2.
+
+Vérification, depuis un poste quelconque (refus attendus, puis la console) :
+
+    curl -s -o /dev/null -w '%{http_code}\n' https://s3.<domaine>/             # 403
+    curl -s -o /dev/null -w '%{http_code}\n' -X POST https://s3.<domaine>/     # 403
+    # console : Services, Stockage, créer un bucket, envoyer un fichier, le
+    # télécharger, créer un lien de partage et l'ouvrir dans un navigateur privé.
+
+Prix : storage_gb_monthly dans la grille (back-office, Facturation, Grilles) ;
+0 tant qu'il n'est pas fixé (stockage gratuit).
+
+Le disque du serveur 1 grandit avec les données des clients : le suivre, et la
+sauvegarde de nuit du volume s3data prend plus de temps et de place (section 9).
+
+
+7 SEXIES. VPS ET BACK-OFFICE
+----------------------------
+
+VPS (docs/modules/compute.md). Le service compute est le seul à recevoir les
+clés du fournisseur ; l'API et le worker ne les ont pas. Dans .env.prod :
+COMPUTE_ENABLED=true, les COMPUTE_OVH_* d'une clé DÉDIÉE aux VPS (droits listés
+dans .env.prod.example), COMPUTE_IMAP_* si la boîte technique est prête. Laisser
+COMPUTE_ORDERING_ENABLED=false jusqu'au premier essai réel (moyen de paiement
+par défaut sur le compte du fournisseur, un petit VPS commandé puis résilié).
+
+    deploy/compose.sh up -d compute
+    deploy/compose.sh logs compute | grep -E "compute worker started|mailbox"
+    # « provider: true » : clé lue ; avertissement « no technical mailbox » si
+    # COMPUTE_IMAP_* est vide (seul le mot de passe du mode secours manque).
+
+Réseau privé des VPS (ADR 0019, docs/modules/vpc.md) : VPC_GATEWAY_IMAGE dans
+.env.prod (image thekrauss/vpc-gateway:<sha> de la CI) ; vide, le rattachement
+répond VPC_UNAVAILABLE. Avant de le poser : rôle du cluster à jour
+(kubectl apply -f deploy/k8s/rbac.yaml : droit pods/proxy), ports UDP 30000-32767 (NodePort)
+ouverts vers le serveur 2 (pare-feu de l'hébergeur et de la machine), module
+du tunnel présent dans le noyau du serveur 2 (Ubuntu : oui). Les VPS joignent
+l'API par son URL publique (VPC_PUBLIC_API_URL, sinon déduite de l'émetteur
+STS) ; l'adresse vue par l'API doit être la vraie (proxies de confiance, § 8).
+
+Back-office (API APP_MODE=platform, profil admin) : AUCUN nom public. Servi à
+l'équipe sur son réseau privé Tailscale, sous une seule adresse :
+https://<BACKOFFICE_HOST> (nom MagicDNS de la machine, HTTPS de Tailscale activé).
+« / » mène à la console du back-office (127.0.0.1:3001), « /kmanager » à son API
+(127.0.0.1:8081) : même origine, aucun port ouvert au monde.
+
+    # .env.prod : BACKOFFICE_HOST et PLATFORM_CONSOLE_URL=https://<BACKOFFICE_HOST>,
+    # CONSOLE_PLATFORM_IMAGE (kweb construit avec NEXT_PUBLIC_CONSOLE=platform et
+    # NEXT_PUBLIC_API_BASE_URL=/kmanager/v1).
+    deploy/compose.sh --profile admin up -d api-platform console-platform
+    # une fois, en root sur le serveur 1 (survit aux redémarrages) :
+    tailscale serve --bg http://127.0.0.1:3001
+    tailscale serve --bg --set-path /kmanager http://127.0.0.1:8081/kmanager
+    tailscale serve status      # deux entrées sous https://<BACKOFFICE_HOST>
+    # Ne JAMAIS utiliser « tailscale funnel » : il ouvrirait le back-office à Internet.
+
+Secours sans Tailscale : tunnel SSH et console sur le poste de l'opérateur.
+
+    ssh -N -L 8081:127.0.0.1:8081 <serveur 1>
+    cd kweb && npm run dev:platform        # http://localhost:3001
+
+Connexion avec un compte de PLATFORM_ADMINS. Double authentification : code
+TOTP (les passkeys sont liées à l'adresse de la console des clients, pas à
+localhost). Le profil admin n'est pas démarré par « up -d » sans --profile.
 
 
 8. ADRESSE DES CLIENTS ET RATE LIMIT
@@ -596,9 +769,23 @@ Sans objet pour une première installation.
 
 Images d'infrastructure : versions exactes dans docker-compose.prod.yaml, à monter
 une par une, sauvegarde faite. Temporal : temporal-schema rejoue les migrations de
-schéma à chaque up. Keycloak est en 25.0.6, comme le développement ; une version plus
-récente existe et mérite d'être prévue. Postgres : un changement de version majeure
-demande pg_dump et restauration.
+schéma à chaque up. Postgres : un changement de version majeure demande pg_dump et
+restauration.
+
+Keycloak 26.8.2 (le développement est encore en 25) : depuis 26.8.2, l'API
+d'administration n'accepte que les jetons portant le scope kc-admin-api ; le
+bootstrap l'ajoute au client kubemanager-admin (rejouer « --profile bootstrap »
+après toute montée de version de Keycloak, sinon l'API reçoit des 401). Compte du
+realm master : KC_BOOTSTRAP_ADMIN_* (KEYCLOAK_ADMIN_* est déprécié). Montée d'une
+version majeure : sauvegarde de la base keycloak, arrêt complet, pas de retour
+arrière sans restauration. Vérifié avec des conteneurs jetables : bootstrap de
+production puis TestE2E_KeycloakDirectory (internal/modules/identity/keycloak).
+
+Centrifugo v6.10.3 : configuration au format v6 (docker/centrifugo/config.prod.json,
+options imbriquées) et variables renommées (CENTRIFUGO_HTTP_API_KEY,
+CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY, CENTRIFUGO_CLIENT_ALLOWED_ORIGINS). L'API
+de publication et les jetons ne changent pas. Vérifié : connexion et abonnement par
+jeton, abonnement sans jeton refusé, publication reçue, mauvaise clé refusée.
 
 
 11. LIMITES CONNUES
@@ -620,5 +807,8 @@ demande pg_dump et restauration.
   Postgres edge_ro reste dans la base ; le supprimer à la main (DROP ROLE edge_ro).
 - Le code retombe sur nginx si KUBEMANAGER_KUBERNETES_INGRESS_CLASS manque
   (activities/constants.go) ; le compose de production et la validation l'imposent.
+- Stockage objet : l'identité « storage » est administrateur de toute la SeaweedFS
+  (la configuration statique ne sait pas la limiter à bt-*) ; la limite est dans
+  le code de l'API. Les buckets des clients partagent le disque du serveur 1.
 - CLUSTER_ID reste vide tant que le watcher n'est pas enrôlé (section 7 bis) : l'identité
   des workloads est alors désactivée.

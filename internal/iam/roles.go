@@ -14,6 +14,9 @@ type Role struct {
 	Permissions []Permission `json:"permissions"`
 	// PlatformOnly : rôle du staff betorun, attribuable seulement sur "platform".
 	PlatformOnly bool `json:"-"`
+	// Reserved : posé seulement par la plateforme (accès d'assistance,
+	// ADR 0017), jamais par l'éditeur des accès d'un client.
+	Reserved bool `json:"-"`
 }
 
 func (r Role) has(p Permission) bool {
@@ -32,7 +35,11 @@ var (
 		WorkloadsList, WorkloadsGet, WorkloadLogsRead, WorkloadMetrics, WorkloadVariablesList, WorkloadDomainsList, BuildsList, BuildsGet,
 		SitesList, SitesGet, SiteDeploymentsList, SiteDomainsList,
 		DatabasesList, DatabasesGet,
+		StorageBucketsList, StorageBucketsGet, StorageObjectsList,
+		EgressAddressesGet,
 		AddonsList, AddonsGet,
+		VPSList, VPSGet,
+		SupportTicketsList, SupportTicketsGet,
 		ServiceAccountsList, ServiceAccountsGet, ServiceAccountKeysList, APIKeysList,
 		RolesList, GroupsList, GroupsGet,
 		// Savoir pourquoi une action est refusée.
@@ -46,9 +53,16 @@ var (
 		WorkloadsRestart, WorkloadsRollback, WorkloadVariablesUpdate, WorkloadDomainsUpdate, BuildsCreate, BuildsCancel,
 		RegistriesList,
 		DatabasesConnect, AddonsConnect,
+		// Lire et envoyer des fichiers, comme une application le ferait.
+		StorageObjectsGet, StorageObjectsCreate,
 		SitesCreate, SitesUpdate, SiteDeploymentsCreate, SiteDeploymentsActive,
 		SiteDomainsCreate, SiteDomainsVerify,
+		VPSStart, VPSStop, VPSReboot, VPSSnapshot, VPSNetwork,
+		SupportTicketsCreate,
 		ServiceAccountsActAs,
+		// Voir les dépôts des comptes GitHub déjà reliés (noms, branches) pour
+		// choisir quoi déployer ; relier un compte reste un droit d'éditeur.
+		WorkloadsGitHubRead,
 	})
 
 	editorPerms = concat(developerPerms, []Permission{
@@ -58,6 +72,13 @@ var (
 		DatabasesCreate, DatabasesDelete, DatabasesImport, DatabasesReset, DatabasesStop,
 		// Un service occupe des ressources et sa suppression perd des données : éditeur.
 		AddonsCreate, AddonsUpdate, AddonsDelete, AddonsRestore,
+		// Un bucket occupe de l'espace facturé ; une clé ouvre son contenu : éditeur.
+		StorageBucketsCreate, StorageBucketsUpdate, StorageBucketsConnect,
+		StorageObjectsDelete, StorageObjectsShare,
+		// Une IP dédiée est facturée au mois : éditeur.
+		EgressAddressesManage,
+		// Réinstaller efface le disque du VPS : éditeur.
+		VPSReinstall, VPSRestore, VPSRescue, VPSDelete,
 		// Relier un compte GitHub ouvre au projet du code privé : pas un droit de développeur.
 		WorkloadsGitHubManage,
 		// Un jeton de registre ouvre les images privées de l'entreprise : même règle.
@@ -69,18 +90,43 @@ var (
 
 	ownerPerms = concat(editorPerms, []Permission{
 		OrganizationsUpdate, OrganizationsSetIamPolicy,
-		ProjectsCreate, ProjectsDelete, ProjectsSetIamPolicy,
+		ProjectsCreate, ProjectsDelete, ProjectsUndelete, ProjectsSetIamPolicy,
+		// Supprimer un bucket efface son contenu (ADR 0015) : propriétaire.
+		StorageBucketsDelete,
+		// Ouvrir un bucket à tous expose son contenu : propriétaire.
+		StorageBucketsSetPublic,
 		RolesCreate, RolesUpdate, RolesDelete,
 		GroupsCreate, GroupsUpdate, GroupsDelete,
 		DenyPoliciesUpdate,
 		BillingAccountsGet, BillingAccountsUpdate, BillingPaymentsCreate,
 		AuditLogsRead,
+		// Ouvrir l'organisation à l'équipe betorun (ADR 0017) : propriétaire.
+		OrganizationsGrantAssistance, OrganizationsRevokeAssistance,
 	})
 
+	// assistantPerms : accès d'assistance (ADR 0017) : lire et faire des
+	// actions réversibles, rien créer, modifier, supprimer ni ouvrir (secrets,
+	// fichiers, accès, facturation). Aucune permission sensible.
+	assistantPerms = []Permission{
+		OrganizationsGet, ProjectsGet, ProjectsList,
+		WorkloadsList, WorkloadsGet, WorkloadLogsRead, WorkloadMetrics, BuildsList, BuildsGet, WorkloadDomainsList,
+		WorkloadsRestart, WorkloadsRollback, WorkloadsStart, WorkloadsStop,
+		SitesList, SitesGet, SiteDeploymentsList, SiteDomainsList, SiteDeploymentsActive,
+		DatabasesList, DatabasesGet, DatabasesStop,
+		AddonsList, AddonsGet,
+		VPSList, VPSGet, VPSStart, VPSStop, VPSReboot,
+	}
+
 	platformAdminPerms = []Permission{
-		PlatformClustersList, PlatformClusterKeysList, PlatformClusterKeysCreate, PlatformClusterKeysRotate,
+		PlatformClustersList, PlatformClustersManage, PlatformClusterKeysList, PlatformClusterKeysCreate, PlatformClusterKeysRotate,
 		PlatformClusterKeysRevoke, PlatformProjectsSetLimits, PlatformBillingCatalogsGet, PlatformBillingCatalogsUpdate,
 		PlatformBillingAccountsGet, PlatformBillingAccountsUpdate,
+		PlatformMailSuppressionsManage,
+		PlatformComputeGet, PlatformComputeManage,
+		PlatformSupportManage,
+		PlatformLegalManage, PlatformStatusManage,
+		PlatformOperatorUse, PlatformSupportGet, PlatformStatusGet,
+		PlatformAssistanceRequest, PlatformAssistanceBreakglass,
 	}
 )
 
@@ -102,7 +148,8 @@ var predefinedRoles = []Role{
 		Description: "Déploie et opère les conteneurs du projet.",
 		Permissions: []Permission{ProjectsGet, WorkloadsList, WorkloadsGet, WorkloadsCreate, WorkloadsUpdate,
 			WorkloadsStart, WorkloadsStop, WorkloadsRestart, WorkloadsRollback, WorkloadLogsRead, WorkloadMetrics,
-			WorkloadVariablesList, WorkloadVariablesUpdate, WorkloadDomainsList, WorkloadDomainsUpdate, BuildsList, BuildsGet, BuildsCreate, BuildsCancel, RegistriesList, ServiceAccountsActAs}},
+			WorkloadVariablesList, WorkloadVariablesUpdate, WorkloadDomainsList, WorkloadDomainsUpdate, BuildsList, BuildsGet, BuildsCreate, BuildsCancel, RegistriesList, ServiceAccountsActAs,
+			WorkloadsGitHubRead}},
 	{Name: "roles/workloads.viewer", Title: "Lecteur conteneurs",
 		Description: "Consulte les conteneurs, leurs logs et leurs métriques.",
 		Permissions: []Permission{ProjectsGet, WorkloadsList, WorkloadsGet, WorkloadLogsRead, WorkloadMetrics, WorkloadVariablesList, WorkloadDomainsList, BuildsList, BuildsGet}},
@@ -114,6 +161,15 @@ var predefinedRoles = []Role{
 	{Name: "roles/sites.deployer", Title: "Déployeur sites",
 		Description: "Publie de nouvelles versions des sites (idéal pour la CI).",
 		Permissions: []Permission{SitesList, SitesGet, SiteDeploymentsList, SiteDeploymentsCreate, SiteDeploymentsActive}},
+	{Name: "roles/storage.admin", Title: "Administrateur stockage",
+		Description: "Gère entièrement les buckets de stockage, leurs clés, leur accès public et leurs fichiers.",
+		Permissions: []Permission{ProjectsGet, StorageBucketsList, StorageBucketsGet, StorageBucketsCreate, StorageBucketsUpdate,
+			StorageBucketsConnect, StorageBucketsDelete, StorageBucketsSetPublic,
+			StorageObjectsList, StorageObjectsGet, StorageObjectsCreate, StorageObjectsDelete, StorageObjectsShare}},
+	{Name: "roles/storage.objectUser", Title: "Utilisateur fichiers stockage",
+		Description: "Parcourt, télécharge, envoie, supprime et partage les fichiers des buckets, sans gérer les buckets ni les clés.",
+		Permissions: []Permission{ProjectsGet, StorageBucketsList, StorageBucketsGet,
+			StorageObjectsList, StorageObjectsGet, StorageObjectsCreate, StorageObjectsDelete, StorageObjectsShare}},
 	{Name: "roles/iam.serviceAccountUser", Title: "Utilisateur de compte de service",
 		Description: "Peut exécuter des ressources en tant que le compte de service.",
 		Permissions: []Permission{ServiceAccountsList, ServiceAccountsGet, ServiceAccountsActAs}},
@@ -130,7 +186,7 @@ var predefinedRoles = []Role{
 			GroupsList, GroupsGet, GroupsCreate, GroupsUpdate, GroupsDelete,
 			ServiceAccountsList, ServiceAccountsGet, ServiceAccountKeysList, APIKeysList, APIKeysDelete,
 			DenyPoliciesList, DenyPoliciesUpdate,
-			AuditLogsRead}},
+			AuditLogsRead, OrganizationsGrantAssistance, OrganizationsRevokeAssistance}},
 	{Name: "roles/iam.groupAdmin", Title: "Administrateur des groupes",
 		Description: "Crée les groupes de l'organisation et gère leurs membres (dans la limite de ses propres droits).",
 		Permissions: []Permission{OrganizationsGet, GroupsList, GroupsGet, GroupsCreate, GroupsUpdate, GroupsDelete}},
@@ -145,13 +201,29 @@ var predefinedRoles = []Role{
 		Description: "Staff betorun : opère la flotte de clusters.",
 		Permissions: platformAdminPerms, PlatformOnly: true},
 	{Name: RolePlatformSupport, Title: "Support plateforme",
-		Description: "Staff betorun : consulte la flotte.",
-		Permissions: []Permission{PlatformClustersList, PlatformClusterKeysList}, PlatformOnly: true},
+		Description: "Staff betorun : consulte la flotte et traite les tickets de support.",
+		Permissions: []Permission{PlatformClustersList, PlatformClusterKeysList, PlatformSupportManage, PlatformSupportGet, PlatformStatusGet, PlatformOperatorUse,
+			PlatformAssistanceRequest}, PlatformOnly: true},
+	// Accès d'assistance d'une personne de l'équipe sur une organisation
+	// (ADR 0017) : posé et retiré par le service d'assistance seulement.
+	{Name: RoleSupportAssistant, Title: "Assistance betorun",
+		Description: "Accès temporaire d'une personne de l'équipe betorun : lecture et actions réversibles (redémarrer, revenir en arrière, arrêter).",
+		Permissions: assistantPerms, Reserved: true},
 	// Attribué par la plateforme au compte de service système d'un cluster,
 	// jamais à une personne (iam.md §7.4).
 	{Name: RoleClusterAgent, Title: "Agent de cluster",
 		Description: "Compte système du watcher d'un cluster : rend compte de ce seul cluster.",
 		Permissions: []Permission{PlatformClustersReport}, PlatformOnly: true},
+}
+
+// RoleSupportAssistant : rôle des accès d'assistance (ADR 0017).
+const RoleSupportAssistant = "roles/support.assistant"
+
+// IsReserved : rôle posé seulement par la plateforme (jamais par l'éditeur
+// des accès d'un client).
+func IsReserved(role string) bool {
+	r, ok := LookupRole(role)
+	return ok && r.Reserved
 }
 
 // RoleClusterAgent : rôle du compte de service système d'un cluster.
@@ -175,7 +247,7 @@ func LookupRole(name string) (Role, bool) {
 func PredefinedRoles() []Role {
 	out := make([]Role, 0, len(predefinedRoles))
 	for _, r := range predefinedRoles {
-		if !r.PlatformOnly {
+		if !r.PlatformOnly && !r.Reserved {
 			out = append(out, r)
 		}
 	}

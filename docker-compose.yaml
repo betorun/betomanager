@@ -190,6 +190,38 @@ services:
     networks:
       - backend
 
+  # API du back-office (APP_MODE=platform, docs/architecture/platform-console.md) :
+  # routes /admin, connexion et IAM seulement. L'API des clients (8080) ne sert
+  # plus /admin. Console plateforme : `npm run dev:platform` dans kweb (port 3001).
+  kubemanager-platform:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    ports:
+      - "127.0.0.1:8081:8080"
+    env_file:
+      - .env
+    environment:
+      - GODEBUG=netdns=go
+      - APP_MODE=platform
+      # L'API des clients reste seule à migrer.
+      - KUBEMANAGER_DATABASE_SKIP_MIGRATIONS=true
+      - KUBEMANAGER_SERVER_ALLOWED_ORIGINS=http://localhost:3001,http://127.0.0.1:3001
+      # Application mobile du back-office (ADR 0020) : consentement sur la
+      # console plateforme ; en local, retour par le schéma de l'app (la
+      # production n'accepte qu'un lien d'app vérifié en HTTPS).
+      - KUBEMANAGER_FRONTEND_PLATFORM_URL=http://localhost:3001
+      - KUBEMANAGER_FRONTEND_MOBILE_REDIRECT_URIS=com.bisocloud.backoffice://callback
+    volumes:
+      - ./internal/core/configs:/app/internal/core/configs:ro
+      - ./k3s-config.yaml:/app/k3s-config.yaml:ro
+    depends_on:
+      kubemanager:
+        condition: service_started
+    restart: always
+    networks:
+      - backend
+
   # Worker Temporal : même image que l'API, sans port publié.
   worker:
     build:
@@ -211,6 +243,32 @@ services:
       temporal:
         condition: service_started
       seaweedfs:
+        condition: service_started
+    restart: always
+    networks:
+      - backend
+
+  # Mode compute : seul process à détenir les clés du fournisseur de VPS.
+  # Il exécute les demandes que l'API dépose (outbox → Temporal, file « compute »).
+  kubemanager-compute:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    env_file:
+      - .env
+    environment:
+      - GODEBUG=netdns=go
+      - APP_MODE=compute
+      - KUBEMANAGER_COMPUTE_ENABLED=true
+      - KUBEMANAGER_DATABASE_SKIP_MIGRATIONS=true
+    volumes:
+      - ./internal/core/configs:/app/internal/core/configs:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+      k8sdb:
+        condition: service_healthy
+      temporal:
         condition: service_started
     restart: always
     networks:
@@ -294,7 +352,10 @@ services:
   # l'API/worker, "edge" en lecture seule pour static-edge.
   seaweedfs:
     image: chrislusf/seaweedfs:4.50
-    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json"]
+    # IAM en écriture (module storages3 : identités des clients, ADR 0015) ;
+    # selfServiceRequiresGrant : une clé client ne gère pas ses propres clés.
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json",
+              "-s3.iam.readOnly=false", "-s3.iam.selfServiceRequiresGrant=true"]
     ports:
       - "127.0.0.1:8333:8333"   # API S3
     volumes:

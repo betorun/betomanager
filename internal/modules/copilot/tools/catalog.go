@@ -34,6 +34,9 @@ type Risk string
 const (
 	RiskLow    Risk = "low"    // sans interruption (redémarrage progressif, domaine ajouté)
 	RiskMedium Risk = "medium" // effet visible (arrêt, retour arrière, nouveau déploiement)
+	// RiskHigh : carte sensible (Strong) : suppression, données remplacées,
+	// argent, accès ; la personne confirme avec sa double authentification.
+	RiskHigh Risk = "high"
 )
 
 // Route : une route marquée ForCopilot (déclarée par le routeur).
@@ -63,8 +66,19 @@ type Route struct {
 	// (ex. stop_workload ↔ start_workload).
 	Undo string
 	// Sensitive : la permission de la route exige la double authentification.
-	// Refusé à la construction : une délégation ne peut pas la satisfaire.
+	// Une délégation ne peut pas la satisfaire : seulement en carte Strong.
 	Sensitive bool
+	// Strong : carte sensible. À la validation, l'action est jouée avec la
+	// session de la personne elle-même (jamais un jeton délégué) : l'API exige
+	// alors sa confirmation récente (double authentification) comme dans la
+	// console. Obligatoire pour une action sensible ou une suppression.
+	Strong bool
+	// ConfirmName : la personne retape le nom de la ressource avant de
+	// valider (suppressions, données remplacées).
+	ConfirmName bool
+	// TargetTool : outil de lecture qui donne le nom de la ressource visée
+	// (mêmes paramètres de chemin) ; vide : règle par défaut.
+	TargetTool string
 }
 
 // Tool : un outil prêt à être proposé au modèle et exécuté.
@@ -113,6 +127,51 @@ func (c *Catalog) Definitions() []llm.Tool {
 	return out
 }
 
+// CoreTools : outils présentés au modèle dès le début d'un tour. Les autres
+// (plus d'une centaine) le sont quand find_features les nomme : un catalogue
+// entier à chaque appel coûterait ~15 000 jetons, dépasserait la limite de
+// certains fournisseurs (128 outils) et égarerait le modèle.
+var CoreTools = []string{
+	ToolFindFeatures, ToolDiagnoseWorkload,
+	"list_projects", "get_project_status", "get_project_network", "get_project_insights",
+	"list_workloads", "get_workload", "get_workload_status", "get_workload_logs", "get_workload_events",
+	"list_builds", "get_build", "get_build_logs", "build_from_git", "create_workload", "restart_workload",
+	"list_databases", "list_addons", "list_sites",
+	// Parcours « mettre en ligne » (lot B) : lire GitHub, proposer UN plan.
+	ToolListGitHubAccounts, ToolListGitHubRepositories, ToolListGitHubBranches, ToolProposeLaunchPlan,
+	"get_price_catalog", "get_platform_status", "create_support_ticket",
+}
+
+// Names : noms de tous les outils (vérification des réponses : jamais montrés).
+func (c *Catalog) Names() []string { return append([]string(nil), c.order...) }
+
+// Core : outils du noyau présents dans ce catalogue.
+func (c *Catalog) Core() []string {
+	out := make([]string, 0, len(CoreTools))
+	for _, n := range CoreTools {
+		if _, ok := c.tools[n]; ok {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// DefinitionsOf : définitions de ces outils (inconnus ignorés), ordre du catalogue.
+func (c *Catalog) DefinitionsOf(names []string) []llm.Tool {
+	want := map[string]bool{}
+	for _, n := range names {
+		want[n] = true
+	}
+	out := make([]llm.Tool, 0, len(names))
+	for _, n := range c.order {
+		if want[n] {
+			t := c.tools[n]
+			out = append(out, llm.Tool{Name: t.Name, Description: t.Description, Parameters: t.Schema})
+		}
+	}
+	return out
+}
+
 // Add : ajoute un outil composite (ex. diagnose_workload).
 func (c *Catalog) Add(t *Tool) error {
 	if !nameRe.MatchString(t.Name) {
@@ -142,6 +201,7 @@ type specMedia struct {
 }
 
 type specOperation struct {
+	Tags        []string    `json:"tags"`
 	Summary     string      `json:"summary"`
 	Description string      `json:"description"`
 	Parameters  []specParam `json:"parameters"`
@@ -202,20 +262,45 @@ func Build(routes []Route, rawSpec []byte) (*Catalog, error) {
 			return nil, fmt.Errorf("copilot: outil %q : inverse %q absent ou incompatible", t.Name, t.Undo)
 		}
 	}
+	// Outil qui lit le nom de la cible : une lecture dont les paramètres de
+	// chemin sont tous fournis par la carte.
+	for _, t := range c.tools {
+		if t.TargetTool == "" {
+			continue
+		}
+		rd, ok := c.tools[t.TargetTool]
+		if !ok || rd.Write {
+			return nil, fmt.Errorf("copilot: outil %q : lecture de la cible %q absente", t.Name, t.TargetTool)
+		}
+		mine := t.PathParams()
+		for _, p := range rd.pathParams {
+			if !mine[p] {
+				return nil, fmt.Errorf("copilot: outil %q : %q exige le paramètre %q", t.Name, t.TargetTool, p)
+			}
+		}
+	}
 	return c, nil
 }
 
-// checkRoute : une lecture est un GET ; une écriture n'est jamais un GET,
-// jamais un DELETE (pas de suppression par le Copilot), jamais sensible.
+// checkRoute : une lecture est un GET ; une écriture n'est jamais un GET. Une
+// suppression ou une action sensible n'est qu'une carte Strong (jouée avec la
+// session de la personne, double authentification comprise), de risque
+// « high » ; une suppression fait retaper le nom.
 func checkRoute(r Route) error {
 	switch {
 	case !r.Write && r.Method != http.MethodGet:
 		return fmt.Errorf("copilot: %s %s : seules les lectures (GET) sont des outils", r.Method, r.Path)
-	case r.Write && (r.Method == http.MethodGet || r.Method == http.MethodDelete):
+	case !r.Write && (r.Strong || r.ConfirmName):
+		return fmt.Errorf("copilot: outil %q : une lecture n'est pas une carte sensible", r.Name)
+	case r.Write && r.Method == http.MethodGet:
 		return fmt.Errorf("copilot: outil %q : écriture %s refusée", r.Name, r.Method)
-	case r.Write && r.Sensitive:
-		return fmt.Errorf("copilot: outil %q : action sensible, réservée à la personne", r.Name)
-	case r.Write && r.Risk != RiskLow && r.Risk != RiskMedium:
+	case r.Write && (r.Sensitive || r.Method == http.MethodDelete) && !r.Strong:
+		return fmt.Errorf("copilot: outil %q : action sensible ou suppression : carte Strong seulement", r.Name)
+	case r.ConfirmName && r.TargetTool == "":
+		return fmt.Errorf("copilot: outil %q : nom à retaper sans outil qui le lit (TargetTool)", r.Name)
+	case r.Strong && r.Risk != RiskHigh:
+		return fmt.Errorf("copilot: outil %q : carte sensible : risque high", r.Name)
+	case r.Write && !r.Strong && r.Risk != RiskLow && r.Risk != RiskMedium:
 		return fmt.Errorf("copilot: outil %q : risque non déclaré", r.Name)
 	}
 	return nil
@@ -292,6 +377,13 @@ func fromOperation(r Route, op specOperation, components map[string]json.RawMess
 	}
 	if r.Write {
 		desc += " ACTION: calling this tool does NOT run it; it shows the person a card to validate."
+	}
+	if r.Strong {
+		desc += " SENSITIVE: when validating, the person confirms with their two-factor authentication in the console" +
+			" (never ask for a code in the chat)."
+	}
+	if r.ConfirmName {
+		desc += " IRREVERSIBLE: the person retypes the resource name on the card; warn them clearly of what is lost."
 	}
 	if r.Hint != "" {
 		desc += " " + r.Hint

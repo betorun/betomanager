@@ -12,9 +12,8 @@ import (
 	"github.com/thekrauss/kubemanager/internal/core/pgerr"
 
 	"github.com/thekrauss/kubemanager/internal/iam"
-	"github.com/thekrauss/kubemanager/internal/modules/auth/domain"
 	dauth "github.com/thekrauss/kubemanager/internal/modules/auth/domain"
-	"github.com/thekrauss/kubemanager/internal/modules/organizations"
+	organizationsRepo "github.com/thekrauss/kubemanager/internal/modules/organizations/repository"
 	"github.com/thekrauss/kubemanager/internal/modules/utils"
 )
 
@@ -71,7 +70,7 @@ func (r *pgProjectRepo) CreateProject(ctx context.Context, project *dauth.Projec
 	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if project.OrganizationID == uuid.Nil {
-			orgID, err := organizations.EnsurePersonal(ctx, tx, ownerUUID, "")
+			orgID, err := organizationsRepo.EnsurePersonal(ctx, tx, ownerUUID, "")
 			if err != nil {
 				return err
 			}
@@ -122,7 +121,7 @@ func (r *pgProjectRepo) DeleteProject(ctx context.Context, projectID string) err
 		return err
 	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Unscoped().Where("id = ?", id).Delete(&domain.Project{}).Error; err != nil {
+		if err := tx.Unscoped().Where("id = ?", id).Delete(&dauth.Project{}).Error; err != nil {
 			return err
 		}
 		return iam.DeleteResourcePolicy(ctx, tx, iam.ProjectName(id))
@@ -199,6 +198,7 @@ func (r *pgProjectRepo) UpdateProject(ctx context.Context, id uuid.UUID, name, d
 type OrgQuota struct {
 	ID          uuid.UUID
 	DisplayName string
+	Country     string
 	Projects    int
 	MaxProjects int
 }
@@ -209,7 +209,7 @@ func (r *pgProjectRepo) OrganizationQuotas(ctx context.Context, orgIDs []uuid.UU
 	}
 	var out []OrgQuota
 	err := r.db.WithContext(ctx).Raw(`
-		SELECT o.id, o.display_name, o.max_projects,
+		SELECT o.id, o.display_name, o.country, o.max_projects,
 		       (SELECT count(*) FROM projects p WHERE p.organization_id = o.id AND p.deleted_at IS NULL) AS projects
 		FROM organizations o WHERE o.id IN ? AND o.deleted_at IS NULL
 		ORDER BY o.display_name, o.id`, orgIDs).Scan(&out).Error

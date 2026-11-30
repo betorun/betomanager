@@ -71,6 +71,11 @@ type CreateWorkloadRequest struct {
 	// base ou d'un service ; jamais bloquant (60 s au plus par adresse).
 	WaitFor []string `json:"wait_for,omitempty" description:"Adresses nom:port du projet à attendre avant de démarrer (ex. cache:6379), 8 au plus ; posées au branchement d'une base ou d'un service"`
 
+	// ExtraPorts : ports internes supplémentaires (Mailpit : SMTP 1025 en
+	// plus du web 8025), joignables par les conteneurs du projet seulement,
+	// jamais publiés. Pas de cron (aucune adresse réseau).
+	ExtraPorts []ExtraPort `json:"extra_ports,omitempty" description:"Ports internes supplémentaires (5 au plus), joignables par les autres conteneurs du projet seulement (nom-du-conteneur:port), jamais publiés ; pas pour un cron"`
+
 	// ManagedBy : module qui gère ce conteneur (jamais lu de la requête).
 	ManagedBy string `json:"-"`
 
@@ -137,10 +142,16 @@ type UpdateWorkloadRequest struct {
 	ImageFrom *string `json:"image_from" description:"Conteneur dont suivre les nouvelles images (vide : ne plus suivre)"`
 	// HealthCommand : liste vide = plus de sonde (worker seulement).
 	HealthCommand *[]string `json:"health_command" description:"Worker : commande de santé (liste vide : aucune)"`
+	// HealthPath : chemin HTTP des sondes d'un conteneur web (vivacité,
+	// démarrage et disponibilité) ; absent : inchangé.
+	HealthPath *string `json:"health_path" description:"Conteneur web : chemin de santé interrogé par les sondes (ex. /healthz)"`
 	// Processus : absents = inchangés ; liste vide = commande de l'image.
 	Command  *[]string `json:"command" description:"Commande de démarrage (liste vide : celle de l'image)"`
 	Args     *[]string `json:"args" description:"Arguments (liste vide : ceux de l'image)"`
 	Schedule string    `json:"schedule" description:"Nouvel horaire (cron)"`
+	// ExtraPorts : absent = inchangés ; liste vide = tous retirés ; sinon
+	// remplace la liste.
+	ExtraPorts *[]ExtraPort `json:"extra_ports" description:"Ports internes supplémentaires (absent : inchangés ; liste vide : tous retirés ; sinon remplace la liste)"`
 }
 
 // ── Observabilité ────────────────────────────────────────────────────────
@@ -153,10 +164,17 @@ type LiveStatus struct {
 	Status      string `json:"status"` // DB-side : STARTING/RUNNING/FAILED...
 	Phase       string `json:"phase"`  // DB-side : HELM_PREPARING/DEPLOYED/...
 	ExternalURL string `json:"external_url,omitempty"`
+	// PrimaryURL : adresse à montrer, le domaine personnalisé vérifié
+	// d'abord, sinon ExternalURL.
+	PrimaryURL string `json:"primary_url,omitempty"`
 	// InternalURL : adresse dans le réseau privé du projet (conteneur web) :
 	// les autres conteneurs du projet le joignent par elle, sans passer par
 	// Internet.
-	InternalURL       string      `json:"internal_url,omitempty"`
+	InternalURL string `json:"internal_url,omitempty"`
+	// ExtraPorts / InternalAddresses : ports internes supplémentaires et leur
+	// adresse nom:port (jamais null).
+	ExtraPorts        []ExtraPort `json:"extra_ports"`
+	InternalAddresses []string    `json:"internal_addresses"`
 	Image             string      `json:"image"`
 	Replicas          int32       `json:"replicas"`       // desired
 	ReadyReplicas     int32       `json:"ready_replicas"` // K8s runtime
@@ -206,6 +224,16 @@ type PodStatus struct {
 	RestartCount int32     `json:"restart_count"`
 	StartedAt    time.Time `json:"started_at,omitempty"`
 	NodeName     string    `json:"node_name,omitempty"`
+	// LastTermination : dernière fin d'exécution du conteneur (raison et code
+	// de sortie : OOMKilled / 137, Error / 1…) ; absente s'il n'a jamais fini.
+	LastTermination *Termination `json:"last_termination,omitempty"`
+}
+
+// Termination : fin d'exécution d'un conteneur.
+type Termination struct {
+	Reason     string    `json:"reason,omitempty"`
+	ExitCode   int32     `json:"exit_code"`
+	FinishedAt time.Time `json:"finished_at,omitempty"`
 }
 
 // WorkloadMetrics : consommation live (metrics.k8s.io) vs reserved (DB).

@@ -61,6 +61,22 @@ jobs:
           push: true
           tags: thekrauss/static-edge:${{ github.sha }}
 
+      - name: Build and push egress-agent
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./docker/egress-agent.Dockerfile
+          push: true
+          tags: thekrauss/egress-agent:${{ github.sha }}
+
+      - name: Build and push vpc-gateway
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./docker/vpc-gateway.Dockerfile
+          push: true
+          tags: thekrauss/vpc-gateway:${{ github.sha }}
+
   # Inactif tant que la variable de dépôt DEPLOY_ENABLED ne vaut pas "true"
   # (voir deploy/README.txt). L'image de la console se construit à part.
   deploy:
@@ -87,8 +103,12 @@ jobs:
             # publiée ci-dessus, sa mise à jour est manuelle (README, section 10).
             sed -i '/^KUBEMANAGER_IMAGE=/d;/^STATIC_EDGE_IMAGE=/d' "$f"
             echo "KUBEMANAGER_IMAGE=thekrauss/kubemanager:${{ github.sha }}" >> "$f"
-            deploy/compose.sh pull api worker
+            deploy/compose.sh pull api worker compute
             deploy/compose.sh up -d --no-deps api
-            deploy/compose.sh up -d --no-deps worker
+            deploy/compose.sh up -d --no-deps worker compute
+            # Back-office (profil admin) : relancé seulement s'il tourne.
+            if [ -n "$(deploy/compose.sh --profile admin ps -q api-platform)" ]; then
+              deploy/compose.sh --profile admin up -d --no-deps api-platform
+            fi
             docker image prune -f
             echo "Deployed ${{ github.sha }}"

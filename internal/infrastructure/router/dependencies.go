@@ -101,12 +101,20 @@ func (a *App) initDependencies() error {
 	return nil
 }
 
+// initAuthCache : cache d'authentification à deux niveaux. Redis (partagé,
+// survit aux redémarrages) porte les révocations — déconnexions, clés
+// révoquées — qui sinon ne vivaient qu'en mémoire et se perdaient à chaque
+// redémarrage ; ristretto (local) évite l'aller-retour pour le reste.
 func (a *App) initAuthCache() error {
-	authCache, err := cache.NewRistrettoAuthCache()
+	local, err := cache.NewRistrettoAuthCache()
 	if err != nil {
 		return fmt.Errorf("ristretto auth cache init: %w", err)
 	}
-	a.AuthCache = authCache
+	var shared cache.AuthCache
+	if a.Redis != nil { // pas d'interface non nulle autour d'un client nil
+		shared = cache.NewRedisAuthCacheFromClient(a.Redis)
+	}
+	a.AuthCache = cache.NewTieredAuthCache(shared, local)
 	return nil
 }
 
@@ -289,12 +297,13 @@ func (a *App) initSecurity() error {
 	// IAM : point de décision unique des autorisations (docs/architecture/iam.md).
 	a.IAM = iam.NewEngine(&iam.GormStore{DB: a.DB}, iam.DefaultCacheTTL)
 	a.Security.Middleware.SetAuthorizer(a.IAM)
-	a.startIAMSync(context.Background())
+	a.startIAMSync(a.life.context())
 
 	sa, err := iam.NewServiceAccountService(a.DB, a.IAM, []byte(a.Config.IAM.APIKeyPepper))
 	if err != nil {
 		return fmt.Errorf("iam: %w (set iam.api_key_pepper / KUBEMANAGER_IAM_API_KEY_PEPPER)", err)
 	}
+	sa.Spawner = a.spawner()
 	a.ServiceAccounts = sa
 	a.wireAPIKeyAlerts(sa)
 	a.Security.Middleware.SetKeyAuthenticator(sa)
@@ -322,7 +331,7 @@ func (a *App) initSecurity() error {
 	if err := a.initSTS(); err != nil {
 		return err
 	}
-	a.startPlatformRolesReconciler(context.Background())
+	a.startPlatformRolesReconciler(a.life.context())
 	return nil
 }
 
@@ -461,16 +470,21 @@ func (a *App) initSTS() error {
 	a.Security.Middleware.SetTokenVerifier(a.STS)
 
 	logErr := func(err error) { a.Logger.Errorw("sts background task failed", "error", err) }
-	go keys.Run(context.Background(), logErr)
-	go func() {
+	a.goBackground("sts-keys", func(ctx context.Context) { keys.Run(ctx, logErr) })
+	a.goBackground("sts-assertions-purge", func(ctx context.Context) {
 		t := time.NewTicker(10 * time.Minute)
 		defer t.Stop()
-		for range t.C {
-			if err := a.STS.PurgeUsedAssertions(context.Background()); err != nil {
-				logErr(err)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := a.STS.PurgeUsedAssertions(ctx); err != nil {
+					logErr(err)
+				}
 			}
 		}
-	}()
+	})
 	return nil
 }
 

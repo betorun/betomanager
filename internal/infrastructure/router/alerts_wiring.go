@@ -13,10 +13,13 @@ import (
 	"github.com/thekrauss/kubemanager/internal/infrastructure/mail"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
 	"github.com/thekrauss/kubemanager/internal/modules/alerts"
+	alertsRepo "github.com/thekrauss/kubemanager/internal/modules/alerts/repository"
+	alertsSvc "github.com/thekrauss/kubemanager/internal/modules/alerts/service"
 )
 
-// mailSender : serveur SMTP de la configuration ; nil si l'envoi est désactivé.
-func (a *App) mailSender() (*mail.SMTP, error) {
+// smtpSender : serveur SMTP de la configuration ; nil si l'envoi est désactivé.
+// Seul le worker l'appelle directement : les modules passent par mailSender.
+func (a *App) smtpSender() (*mail.SMTP, error) {
 	m := a.Config.Mail
 	if !m.Enabled {
 		return nil, nil
@@ -27,7 +30,7 @@ func (a *App) mailSender() (*mail.SMTP, error) {
 
 // alertNotifier : alertes email (incidents de conteneurs, builds échoués) ;
 // nil sans envoi d'emails ou sans URL de la console pour les liens.
-func (a *App) alertNotifier() *alerts.Notifier {
+func (a *App) alertNotifier() *alertsSvc.Notifier {
 	sender, err := a.mailSender()
 	if err != nil {
 		a.Logger.Warnw("alerts disabled: mail configuration invalid", "error", err)
@@ -37,8 +40,9 @@ func (a *App) alertNotifier() *alerts.Notifier {
 		a.Logger.Warnw("alerts disabled: mail or console URL not configured")
 		return nil
 	}
-	n := &alerts.Notifier{Store: alerts.NewStore(a.DB), Mail: sender, ConsoleURL: a.Config.Frontend.BaseURL,
-		Logger: a.Logger.With("component", "alerts"), UnsubscribeKey: a.unsubscribeKey(), APIURL: a.Config.Builds.PublicAPIURL}
+	n := &alertsSvc.Notifier{Store: alertsRepo.NewStore(a.DB), Mail: sender, ConsoleURL: a.Config.Frontend.BaseURL,
+		Logger: a.Logger.With("component", "alerts"), UnsubscribeKey: a.unsubscribeKey(), APIURL: a.Config.Builds.PublicAPIURL,
+		Spawner: a.spawner()}
 	if w := a.alertWebhooks(); w != nil { // pas d'interface non nulle autour d'un nil
 		n.Webhooks = w
 	}
@@ -46,12 +50,19 @@ func (a *App) alertNotifier() *alerts.Notifier {
 }
 
 // alertWebhooks : webhooks d'alertes des projets ; nil sans clé de chiffrement.
-func (a *App) alertWebhooks() *alerts.WebhookService {
+func (a *App) alertWebhooks() *alertsSvc.WebhookService {
 	sealer, err := auth.NewSealer(a.Config.IAM.STSKeyEncryptionKey)
 	if err != nil {
 		return nil
 	}
-	return &alerts.WebhookService{DB: a.DB, Sealer: sealer, Client: alerts.PublicHTTPClient()}
+	w := &alertsSvc.WebhookService{DB: a.DB, Sealer: sealer, Client: alertsSvc.PublicHTTPClient(),
+		Key: a.unsubscribeKey(), ConsoleURL: a.Config.Frontend.BaseURL, APIURL: a.Config.Builds.PublicAPIURL,
+		ProjectName: alertsRepo.NewStore(a.DB).ProjectName}
+	// Sorte « email » : seulement avec un envoi d'e-mails configuré.
+	if sender, err := a.mailSender(); err == nil && sender != nil {
+		w.Mail = sender
+	}
+	return w
 }
 
 // unsubscribeKey : clé des liens de désabonnement, dérivée du poivre des clés
@@ -67,8 +78,8 @@ func (a *App) unsubscribeKey() []byte {
 }
 
 func (a *App) newAlertsController() *alerts.Controller {
-	c := &alerts.Controller{Prefs: &alerts.PreferenceStore{DB: a.DB}, Key: a.unsubscribeKey(),
-		Webhooks: a.alertWebhooks(), ProjectName: alerts.NewStore(a.DB).ProjectName, ConsoleURL: a.Config.Frontend.BaseURL}
+	c := &alerts.Controller{Prefs: &alertsRepo.PreferenceStore{DB: a.DB}, Key: a.unsubscribeKey(),
+		Webhooks: a.alertWebhooks(), ProjectName: alertsRepo.NewStore(a.DB).ProjectName, ConsoleURL: a.Config.Frontend.BaseURL}
 	return c
 }
 
@@ -83,17 +94,23 @@ func addAlertPreferenceRoutes(app *App) {
 		Authenticated(), tonic.Handler(r.UpdatePreferences, http.StatusOK))
 	g := RootGroup.NewGroup("/alerts", "Alertes").
 		Named("Alertes", "Désabonnement des alertes e-mail par le lien reçu.")
+	g.AddRoute("/email/confirm", http.MethodPost, "Confirmer une adresse e-mail ajoutée aux alertes d'un projet (jeton du lien reçu)",
+		Public(), r.ConfirmEmail)
+	g.AddRoute("/email/remove", http.MethodPost, "Retirer une adresse e-mail des alertes d'un projet (jeton du lien reçu ; retrait en un clic)",
+		Public(), r.RemoveEmail)
 	g.AddRoute("/unsubscribe", http.MethodPost, "Ne plus recevoir une catégorie d'alertes (jeton du lien reçu ; désabonnement en un clic)",
 		Public(), r.Unsubscribe)
 
 	guards := newGuards(app)
 	project := security.ProjectParam("id")
 	w := RootGroup.NewGroup("/projects/:id/alert-webhooks", "Webhooks d'alertes").
-		Named("Webhooks d'alertes", "Alertes du projet envoyées aussi vers Slack ou vers votre service (JSON signé).")
+		Named("Webhooks d'alertes", "Alertes du projet envoyées aussi vers Slack, Telegram, une adresse e-mail ou votre service (JSON signé).")
 	w.AddRoute("", http.MethodGet, "Webhooks d'alertes du projet (adresse masquée, dernier envoi)",
 		guards.Perm(iam.ProjectsGet, project), tonic.Handler(r.ListWebhooks, http.StatusOK))
-	w.AddRoute("", http.MethodPost, "Ajouter un webhook d'alertes (Slack ou JSON signé ; secret de signature montré une fois)",
+	w.AddRoute("", http.MethodPost, "Ajouter un webhook d'alertes (Slack, Telegram, e-mail confirmé ou JSON signé ; secret de signature montré une fois)",
 		guards.Perm(iam.ProjectsUpdate, project), tonic.Handler(r.CreateWebhook, http.StatusCreated))
+	w.AddRoute("/telegram/chats", http.MethodPost, "Discussions Telegram où le bot a été ajouté (jeton du bot ; rien n'est enregistré)",
+		guards.Perm(iam.ProjectsUpdate, project), tonic.Handler(r.TelegramChats, http.StatusOK))
 	w.AddRoute("/:webhookID/test", http.MethodPost, "Envoyer un message d'essai au webhook",
 		guards.Perm(iam.ProjectsUpdate, project), tonic.Handler(r.TestWebhook, http.StatusOK))
 	w.AddRoute("/:webhookID", http.MethodDelete, "Supprimer un webhook d'alertes",

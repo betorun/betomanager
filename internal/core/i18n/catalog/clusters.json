@@ -2,5 +2,229 @@
  {
   "fr": "Le cluster_id est obligatoire",
   "en": "cluster_id is required"
+ },
+ {
+  "fr": "Cluster introuvable",
+  "en": "cluster not found"
+ },
+ {
+  "fr": "Un cluster porte déjà cet identifiant",
+  "en": "a cluster with this identifier already exists"
+ },
+ {
+  "fr": "Identifiant de cluster invalide : 3 à 63 minuscules, chiffres ou tirets",
+  "en": "invalid cluster identifier: 3 to 63 lowercase letters, digits or dashes"
+ },
+ {
+  "fr": "Fournisseur invalide : ovh, proxmox ou other",
+  "en": "invalid provider: ovh, proxmox or other"
+ },
+ {
+  "fr": "Distribution invalide : k3s ou k8s",
+  "en": "invalid distribution: k3s or k8s"
+ },
+ {
+  "fr": "État invalide : active, closed ou disabled",
+  "en": "invalid state: active, closed or disabled"
+ },
+ {
+  "fr": "Région invalide : 32 minuscules, chiffres ou tirets au plus",
+  "en": "invalid region: up to 32 lowercase letters, digits or dashes"
+ },
+ {
+  "fr": "Nom trop long (80 caractères au plus)",
+  "en": "name too long (80 characters max)"
+ },
+ {
+  "fr": "Notes trop longues (2 000 caractères au plus)",
+  "en": "notes too long (2000 characters max)"
+ },
+ {
+  "fr": "Le cluster par défaut ne peut être ni retiré ni mis hors service",
+  "en": "the default cluster cannot be deleted or disabled"
+ },
+ {
+  "fr": "Un cluster hors service ne peut pas devenir le cluster par défaut",
+  "en": "a disabled cluster cannot become the default"
+ },
+ {
+  "fr": "Le cluster n'a pas répondu avec ce kubeconfig",
+  "en": "the cluster did not answer with this kubeconfig"
+ },
+ {
+  "fr": "Le chiffrement des accès aux clusters n'est pas configuré",
+  "en": "cluster access encryption is not configured"
+ },
+ {
+  "fr": "Kubeconfig invalide",
+  "en": "invalid kubeconfig"
+ },
+ {
+  "fr": "Le kubeconfig ne doit pas lancer de commande (exec, auth-provider) : incluez un jeton ou un certificat client",
+  "en": "kubeconfig must not use exec or auth-provider plugins: embed a token or a client certificate"
+ },
+ {
+  "fr": "Le kubeconfig doit inclure ses certificats et son jeton, pas des chemins de fichiers",
+  "en": "kubeconfig must embed its certificates and token, not reference local files"
+ },
+ {
+  "fr": "Le serveur du kubeconfig doit être une adresse https",
+  "en": "kubeconfig server must be an https URL"
+ },
+ {
+  "fr": "Le kubeconfig n'a pas de contexte courant utilisable",
+  "en": "kubeconfig has no usable current context"
+ },
+ {
+  "fr": "Le kubeconfig n'a ni jeton ni certificat client pour l'utilisateur courant",
+  "en": "kubeconfig has no token or client certificate for the current user"
+ },
+ {
+  "fr": "Le cluster refuse de lister les nœuds ou les pods avec ce kubeconfig",
+  "en": "the cluster refused to list nodes or pods with this kubeconfig"
+ },
+ {
+  "fr": "Plus de place dans cette région pour le moment : choisissez-en une autre",
+  "en": "no capacity available in this region, choose another region"
+ },
+ {
+  "fr": "Région invalide",
+  "en": "invalid region"
+ },
+ {
+  "fr": "Ce cluster porte encore des projets",
+  "en": "this cluster still hosts projects"
+ },
+ {
+  "fr": "Réglage du cluster invalide : minuscules, chiffres, points ou tirets",
+  "en": "invalid cluster setting: lowercase letters, digits, dots or dashes"
+ },
+ {
+  "fr": "Aucun projet ne porte cet identifiant ou ce namespace",
+  "en": "no project for this id or namespace"
+ },
+ {
+  "fr": "Aucun cluster Kubernetes configuré",
+  "en": "no Kubernetes cluster configured"
+ },
+ {
+  "fr": "Aucune image d'agent : en donner une ou renseigner kubernetes.agent_image",
+  "en": "no agent image: give one or configure kubernetes.agent_image"
+ },
+ {
+  "fr": "Référence d'image d'agent invalide",
+  "en": "invalid agent image reference"
+ },
+ {
+  "fr": "L'adresse de l'API vue depuis les clusters n'est pas configurée (builds.public_api_url)",
+  "en": "the platform API address seen from clusters is not configured (builds.public_api_url)"
+ },
+ {
+  "fr": "Ce kubeconfig ne peut pas créer de rôles de cluster : utiliser un kubeconfig administrateur",
+  "en": "this kubeconfig cannot create cluster roles: use an administrator kubeconfig"
+ },
+ {
+  "fr": "Le cluster n'a pas délivré à temps le jeton du compte plateforme",
+  "en": "the cluster did not issue the platform account token in time"
+ },
+ {
+  "fr": "Les clés des agents de cluster ne sont pas disponibles sur ce serveur",
+  "en": "cluster agent keys are not available on this server"
+ },
+ {
+  "fr": "Le cluster est hors service",
+  "en": "the cluster is disabled"
+ },
+ {
+  "fr": "Passerelle de sortie invalide : cilium ou vide",
+  "en": "invalid egress gateway: cilium or empty"
+ },
+ {
+  "fr": "Adresse de sortie introuvable",
+  "en": "egress address not found"
+ },
+ {
+  "fr": "Cette adresse de sortie est déjà déclarée",
+  "en": "this egress address is already declared"
+ },
+ {
+  "fr": "Adresse de sortie invalide : une adresse IPv4 publique",
+  "en": "invalid egress address: a public IPv4 address"
+ },
+ {
+  "fr": "Nom de nœud passerelle invalide",
+  "en": "invalid gateway node name"
+ },
+ {
+  "fr": "Cette adresse de sortie est attribuée à un projet : la rendre d'abord",
+  "en": "this egress address is assigned to a project: release it first"
+ },
+ {
+  "fr": "Les IP de sortie dédiées ne sont pas proposées dans la région de ce projet",
+  "en": "dedicated egress addresses are not available on this project's region"
+ },
+ {
+  "fr": "Aucune IP de sortie dédiée n'est libre dans la région de ce projet pour le moment",
+  "en": "no dedicated egress address is free in this project's region for now"
+ },
+ {
+  "fr": "Ce projet a déjà une IP de sortie dédiée",
+  "en": "this project already has a dedicated egress address"
+ },
+ {
+  "fr": "Ce projet n'a pas d'IP de sortie dédiée",
+  "en": "this project has no dedicated egress address"
+ },
+ {
+  "fr": "Notes trop longues (500 caractères au plus)",
+  "en": "notes too long (500 characters max)"
+ },
+ {
+  "fr": "La passerelle de sortie du cluster n'est pas installée",
+  "en": "the cluster's egress gateway is not installed"
+ },
+ {
+  "fr": "Cluster inconnu",
+  "en": "unknown cluster"
+ },
+ {
+  "fr": "Aucune route IPv4 par défaut",
+  "en": "no IPv4 default route"
+ },
+ {
+  "fr": "Nom d'interface trop long pour étiqueter les adresses",
+  "en": "interface name too long to label addresses"
+ },
+ {
+  "fr": "Pays invalide : code ISO 3166-1 à deux lettres (ex. GA)",
+  "en": "invalid country: two-letter ISO 3166-1 code (e.g. GA)"
+ },
+ {
+  "fr": "Adresse de mesure invalide : une URL https est exigée",
+  "en": "invalid probe address: an https URL is required"
+ },
+ {
+  "fr": "Réglages des régions indisponibles",
+  "en": "region settings unavailable"
+ },
+ {
+  "fr": "Région inconnue : ajoutez-la d'abord au catalogue des régions",
+  "en": "unknown region: add it to the region catalog first"
+ },
+ {
+  "fr": "Une région porte déjà ce code",
+  "en": "a region with this code already exists"
+ },
+ {
+  "fr": "Cette région est utilisée par un cluster ou un pays : changez-les d'abord",
+  "en": "this region is used by a cluster or a country: change them first"
+ },
+ {
+  "fr": "Zone de région invalide",
+  "en": "invalid region zone"
+ },
+ {
+  "fr": "Ville invalide : 1 à 64 lettres, espaces, points, tirets ou apostrophes",
+  "en": "invalid city: 1 to 64 letters, spaces, dots, dashes or apostrophes"
  }
 ]

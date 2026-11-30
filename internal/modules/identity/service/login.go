@@ -36,7 +36,7 @@ var cliRedirectRe = regexp.MustCompile(`^http://127\.0\.0\.1:[0-9]{1,5}/callback
 // l'INSERT perdant échoue avec unique_violation. On re-fetch pour retourner
 // le user créé par le concurrent gagnant — l'appelant voit un résultat
 // cohérent au lieu d'une 500.
-func (s *service) syncLocalUser(ctx context.Context, keycloakUserID, email, fullName, avatarURL string) (*domain.User, error) {
+func (s *service) syncLocalUser(ctx context.Context, keycloakUserID, email, fullName, avatarURL, country string) (*domain.User, error) {
 	now := time.Now().UTC()
 	var localID uuid.UUID
 	if parsed, err := uuid.Parse(keycloakUserID); err == nil {
@@ -50,6 +50,7 @@ func (s *service) syncLocalUser(ctx context.Context, keycloakUserID, email, full
 		Email:          email,
 		FullName:       firstNonEmpty(fullName, deriveDisplayName(email)),
 		AvatarURL:      avatarURL,
+		Country:        country,
 		Role:           domain.RoleTypes.User,
 		Status:         "active",
 		IsActive:       true,
@@ -93,36 +94,6 @@ func (s *service) touchLastLogin(ctx context.Context, user *domain.User) {
 	now := time.Now().UTC()
 	user.LastLoginAt = &now
 	_ = s.users.UpdateUser(ctx, user)
-}
-
-// ── JWT claim decoding (no signature check — use only on fresh Keycloak tokens) ──
-
-type jwtClaims struct {
-	Sub           string `json:"sub"`
-	EmailVerified bool   `json:"email_verified"`
-	Name          string `json:"name"`
-	Picture       string `json:"picture"`
-}
-
-func extractJWTClaims(tokenString string) jwtClaims {
-	parts := strings.SplitN(tokenString, ".", 3)
-	if len(parts) != 3 {
-		return jwtClaims{}
-	}
-	seg := parts[1]
-	if rem := len(seg) % 4; rem != 0 {
-		seg += strings.Repeat("=", 4-rem)
-	}
-	decoded, err := base64.URLEncoding.DecodeString(seg)
-	if err != nil {
-		return jwtClaims{}
-	}
-	var claims jwtClaims
-	if err := json.Unmarshal(decoded, &claims); err != nil {
-		return jwtClaims{}
-	}
-	claims.Sub = strings.TrimSpace(claims.Sub)
-	return claims
 }
 
 // ExtractJTI decodes the JTI claim from a JWT access token (without signature

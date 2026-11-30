@@ -42,7 +42,7 @@ HTTP Gin+Fizz → Temporal workflows (saga) → Helm activities → K3s/K8s dist
 - **Temporal** — workflows + activities ; saga pattern ; retry policies.
 - **Helm SDK v3** — install/upgrade/rollback/uninstall depuis le chart standard-app.
 - **Keycloak** — OIDC/JWT, groupes projet, admin REST API.
-- **Centrifugo v5** — WebSocket broker, tokens HS256.
+- **Centrifugo v6** — WebSocket broker, tokens HS256.
 - **client-go** — côté watcher : informers pods/events, leader election lease.
 
 ## Tables principales

@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
-	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/rest"
 
 	"github.com/thekrauss/kubemanager/internal/core/configs"
+	k8sprovider "github.com/thekrauss/kubemanager/internal/infrastructure/kubernetes"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/temporal"
 	authdomain "github.com/thekrauss/kubemanager/internal/modules/auth/domain"
 	typesproject "github.com/thekrauss/kubemanager/internal/modules/projects/domain"
@@ -22,7 +22,11 @@ import (
 
 type IProjectService interface {
 	CreateProject(ctx context.Context, req typesproject.CreateProjectRequest, ownerID string) (*typesproject.ProjectResponse, error)
-	DeleteProject(ctx context.Context, projectID string) (*typesproject.ProjectResponse, error)
+	// DeleteProject : suppression programmée (délai de grâce) ; actor : principal.
+	DeleteProject(ctx context.Context, projectID, actor string) (*typesproject.ProjectResponse, error)
+	RestoreProject(ctx context.Context, projectID, actor string) (*typesproject.ProjectDetail, error)
+	PurgeDue(ctx context.Context)
+	PendingDeletion(ctx context.Context, project uuid.UUID) (bool, error)
 	GetProjectStatus(ctx context.Context, projectID string) (*typesproject.ProjectStatusResponse, error)
 	GetMetrics(ctx context.Context, projectID string) (*typesproject.NamespaceMetrics, error)
 	// ListProjects : projets accessibles, donnés par l'IAM (organisations et
@@ -44,18 +48,39 @@ type IProjectService interface {
 var _ IProjectService = (*ProjectService)(nil)
 
 type ProjectService struct {
-	Distributor  temporal.TaskDistributor
-	Config       *configs.GlobalConfig
-	Logger       *zap.SugaredLogger
-	Repos        repository.ProjectRepository
-	K8sClient    *kubernetes.Clientset
-	K8sConfig    *rest.Config
+	Distributor temporal.TaskDistributor
+	Config      *configs.GlobalConfig
+	Logger      *zap.SugaredLogger
+	Repos       repository.ProjectRepository
+	// Kube : clients du cluster de chaque projet.
+	Kube         k8sprovider.Resolver
 	WorkloadRepo workloadRepo.WorkloadRepository
 	// Images : place des images du projet au registre ; nil si les builds
 	// ne sont pas activés.
 	Images ImageUsage
 	// Databases : disques des bases gérées du projet ; nil : non comptés.
 	Databases DatabaseStorage
+	// Placer : cluster d'un nouveau projet (région puis capacité) ; nil :
+	// cluster par défaut.
+	Placer Placer
+
+	// Suppression programmée (deletion.go) ; Deletion nil : effacement
+	// immédiat, comme avant.
+	Deletion         repository.DeletionStore
+	Containers       ProjectContainers
+	ProjectDatabases ProjectDatabases
+	// Storage : buckets de stockage (clés désactivées pendant le délai de grâce).
+	Storage       ProjectStorage
+	Notifier      DeletionNotifier
+	DeletionGrace time.Duration
+	Now           func() time.Time
+}
+
+// Placer : choix du cluster d'un nouveau projet (registre des clusters).
+type Placer interface {
+	// Place : "" : cluster par défaut ; ErrNoClusterInRegion si la région
+	// demandée n'a pas de place.
+	Place(ctx context.Context, region string) (string, error)
 }
 
 // DatabaseStorage : octets de disque réservés par les bases d'un projet.
@@ -73,8 +98,7 @@ func NewProjectService(
 	cfg *configs.GlobalConfig,
 	log *zap.SugaredLogger,
 	repo repository.ProjectRepository,
-	k8s *kubernetes.Clientset,
-	k8sCfg *rest.Config,
+	kube k8sprovider.Resolver,
 	workloadRepo workloadRepo.WorkloadRepository,
 ) IProjectService {
 	return &ProjectService{
@@ -82,8 +106,7 @@ func NewProjectService(
 		Config:       cfg,
 		Logger:       log.With("service", "ProjectService"),
 		Repos:        repo,
-		K8sClient:    k8s,
-		K8sConfig:    k8sCfg,
+		Kube:         kube,
 		WorkloadRepo: workloadRepo,
 	}
 }
@@ -116,11 +139,22 @@ func (s *ProjectService) CreateProject(ctx context.Context, req typesproject.Cre
 			return nil, ErrInvalidOrganization
 		}
 	}
+	var cluster *string
+	if s.Placer != nil {
+		c, err := s.Placer.Place(ctx, req.Region)
+		if err != nil {
+			return nil, err // région inconnue ou sans place : classé par le routeur
+		}
+		if c != "" {
+			cluster = &c
+		}
+	}
 	id := uuid.New()
 	projectID := id.String()
 	description := strings.TrimSpace(req.Description)
 	namespace := utils.NewProjectNamespace(id)
 	if err := s.Repos.CreateProject(ctx, &authdomain.Project{
+		ClusterID:      cluster,
 		ID:             id,
 		Name:           name,
 		Description:    description,
@@ -160,33 +194,5 @@ func (s *ProjectService) CreateProject(ctx context.Context, req typesproject.Cre
 		WorkflowID: handle.WorkflowID,
 		Status:     utils.ProjectStatusProvisioning,
 		Message:    "the project is currently being created on the cluster.",
-	}, nil
-}
-
-func (s *ProjectService) DeleteProject(ctx context.Context, projectID string) (*typesproject.ProjectResponse, error) {
-	project, err := s.Repos.GetProjectByID(ctx, projectID)
-	if err != nil {
-		s.Logger.Errorw("Project not found for deletion", "projectID", projectID, "error", err)
-		return nil, err
-	}
-
-	handle, err := s.Distributor.ExecuteWorkflow(ctx,
-		temporal.ExecuteOptions{WorkflowID: workflows.WorkflowIDDeletePrefix + projectID},
-		workflows.DeleteProjectWorkflowName, projectID, project.Namespace,
-	)
-	if temporal.IsAlreadyStarted(err) {
-		// Deuxième demande : la suppression est déjà en cours.
-		handle, err = temporal.WorkflowHandle{WorkflowID: workflows.WorkflowIDDeletePrefix + projectID}, nil
-	}
-	if err != nil {
-		s.Logger.Errorw("Failed to start delete workflow", "error", err)
-		return nil, err
-	}
-
-	return &typesproject.ProjectResponse{
-		ProjectID:  projectID,
-		WorkflowID: handle.WorkflowID,
-		Status:     utils.ProjectStatusDeleting,
-		Message:    "The project deletion and cleanup has been initiated.",
 	}, nil
 }

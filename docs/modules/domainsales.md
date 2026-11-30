@@ -2,6 +2,9 @@
 
 > Revente de noms de domaine (ADR 0012, phase 5) : le client achète depuis la console, payé par son solde ; la plateforme commande chez le registraire (OVH) ; le client en est le titulaire. **Marque blanche** : rien ne montre le registraire au client.
 
+
+**Boutique ouverte ou fermée** : `domains.store_enabled` (`KUBEMANAGER_DOMAINS_STORE_ENABLED`, `DOMAIN_STORE_ENABLED` dans `.env.prod`, faux par défaut) est le pendant de `NEXT_PUBLIC_DOMAIN_STORE=1` dans la console (page `/domains` et entrée du menu). Fermée : le Copilot ne connaît ni la recherche, ni l'achat, ni le branchement d'un domaine acheté (`hiddenCopilotPaths`) ; brancher un domaine que le client possède déjà reste proposé. Les deux interrupteurs se changent ensemble.
+
 ## Architecture
 
 ```
@@ -14,6 +17,15 @@ internal/domains/registrar/   client OVH (Check, Register, OrderStatus, Info, Se
 ```
 
 Ports du service : `registrar.Registrar`, `Wallet` (module billing : grille, débit, remboursement), `Workloads` (domaines des conteneurs). Câblage : [domainsales_wiring.go](../../internal/infrastructure/router/domainsales_wiring.go).
+
+## Suggestions de recherche
+
+`GET /organizations/:id/domains/suggestions?domain=…` (`billing.accounts.get`) : à partir d'un nom ou d'un mot-clé (« bomba shop » → `bombashop.com`), le même nom sur d'autres extensions (`domains.suggest_tlds`, liste par défaut `domain.DefaultSuggestTLDs`), puis des variantes (`get…`, `mon…`, `…app`, `…hq`, `…online`) sur l'extension recherchée ; 16 noms au plus, sans le nom exact (la console le cherche à part, `/search`).
+
+- Vérification groupée chez le registraire (`registrar.BatchChecker` : un panier, 6 appels simultanés), 8 s au plus pour l'ensemble.
+- Tarif : même règle que la recherche et l'achat (`priceQuote`).
+- Extension que le registraire ne vend pas : omise. Nom non vérifié à temps : raison `unknown` (jamais l'erreur du fournisseur).
+- Disponibilités gardées 10 minutes en mémoire (les suggestions seulement : un achat revérifie toujours).
 
 ## Prix
 

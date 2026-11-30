@@ -6,16 +6,21 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/thekrauss/kubemanager/internal/core/certstatus"
 	"github.com/thekrauss/kubemanager/internal/iam"
+	"github.com/thekrauss/kubemanager/internal/infrastructure/certread"
 	authCtrl "github.com/thekrauss/kubemanager/internal/modules/auth"
 	authSvc "github.com/thekrauss/kubemanager/internal/modules/auth/service"
 	"github.com/thekrauss/kubemanager/internal/modules/builds/images"
-	clustersCtrl "github.com/thekrauss/kubemanager/internal/modules/clusters"
+	"github.com/thekrauss/kubemanager/internal/modules/clusters"
+	clustersRepo "github.com/thekrauss/kubemanager/internal/modules/clusters/repository"
+	clustersSvc "github.com/thekrauss/kubemanager/internal/modules/clusters/service"
 	"github.com/thekrauss/kubemanager/internal/modules/copilot"
-	"github.com/thekrauss/kubemanager/internal/modules/databases"
+	databasesRepo "github.com/thekrauss/kubemanager/internal/modules/databases/repository"
 	"github.com/thekrauss/kubemanager/internal/modules/iamapi"
 	identityCtrl "github.com/thekrauss/kubemanager/internal/modules/identity"
 	identitySvc "github.com/thekrauss/kubemanager/internal/modules/identity/service"
+	orgRepo "github.com/thekrauss/kubemanager/internal/modules/organizations/repository"
 	projectCtrl "github.com/thekrauss/kubemanager/internal/modules/projects"
 	projectDomain "github.com/thekrauss/kubemanager/internal/modules/projects/domain"
 	projectSvc "github.com/thekrauss/kubemanager/internal/modules/projects/service"
@@ -45,19 +50,25 @@ func (a *App) initDomainLayers() error {
 		a.Config,
 		a.Logger,
 		a.Repos.Project,
-		a.K8sProvider.Client,
-		a.K8sProvider.Config, // fix #2 : GetMetrics a besoin du rest.Config
-		a.Repos.Workload,     // fix #2 : GetTotalUsageByProject pour calcul usage réservé
+		a.kube(),         // cluster de chaque projet (statut, métriques)
+		a.Repos.Workload, // fix #2 : GetTotalUsageByProject pour calcul usage réservé
 	)
+	// Cluster d'un nouveau projet : région demandée puis capacité (registre).
+	if ps, ok := projectService.(*projectSvc.ProjectService); ok {
+		ps.Placer = a.clusterRegistry()
+	}
 	workloadService := workloadsSvc.NewWorkloadService(
 		a.TemporalDistributor,
 		a.Repos.Workload,
 		a.Repos.Project,
-		a.K8sProvider.Client,
-		a.K8sProvider.Config,
+		a.kube(),
 		a.Logger,
 	)
 	workloadService.Variables = a.Variables
+	// Ingress, point d'entrée et disques du cluster de chaque projet (lot 2c).
+	if pool := a.clusterSettings(); pool != nil {
+		workloadService.Clusters = pool
+	}
 	workloadService.Domains = workloadsRepo.NewDomainStore(a.DB)
 	workloadService.Incidents = workloadsRepo.NewIncidentStore(a.DB)
 	workloadService.DomainCfg = &workloadsSvc.DomainSettings{
@@ -85,6 +96,8 @@ func (a *App) initDomainLayers() error {
 			ProjectMembers:    a.Repos.Auth,
 			OIDCClientID:      a.Config.Keycloak.ClientID,
 			FrontendBaseURL:   a.Config.Frontend.BaseURL,
+			PlatformURL:       a.Config.Frontend.PlatformURL,
+			MobileRedirects:   a.Config.Frontend.MobileRedirectURIs,
 			SocialRedirectURI: a.Config.Keycloak.SocialRedirectURI,
 			Cache:             a.AuthCache,
 			StateStore:        a.Cache, // Redis : cross-instance OK (fix H9)
@@ -110,13 +123,24 @@ func (a *App) initDomainLayers() error {
 
 	realtimeController := realtimeCtrl.NewController(a.Config.Centrifugo, a.RealtimeSigner, a.IAM)
 
-	clusterRepo := clustersCtrl.NewClusterRepository(a.DB)
-	var clusterOpts []clustersCtrl.Option
+	clusterRepo := clustersRepo.NewClusterRepository(a.DB)
+	var clusterOpts []clustersSvc.Option
 	if n := a.alertNotifier(); n != nil {
-		clusterOpts = append(clusterOpts, clustersCtrl.WithAlerts(n))
+		clusterOpts = append(clusterOpts, clustersSvc.WithAlerts(n))
 	}
-	clustersService := clustersCtrl.NewService(a.Repos.Workload, clusterRepo, a.Publisher, a.Logger, clusterOpts...)
-	clustersController := clustersCtrl.NewController(clustersService)
+	// Événements d'un watcher : seulement pour les projets de son cluster.
+	clusterOpts = append(clusterOpts, clustersSvc.WithPlacement(&clustersRepo.RegistryStore{DB: a.DB}, a.clusterRegistry().DefaultID))
+	clustersService := clustersSvc.NewService(a.Repos.Workload, clusterRepo, a.Publisher, a.Logger, clusterOpts...)
+	clustersController := clusters.NewController(clustersService)
+	clustersController.Registry = a.clusterRegistry()
+	clustersController.Agents = a.clusterAgents()
+	// Région suggérée : pays d'une organisation que l'appelant peut voir.
+	if a.IAM != nil {
+		clustersController.Access = a.IAM
+		clustersController.OrgCountry = func(ctx context.Context, orgID uuid.UUID) (string, error) {
+			return orgRepo.Country(ctx, a.DB, orgID)
+		}
+	}
 
 	// Sites statiques : actifs seulement si l'object store est configuré.
 	var siteService sitesSvc.ISiteService
@@ -140,11 +164,19 @@ func (a *App) initDomainLayers() error {
 			claims, err := workloadService.Domains.HostClaims(ctx, host, uuid.Nil)
 			return len(claims) > 0, err
 		}
+		// État des certificats des domaines : static-edge tourne dans le
+		// cluster par défaut, ses Ingress sont dans son namespace.
+		if ei := sc.EdgeIngress.WithDefaults(); ei.Enabled && a.K8sProvider != nil && a.K8sProvider.Dynamic != nil {
+			dyn, ns := a.K8sProvider.Dynamic, ei.Namespace
+			concrete.Certificates = func(ctx context.Context) (map[string]*certstatus.Status, error) {
+				return certread.List(ctx, dyn, ns)
+			}
+		}
 		siteController = sites.NewSiteController(siteService, a.Logger)
 	}
 
 	if ps, ok := projectService.(*projectSvc.ProjectService); ok {
-		ps.Databases = &databases.GormRepository{DB: a.DB}
+		ps.Databases = &databasesRepo.GormRepository{DB: a.DB}
 	}
 
 	buildController, err := a.newBuildController()
@@ -189,28 +221,48 @@ func (a *App) initDomainLayers() error {
 	}
 
 	a.Controllers = &ControllerContainer{
-		Builds:      buildController,
-		GitHub:      a.newGitHubController(a.GitHub),
-		Registries:  registriesController,
-		Billing:     a.newBillingController(),
-		DomainSales: a.newDomainSalesController(),
-		RBAC:        rbacController,
-		APIKey:      apiKeyController,
-		Project:     projectController,
-		Workload:    workloadController,
-		Identity:    identityController,
-		Auth:        authController,
-		Realtime:    realtimeController,
-		Clusters:    clustersController,
-		Site:        siteController,
-		IAM:         a.newIAMController(policies),
-		Copilot:     copilot.NewController(copilotService),
-		Databases:   a.newDatabasesController(),
-		Addons:      a.newAddonsController(),
-		DiskUsage:   a.newDiskUsageController(),
-		DiskResize:  a.newDiskResizeController(),
-		Alerts:      a.newAlertsController(),
+		Builds:         buildController,
+		GitHub:         a.newGitHubController(a.GitHub),
+		Registries:     registriesController,
+		Billing:        a.newBillingController(),
+		DomainSales:    a.newDomainSalesController(),
+		Mail:           a.newMailController(),
+		Compute:        a.newComputeController(),
+		Legal:          a.newLegalController(),
+		Status:         a.newStatusController(),
+		Support:        a.newSupportController(),
+		OperatorAccess: a.newOperatorAccessController(),
+		Assistance:     a.newAssistanceController(),
+		RBAC:           rbacController,
+		APIKey:         apiKeyController,
+		Project:        projectController,
+		Workload:       workloadController,
+		Identity:       identityController,
+		Auth:           authController,
+		Realtime:       realtimeController,
+		Clusters:       clustersController,
+		Site:           siteController,
+		IAM:            a.newIAMController(policies),
+		Copilot:        copilot.NewController(copilotService),
+		Databases:      a.newDatabasesController(),
+		StorageS3:      a.newStorageS3Controller(),
+		Network:        a.newNetworkController(),
+		Egress:         a.newEgressController(),
+		VPC:            a.newVPCController(),
+		Addons:         a.newAddonsController(),
+		DiskUsage:      a.newDiskUsageController(),
+		DiskResize:     a.newDiskResizeController(),
+		Alerts:         a.newAlertsController(),
 	}
+	// Outils de l'Opérateur chez un client : ouverts pendant un accès
+	// d'assistance actif (ADR 0017 §5).
+	if op, as := a.Controllers.OperatorAccess, a.Controllers.Assistance; op != nil && as != nil {
+		op.Assistance = as.Service
+	}
+	// Constats : réutilisent les services des contrôleurs ci-dessus.
+	a.Controllers.Insights = a.newInsightsController()
+	// Suppression programmée des projets : délai de grâce, restauration.
+	a.wireProjectDeletion()
 
 	a.Logger.Info("Domain layers successfully initialized.")
 	return nil

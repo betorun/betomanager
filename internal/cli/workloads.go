@@ -94,8 +94,8 @@ func newWorkloadsList() *cobra.Command {
 			t := p.Table(i18n.T("wl.col.name"), i18n.T("wl.col.status"), i18n.T("wl.col.replicas"), i18n.T("wl.col.image"), i18n.T("wl.col.url"))
 			for _, w := range list {
 				url := ""
-				if w.ExternalURL != "" {
-					url = p.Link(w.ExternalURL)
+				if u := shownURL(&w); u != "" {
+					url = p.Link(u)
 				}
 				t.Row(p.Bold(w.Name)+kindTag(p, &w), workloadStatus(p, w.Status), fmt.Sprint(w.Replicas), w.Image, url)
 			}
@@ -129,7 +129,9 @@ func newWorkloadsDeploy() *cobra.Command {
 			"# " + i18n.T("ex.wl.worker") + "\n" +
 			"betorun workloads deploy -n queue --source . --kind worker --command \"node queue.js\"\n" +
 			"# " + i18n.T("ex.wl.cron") + "\n" +
-			"betorun workloads deploy -n nightly --source . --kind cron --schedule \"0 2 * * *\" --timezone Africa/Dakar --command \"python backup.py\"",
+			"betorun workloads deploy -n nightly --source . --kind cron --schedule \"0 2 * * *\" --timezone Africa/Dakar --command \"python backup.py\"\n" +
+			"# " + i18n.T("ex.wl.extra_port") + "\n" +
+			"betorun workloads deploy -n mailpit -i axllent/mailpit:v1.21 --port 8025 --extra-port smtp=1025",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if req.Name == "" || src.count(req.Image) != 1 {
@@ -211,8 +213,8 @@ func waitWorkload(cmd *cobra.Command, cl *api.Client, id, name string) error {
 		switch {
 		case workloadReady[w.Status]:
 			steps.Done()
-			if w.ExternalURL != "" {
-				p.Success(i18n.T("wl.deploy.ok_url", p.Link(w.ExternalURL)))
+			if u := shownURL(w); u != "" {
+				p.Success(i18n.T("wl.deploy.ok_url", p.Link(u)))
 			} else {
 				p.Success(i18n.T("wl.deploy.ok"))
 			}
@@ -374,8 +376,8 @@ func newWorkloadsStatus() *cobra.Command {
 			if w.ServiceAccountID != nil {
 				identity = "serviceAccount:" + w.ServiceAccountID.String()
 			}
-			if w.ExternalURL != "" {
-				url = p.Link(w.ExternalURL)
+			if u := shownURL(w); u != "" {
+				url = p.Link(u)
 			}
 			p.Fields(
 				[2]string{i18n.T("wl.col.name"), p.Bold(w.Name)},
@@ -386,6 +388,7 @@ func newWorkloadsStatus() *cobra.Command {
 				[2]string{i18n.T("wl.col.kind"), kindLabel(w.Kind)},
 				[2]string{i18n.T("wl.col.url"), url},
 				[2]string{i18n.T("wl.col.internal"), internalURL(w)},
+				[2]string{i18n.T("wl.col.internal_ports"), strings.Join(internalAddresses(w), ", ")},
 				[2]string{i18n.T("wl.col.identity"), identity},
 			)
 			if spec := workloadSpec(w); spec.Schedule != "" {
@@ -466,3 +469,7 @@ func pullFailureText(f *api.PullFailure) string {
 	}
 	return i18n.T("pull.unknown", f.Registry)
 }
+
+// shownURL : adresse à montrer, le domaine personnalisé vérifié d'abord
+// (PrimaryURL, calculée par l'API), sinon l'adresse de la plateforme.
+func shownURL(w *api.Workload) string { return api.PublicURL(w) }

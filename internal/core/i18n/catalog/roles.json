@@ -506,5 +506,193 @@
  {
   "fr": "Ajouter un service (Redis, MariaDB, Meilisearch…)",
   "en": "Add a service (Redis, MariaDB, Meilisearch…)"
+ },
+ {
+  "fr": "Voir et relâcher les adresses e-mail mises de côté",
+  "en": "View and release suppressed email addresses"
+ },
+ {
+  "fr": "Voir les VPS de tous les clients et la réconciliation",
+  "en": "View all customers' VPS and reconciliation"
+ },
+ {
+  "fr": "Lancer une réconciliation ou un diagnostic des VPS",
+  "en": "Run a VPS reconciliation or diagnostic"
+ },
+ {
+  "fr": "Lister les VPS",
+  "en": "List VPS"
+ },
+ {
+  "fr": "Voir un VPS",
+  "en": "View a VPS"
+ },
+ {
+  "fr": "Démarrer un VPS",
+  "en": "Start a VPS"
+ },
+ {
+  "fr": "Arrêter un VPS",
+  "en": "Stop a VPS"
+ },
+ {
+  "fr": "Redémarrer un VPS",
+  "en": "Reboot a VPS"
+ },
+ {
+  "fr": "Réinstaller un VPS (efface son disque)",
+  "en": "Reinstall a VPS (erases its disk)"
+ },
+ {
+  "fr": "Restaurer un VPS depuis une sauvegarde ou son snapshot",
+  "en": "Restore a VPS from a backup or its snapshot"
+ },
+ {
+  "fr": "Créer ou supprimer le snapshot d'un VPS",
+  "en": "Create or delete a VPS snapshot"
+ },
+ {
+  "fr": "Mode secours d'un VPS et son mot de passe",
+  "en": "VPS rescue mode and its password"
+ },
+ {
+  "fr": "Réseau d'un VPS : DNS inverse, réseau privé du projet",
+  "en": "VPS networking: reverse DNS, project private network"
+ },
+ {
+  "fr": "Résilier un VPS",
+  "en": "Cancel a VPS"
+ },
+ {
+  "fr": "Rédiger et publier les conditions de vente et la politique d'usage",
+  "en": "Write and publish the terms of sale and the acceptable use policy"
+ },
+ {
+  "fr": "Annoncer les incidents et les maintenances sur la page de statut",
+  "en": "Announce incidents and maintenance on the status page"
+ },
+ {
+  "fr": "Staff betorun : consulte la flotte et traite les tickets de support.",
+  "en": "betorun staff: views the fleet and handles support tickets."
+ },
+ {
+  "fr": "Lister les tickets de support",
+  "en": "List support tickets"
+ },
+ {
+  "fr": "Voir un ticket de support",
+  "en": "View a support ticket"
+ },
+ {
+  "fr": "Ouvrir un ticket de support et y répondre",
+  "en": "Open a support ticket and reply to it"
+ },
+ {
+  "fr": "Traiter les tickets de support de tous les clients",
+  "en": "Handle all customers' support tickets"
+ },
+ {
+  "fr": "Gérer les VPS des clients : abus, port 25, résiliation, rattachement, réconciliation",
+  "en": "Manage customers' VPS: abuse, port 25, cancellation, attachment, reconciliation"
+ },
+ {
+  "fr": "Voir l'IP de sortie dédiée du projet",
+  "en": "View the project's dedicated egress IP"
+ },
+ {
+  "fr": "Demander ou rendre l'IP de sortie dédiée du projet (facturée)",
+  "en": "Request or release the project's dedicated egress IP (billed)"
+ },
+ {
+  "fr": "Restaurer un projet dont la suppression est programmée",
+  "en": "Restore a project scheduled for deletion"
+ },
+ {
+  "fr": "Voir les comptes GitHub reliés au projet, leurs dépôts et leurs branches",
+  "en": "View the GitHub accounts linked to the project, their repositories and branches"
+ },
+ {
+  "fr": "Lister les buckets de stockage",
+  "en": "List storage buckets"
+ },
+ {
+  "fr": "Voir un bucket de stockage",
+  "en": "View a storage bucket"
+ },
+ {
+  "fr": "Créer un bucket de stockage",
+  "en": "Create a storage bucket"
+ },
+ {
+  "fr": "Changer le quota d'un bucket de stockage",
+  "en": "Change a storage bucket's quota"
+ },
+ {
+  "fr": "Brancher un bucket sur un conteneur et gérer ses clés d'accès",
+  "en": "Attach a bucket to a container and manage its access keys"
+ },
+ {
+  "fr": "Supprimer un bucket de stockage (son contenu est perdu)",
+  "en": "Delete a storage bucket (its content is lost)"
+ },
+ {
+  "fr": "Ouvrir un bucket de stockage en lecture publique",
+  "en": "Open a storage bucket to public read"
+ },
+ {
+  "fr": "Parcourir les fichiers d'un bucket",
+  "en": "Browse a bucket's files"
+ },
+ {
+  "fr": "Télécharger les fichiers d'un bucket",
+  "en": "Download a bucket's files"
+ },
+ {
+  "fr": "Envoyer des fichiers dans un bucket",
+  "en": "Upload files to a bucket"
+ },
+ {
+  "fr": "Supprimer des fichiers d'un bucket",
+  "en": "Delete a bucket's files"
+ },
+ {
+  "fr": "Partager un fichier d'un bucket par un lien à durée limitée",
+  "en": "Share a bucket file with a time-limited link"
+ },
+ {
+  "fr": "Administrateur stockage",
+  "en": "Storage admin"
+ },
+ {
+  "fr": "Gère entièrement les buckets de stockage, leurs clés, leur accès public et leurs fichiers.",
+  "en": "Fully manages storage buckets, their keys, their public access and their files."
+ },
+ {
+  "fr": "Utilisateur fichiers stockage",
+  "en": "Storage object user"
+ },
+ {
+  "fr": "Parcourt, télécharge, envoie, supprime et partage les fichiers des buckets, sans gérer les buckets ni les clés.",
+  "en": "Browses, downloads, uploads, deletes and shares bucket files, without managing buckets or keys."
+ },
+ {
+  "fr": "Utiliser l'Opérateur, l'agent d'exploitation de l'équipe",
+  "en": "Use the Operator, the team's operations agent"
+ },
+ {
+  "fr": "Lire les tickets de support de tous les clients",
+  "en": "Read all customers' support tickets"
+ },
+ {
+  "fr": "Voir l'état des composants et les incidents",
+  "en": "View component health and incidents"
+ },
+ {
+  "fr": "Accorder un accès d'assistance à l'équipe betorun",
+  "en": "Grant the betorun team assistance access"
+ },
+ {
+  "fr": "Refuser ou retirer un accès d'assistance de l'équipe betorun",
+  "en": "Deny or revoke the betorun team's assistance access"
  }
 ]

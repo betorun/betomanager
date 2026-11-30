@@ -30,6 +30,7 @@ const (
 	ProjectsList              Permission = "resourcemanager.projects.list"
 	ProjectsUpdate            Permission = "resourcemanager.projects.update"
 	ProjectsDelete            Permission = "resourcemanager.projects.delete"
+	ProjectsUndelete          Permission = "resourcemanager.projects.undelete"
 	ProjectsGetIamPolicy      Permission = "resourcemanager.projects.getIamPolicy"
 	ProjectsSetIamPolicy      Permission = "resourcemanager.projects.setIamPolicy"
 
@@ -55,8 +56,12 @@ const (
 	BuildsCancel            Permission = "workloads.builds.cancel"
 	BuildsDelete            Permission = "workloads.builds.delete"
 	WorkloadsGitHubManage   Permission = "workloads.github.manage"
-	RegistriesList          Permission = "workloads.registries.list"
-	RegistriesManage        Permission = "workloads.registries.manage"
+	// WorkloadsGitHubRead : voir les comptes GitHub reliés au projet, leurs
+	// dépôts et leurs branches (sans rien relier ni déployer). Une lecture :
+	// accordée au jeton délégué du Copilot en portée « read ».
+	WorkloadsGitHubRead Permission = "workloads.github.read"
+	RegistriesList      Permission = "workloads.registries.list"
+	RegistriesManage    Permission = "workloads.registries.manage"
 
 	// sites
 	SitesList   Permission = "sites.sites.list"
@@ -78,8 +83,34 @@ const (
 	DatabasesImport Permission = "databases.databases.import"
 	// DatabasesReset : vider une base (une copie est gardée 24 h).
 	DatabasesReset Permission = "databases.databases.reset"
+
+	// IP de sortie dédiée du projet (ADR 0014) : la voir ; la demander ou la
+	// rendre (facturée au mois).
+	EgressAddressesGet    Permission = "network.egressAddresses.get"
+	EgressAddressesManage Permission = "network.egressAddresses.manage"
 	// DatabasesStop : arrêter et relancer une base (son disque est gardé).
 	DatabasesStop Permission = "databases.databases.stop"
+
+	// Stockage objet S3 (ADR 0015).
+	StorageBucketsList   Permission = "storage.buckets.list"
+	StorageBucketsGet    Permission = "storage.buckets.get"
+	StorageBucketsCreate Permission = "storage.buckets.create"
+	// StorageBucketsUpdate : changer le quota.
+	StorageBucketsUpdate Permission = "storage.buckets.update"
+	// StorageBucketsConnect : brancher sur un conteneur, créer et révoquer
+	// des clés (elles donnent accès au contenu).
+	StorageBucketsConnect Permission = "storage.buckets.connect"
+	// StorageBucketsDelete : supprimer un bucket (son contenu est perdu).
+	StorageBucketsDelete Permission = "storage.buckets.delete"
+	// StorageBucketsSetPublic : ouvrir ou fermer la lecture publique.
+	StorageBucketsSetPublic Permission = "storage.buckets.setPublic"
+	// Explorateur de fichiers de la console (par l'API, jamais de clé).
+	StorageObjectsList   Permission = "storage.objects.list"
+	StorageObjectsGet    Permission = "storage.objects.get"
+	StorageObjectsCreate Permission = "storage.objects.create"
+	StorageObjectsDelete Permission = "storage.objects.delete"
+	// StorageObjectsShare : lien de lecture à durée limitée, sans compte.
+	StorageObjectsShare Permission = "storage.objects.share"
 
 	// Services additionnels (ADR 0013 : Redis via Valkey…).
 	AddonsList   Permission = "addons.instances.list"
@@ -129,6 +160,26 @@ const (
 	DenyPoliciesList   Permission = "iam.denyPolicies.list"
 	DenyPoliciesUpdate Permission = "iam.denyPolicies.update"
 
+	// compute : VPS revendus (docs/modules/compute.md). La commande, payée par
+	// le solde, demande billing.payments.create.
+	VPSList      Permission = "compute.vps.list"
+	VPSGet       Permission = "compute.vps.get"
+	VPSStart     Permission = "compute.vps.start"
+	VPSStop      Permission = "compute.vps.stop"
+	VPSReboot    Permission = "compute.vps.reboot"
+	VPSReinstall Permission = "compute.vps.reinstall"
+	VPSRestore   Permission = "compute.vps.restore"
+	VPSSnapshot  Permission = "compute.vps.snapshot"
+	VPSRescue    Permission = "compute.vps.rescue"
+	VPSNetwork   Permission = "compute.vps.network"
+	VPSDelete    Permission = "compute.vps.delete"
+
+	// support : tickets de l'organisation (docs/modules/support.md) ; create
+	// couvre aussi répondre, joindre un fichier, résoudre et rouvrir.
+	SupportTicketsList   Permission = "support.tickets.list"
+	SupportTicketsGet    Permission = "support.tickets.get"
+	SupportTicketsCreate Permission = "support.tickets.create"
+
 	// billing / logging
 	BillingAccountsGet    Permission = "billing.accounts.get"
 	BillingAccountsUpdate Permission = "billing.accounts.update"
@@ -136,7 +187,10 @@ const (
 	AuditLogsRead         Permission = "logging.auditLogs.read"
 
 	// platform : réservées au staff betorun, attribuables seulement sur "platform".
-	PlatformClustersList      Permission = "platform.clusters.list"
+	PlatformClustersList Permission = "platform.clusters.list"
+	// PlatformClustersManage : déclarer un cluster, déposer son accès,
+	// choisir le cluster par défaut, le fermer ou le retirer.
+	PlatformClustersManage    Permission = "platform.clusters.manage"
 	PlatformClusterKeysList   Permission = "platform.clusterKeys.list"
 	PlatformClusterKeysCreate Permission = "platform.clusterKeys.create"
 	PlatformClusterKeysRotate Permission = "platform.clusterKeys.rotate"
@@ -155,6 +209,43 @@ const (
 	// PlatformClustersReport : le watcher d'un cluster rend compte de son
 	// cluster (enrôlement, configuration, événements des pods).
 	PlatformClustersReport Permission = "platform.clusters.report"
+	// PlatformMailSuppressionsManage : adresses e-mail mises de côté (rebonds,
+	// refus) : les voir et les relâcher.
+	PlatformMailSuppressionsManage Permission = "platform.mailSuppressions.manage"
+	// PlatformComputeGet / Manage : VPS de tous les clients, relevé du
+	// fournisseur et réconciliation (les prix des offres restent sous
+	// PlatformBillingCatalogs*).
+	PlatformComputeGet    Permission = "platform.compute.get"
+	PlatformComputeManage Permission = "platform.compute.manage"
+	// PlatformLegalManage : conditions de vente et politique d'usage :
+	// brouillons, publication, statistiques d'acceptation.
+	PlatformLegalManage Permission = "platform.legal.manage"
+	// PlatformStatusManage : incidents et maintenances de la page de statut.
+	PlatformStatusManage Permission = "platform.status.manage"
+	// PlatformStatusGet : état des composants et incidents, en lecture.
+	PlatformStatusGet Permission = "platform.status.get"
+	// PlatformSupportManage : tickets de tous les clients, réponses de
+	// l'équipe, réponses types.
+	PlatformSupportManage Permission = "platform.support.manage"
+	// PlatformSupportGet : tickets de tous les clients, en lecture (ouverte à
+	// un jeton délégué en lecture, comme celui de l'Opérateur).
+	PlatformSupportGet Permission = "platform.support.get"
+	// PlatformOperatorUse : utiliser l'Opérateur, l'agent d'exploitation de
+	// l'équipe (ADR 0016). Il agit avec les droits de la personne, jamais plus.
+	PlatformOperatorUse Permission = "platform.operator.use"
+	// PlatformAssistanceRequest : demander à un client un accès d'assistance
+	// depuis un ticket (ADR 0017) ; voir et clore ses propres accès.
+	PlatformAssistanceRequest Permission = "platform.assistance.request"
+	// PlatformAssistanceBreakglass : ouvrir un accès d'assistance sans
+	// l'accord du client (incident, 1 h au plus, propriétaires prévenus).
+	PlatformAssistanceBreakglass Permission = "platform.assistance.breakglass"
+
+	// OrganizationsGrantAssistance : accorder, refuser ou révoquer un accès
+	// d'assistance de l'équipe betorun sur l'organisation (ADR 0017).
+	OrganizationsGrantAssistance Permission = "resourcemanager.organizations.grantAssistance"
+	// OrganizationsRevokeAssistance : refuser une demande ou retirer un accès
+	// d'assistance. Pas sensible : retirer un accès doit rester immédiat.
+	OrganizationsRevokeAssistance Permission = "resourcemanager.organizations.revokeAssistance"
 )
 
 // PermissionInfo : métadonnées d'une permission (doc, UI, rôles personnalisés).
@@ -180,6 +271,7 @@ var catalog = map[Permission]PermissionInfo{
 	ProjectsList:              {Title: "Lister les projets", CustomRoles: true},
 	ProjectsUpdate:            {Title: "Modifier un projet", CustomRoles: true},
 	ProjectsDelete:            {Title: "Supprimer un projet", CustomRoles: true, Sensitive: true},
+	ProjectsUndelete:          {Title: "Restaurer un projet dont la suppression est programmée", CustomRoles: true},
 	ProjectsGetIamPolicy:      {Title: "Voir les accès d'un projet", CustomRoles: true},
 	ProjectsSetIamPolicy:      {Title: "Modifier les accès d'un projet", CustomRoles: true, Sensitive: true},
 
@@ -203,37 +295,52 @@ var catalog = map[Permission]PermissionInfo{
 	BuildsCancel:            {Title: "Annuler un build", CustomRoles: true},
 	BuildsDelete:            {Title: "Supprimer une image construite", CustomRoles: true},
 	WorkloadsGitHubManage:   {Title: "Gérer la connexion GitHub et les dépôts liés aux conteneurs", CustomRoles: true},
+	WorkloadsGitHubRead:     {Title: "Voir les comptes GitHub reliés au projet, leurs dépôts et leurs branches", CustomRoles: true},
 	RegistriesList:          {Title: "Voir les registres d'images externes du projet", CustomRoles: true},
 	RegistriesManage:        {Title: "Gérer les accès aux registres d'images externes", CustomRoles: true},
 	WorkloadMetrics:         {Title: "Voir les métriques d'un conteneur", CustomRoles: true},
 
-	SitesList:             {Title: "Lister les sites", CustomRoles: true},
-	SitesGet:              {Title: "Voir un site", CustomRoles: true},
-	SitesCreate:           {Title: "Créer un site", CustomRoles: true},
-	DatabasesList:         {Title: "Lister les bases de données", CustomRoles: true},
-	DatabasesGet:          {Title: "Voir une base de données", CustomRoles: true},
-	DatabasesCreate:       {Title: "Créer une base de données", CustomRoles: true},
-	DatabasesDelete:       {Title: "Supprimer une base de données (ses données sont perdues)", CustomRoles: true, Sensitive: true},
-	DatabasesConnect:      {Title: "Brancher une base de données sur un conteneur", CustomRoles: true},
-	DatabasesImport:       {Title: "Importer un dump dans une base de données (ses données peuvent être remplacées)", CustomRoles: true, Sensitive: true},
-	DatabasesReset:        {Title: "Vider une base de données (copie de sécurité gardée 24 h)", CustomRoles: true, Sensitive: true},
-	DatabasesStop:         {Title: "Arrêter et relancer une base de données (ses données sont gardées)", CustomRoles: true},
-	AddonsList:            {Title: "Lister les services d'un projet", CustomRoles: true},
-	AddonsGet:             {Title: "Voir un service", CustomRoles: true},
-	AddonsCreate:          {Title: "Ajouter un service (Redis, MariaDB, Meilisearch…)", CustomRoles: true},
-	AddonsUpdate:          {Title: "Mettre à jour la version d'un service", CustomRoles: true},
-	AddonsDelete:          {Title: "Supprimer un service (ses données sont perdues)", CustomRoles: true, Sensitive: true},
-	AddonsRestore:         {Title: "Restaurer la sauvegarde d'un service (ses données actuelles sont remplacées)", CustomRoles: true, Sensitive: true},
-	AddonsConnect:         {Title: "Brancher un service sur un conteneur", CustomRoles: true},
-	SitesUpdate:           {Title: "Modifier un site", CustomRoles: true},
-	SitesDelete:           {Title: "Supprimer un site", CustomRoles: true},
-	SiteDeploymentsList:   {Title: "Voir les déploiements d'un site", CustomRoles: true},
-	SiteDeploymentsCreate: {Title: "Déployer un site", CustomRoles: true},
-	SiteDeploymentsActive: {Title: "Activer une version d'un site", CustomRoles: true},
-	SiteDomainsList:       {Title: "Voir les domaines d'un site", CustomRoles: true},
-	SiteDomainsCreate:     {Title: "Ajouter un domaine", CustomRoles: true},
-	SiteDomainsVerify:     {Title: "Vérifier un domaine", CustomRoles: true},
-	SiteDomainsDelete:     {Title: "Retirer un domaine", CustomRoles: true},
+	SitesList:               {Title: "Lister les sites", CustomRoles: true},
+	SitesGet:                {Title: "Voir un site", CustomRoles: true},
+	SitesCreate:             {Title: "Créer un site", CustomRoles: true},
+	DatabasesList:           {Title: "Lister les bases de données", CustomRoles: true},
+	DatabasesGet:            {Title: "Voir une base de données", CustomRoles: true},
+	DatabasesCreate:         {Title: "Créer une base de données", CustomRoles: true},
+	DatabasesDelete:         {Title: "Supprimer une base de données (ses données sont perdues)", CustomRoles: true, Sensitive: true},
+	DatabasesConnect:        {Title: "Brancher une base de données sur un conteneur", CustomRoles: true},
+	DatabasesImport:         {Title: "Importer un dump dans une base de données (ses données peuvent être remplacées)", CustomRoles: true, Sensitive: true},
+	DatabasesReset:          {Title: "Vider une base de données (copie de sécurité gardée 24 h)", CustomRoles: true, Sensitive: true},
+	EgressAddressesGet:      {Title: "Voir l'IP de sortie dédiée du projet", CustomRoles: true},
+	EgressAddressesManage:   {Title: "Demander ou rendre l'IP de sortie dédiée du projet (facturée)", CustomRoles: true},
+	DatabasesStop:           {Title: "Arrêter et relancer une base de données (ses données sont gardées)", CustomRoles: true},
+	StorageBucketsList:      {Title: "Lister les buckets de stockage", CustomRoles: true},
+	StorageBucketsGet:       {Title: "Voir un bucket de stockage", CustomRoles: true},
+	StorageBucketsCreate:    {Title: "Créer un bucket de stockage", CustomRoles: true},
+	StorageBucketsUpdate:    {Title: "Changer le quota d'un bucket de stockage", CustomRoles: true},
+	StorageBucketsConnect:   {Title: "Brancher un bucket sur un conteneur et gérer ses clés d'accès", CustomRoles: true},
+	StorageBucketsDelete:    {Title: "Supprimer un bucket de stockage (son contenu est perdu)", CustomRoles: true, Sensitive: true},
+	StorageBucketsSetPublic: {Title: "Ouvrir un bucket de stockage en lecture publique", CustomRoles: true, Sensitive: true},
+	StorageObjectsList:      {Title: "Parcourir les fichiers d'un bucket", CustomRoles: true},
+	StorageObjectsGet:       {Title: "Télécharger les fichiers d'un bucket", CustomRoles: true},
+	StorageObjectsCreate:    {Title: "Envoyer des fichiers dans un bucket", CustomRoles: true},
+	StorageObjectsDelete:    {Title: "Supprimer des fichiers d'un bucket", CustomRoles: true},
+	StorageObjectsShare:     {Title: "Partager un fichier d'un bucket par un lien à durée limitée", CustomRoles: true},
+	AddonsList:              {Title: "Lister les services d'un projet", CustomRoles: true},
+	AddonsGet:               {Title: "Voir un service", CustomRoles: true},
+	AddonsCreate:            {Title: "Ajouter un service (Redis, MariaDB, Meilisearch…)", CustomRoles: true},
+	AddonsUpdate:            {Title: "Mettre à jour la version d'un service", CustomRoles: true},
+	AddonsDelete:            {Title: "Supprimer un service (ses données sont perdues)", CustomRoles: true, Sensitive: true},
+	AddonsRestore:           {Title: "Restaurer la sauvegarde d'un service (ses données actuelles sont remplacées)", CustomRoles: true, Sensitive: true},
+	AddonsConnect:           {Title: "Brancher un service sur un conteneur", CustomRoles: true},
+	SitesUpdate:             {Title: "Modifier un site", CustomRoles: true},
+	SitesDelete:             {Title: "Supprimer un site", CustomRoles: true},
+	SiteDeploymentsList:     {Title: "Voir les déploiements d'un site", CustomRoles: true},
+	SiteDeploymentsCreate:   {Title: "Déployer un site", CustomRoles: true},
+	SiteDeploymentsActive:   {Title: "Activer une version d'un site", CustomRoles: true},
+	SiteDomainsList:         {Title: "Voir les domaines d'un site", CustomRoles: true},
+	SiteDomainsCreate:       {Title: "Ajouter un domaine", CustomRoles: true},
+	SiteDomainsVerify:       {Title: "Vérifier un domaine", CustomRoles: true},
+	SiteDomainsDelete:       {Title: "Retirer un domaine", CustomRoles: true},
 
 	ServiceAccountsList:      {Title: "Lister les comptes de service", CustomRoles: true},
 	ServiceAccountsGet:       {Title: "Voir un compte de service", CustomRoles: true},
@@ -264,17 +371,47 @@ var catalog = map[Permission]PermissionInfo{
 	BillingPaymentsCreate: {Title: "Effectuer un paiement", CustomRoles: true, Sensitive: true},
 	AuditLogsRead:         {Title: "Lire le journal d'audit", CustomRoles: true},
 
-	PlatformClustersList:          {Title: "Lister les clusters de la plateforme", PlatformOnly: true},
-	PlatformClusterKeysList:       {Title: "Lister les clés de cluster", PlatformOnly: true},
-	PlatformClusterKeysCreate:     {Title: "Créer une clé de cluster", PlatformOnly: true, Sensitive: true},
-	PlatformClusterKeysRotate:     {Title: "Faire tourner une clé de cluster", PlatformOnly: true, Sensitive: true},
-	PlatformClusterKeysRevoke:     {Title: "Révoquer une clé de cluster", PlatformOnly: true, Sensitive: true},
-	PlatformClustersReport:        {Title: "Rendre compte de son cluster (watcher)", PlatformOnly: true},
-	PlatformProjectsSetLimits:     {Title: "Changer les limites de ressources d'un projet", PlatformOnly: true, Sensitive: true},
-	PlatformBillingCatalogsGet:    {Title: "Voir les grilles de prix", PlatformOnly: true},
-	PlatformBillingCatalogsUpdate: {Title: "Modifier les grilles de prix", PlatformOnly: true, Sensitive: true},
-	PlatformBillingAccountsGet:    {Title: "Voir les comptes de facturation des clients", PlatformOnly: true},
-	PlatformBillingAccountsUpdate: {Title: "Offrir un crédit, corriger un solde, activer la facturation", PlatformOnly: true, Sensitive: true},
+	VPSList:      {Title: "Lister les VPS", CustomRoles: true},
+	VPSGet:       {Title: "Voir un VPS", CustomRoles: true},
+	VPSStart:     {Title: "Démarrer un VPS", CustomRoles: true},
+	VPSStop:      {Title: "Arrêter un VPS", CustomRoles: true},
+	VPSReboot:    {Title: "Redémarrer un VPS", CustomRoles: true},
+	VPSReinstall: {Title: "Réinstaller un VPS (efface son disque)", CustomRoles: true, Sensitive: true},
+	VPSRestore:   {Title: "Restaurer un VPS depuis une sauvegarde ou son snapshot", CustomRoles: true, Sensitive: true},
+	VPSSnapshot:  {Title: "Créer ou supprimer le snapshot d'un VPS", CustomRoles: true},
+	VPSRescue:    {Title: "Mode secours d'un VPS et son mot de passe", CustomRoles: true, Sensitive: true},
+	VPSNetwork:   {Title: "Réseau d'un VPS : DNS inverse, réseau privé du projet", CustomRoles: true},
+	VPSDelete:    {Title: "Résilier un VPS", CustomRoles: true, Sensitive: true},
+
+	SupportTicketsList:   {Title: "Lister les tickets de support", CustomRoles: true},
+	SupportTicketsGet:    {Title: "Voir un ticket de support", CustomRoles: true},
+	SupportTicketsCreate: {Title: "Ouvrir un ticket de support et y répondre", CustomRoles: true},
+
+	PlatformClustersList:           {Title: "Lister les clusters de la plateforme", PlatformOnly: true},
+	PlatformClustersManage:         {Title: "Gérer les clusters de la plateforme : déclaration, accès, cluster par défaut, fermeture", PlatformOnly: true, Sensitive: true},
+	PlatformClusterKeysList:        {Title: "Lister les clés de cluster", PlatformOnly: true},
+	PlatformClusterKeysCreate:      {Title: "Créer une clé de cluster", PlatformOnly: true, Sensitive: true},
+	PlatformClusterKeysRotate:      {Title: "Faire tourner une clé de cluster", PlatformOnly: true, Sensitive: true},
+	PlatformClusterKeysRevoke:      {Title: "Révoquer une clé de cluster", PlatformOnly: true, Sensitive: true},
+	PlatformClustersReport:         {Title: "Rendre compte de son cluster (watcher)", PlatformOnly: true},
+	PlatformProjectsSetLimits:      {Title: "Changer les limites de ressources d'un projet", PlatformOnly: true, Sensitive: true},
+	PlatformBillingCatalogsGet:     {Title: "Voir les grilles de prix", PlatformOnly: true},
+	PlatformBillingCatalogsUpdate:  {Title: "Modifier les grilles de prix", PlatformOnly: true, Sensitive: true},
+	PlatformBillingAccountsGet:     {Title: "Voir les comptes de facturation des clients", PlatformOnly: true},
+	PlatformBillingAccountsUpdate:  {Title: "Offrir un crédit, corriger un solde, activer la facturation", PlatformOnly: true, Sensitive: true},
+	PlatformMailSuppressionsManage: {Title: "Voir et relâcher les adresses e-mail mises de côté", PlatformOnly: true},
+	PlatformComputeGet:             {Title: "Voir les VPS de tous les clients et la réconciliation", PlatformOnly: true},
+	PlatformComputeManage:          {Title: "Gérer les VPS des clients : abus, port 25, résiliation, rattachement, réconciliation", PlatformOnly: true, Sensitive: true},
+	PlatformLegalManage:            {Title: "Rédiger et publier les conditions de vente et la politique d'usage", PlatformOnly: true},
+	PlatformStatusManage:           {Title: "Annoncer les incidents et les maintenances sur la page de statut", PlatformOnly: true},
+	PlatformSupportManage:          {Title: "Traiter les tickets de support de tous les clients", PlatformOnly: true},
+	PlatformSupportGet:             {Title: "Lire les tickets de support de tous les clients", PlatformOnly: true},
+	PlatformStatusGet:              {Title: "Voir l'état des composants et les incidents", PlatformOnly: true},
+	PlatformOperatorUse:            {Title: "Utiliser l'Opérateur, l'agent d'exploitation de l'équipe", PlatformOnly: true},
+	PlatformAssistanceRequest:      {Title: "Demander un accès d'assistance à un client", PlatformOnly: true},
+	PlatformAssistanceBreakglass:   {Title: "Ouvrir un accès d'assistance sans l'accord du client (incident)", PlatformOnly: true, Sensitive: true},
+	OrganizationsGrantAssistance:   {Title: "Accorder un accès d'assistance à l'équipe betorun", CustomRoles: true, Sensitive: true},
+	OrganizationsRevokeAssistance:  {Title: "Refuser ou retirer un accès d'assistance de l'équipe betorun", CustomRoles: true},
 }
 
 // Known : la permission figure au catalogue.

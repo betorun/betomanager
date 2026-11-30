@@ -364,12 +364,25 @@ ensure_password_policy() {
 # Profil utilisateur : betorun gère les profils (nom complet, pays…) ;
 # l'annuaire n'exige ni prénom ni nom. Sinon (Keycloak 24+), un compte au nom
 # d'un seul mot est « pas entièrement configuré » et ne peut pas se connecter.
+# Attributs écrits par le backend à l'inscription (buildAttributes) : déclarés,
+# lisibles et modifiables par l'administration seulement, car Keycloak 24+
+# ignore sans erreur un attribut non déclaré :
+#   - full_name : nom complet saisi (sinon repli sur prénom/nom) ;
+#   - phone_number : téléphone saisi ;
+#   - country : pays, relu à la première connexion pour le profil local
+#     (docs/modules/clusters.md, région suggérée).
+# Pas de validateur : le backend contrôle déjà les valeurs, un refus
+# bloquerait l'inscription.
 ensure_user_profile() {
   local realm="$1" profile
-  log "Relaxing user profile (first/last name optional)"
+  log "Relaxing user profile (first/last name optional, signup attributes)"
   profile="$(api GET "/admin/realms/${realm}/users/profile")"
   api PUT "/admin/realms/${realm}/users/profile" "$(echo "$profile" | jq '
-    .attributes |= map(if (.name == "firstName" or .name == "lastName") then del(.required) else . end)')" >/dev/null
+    .attributes |= map(if (.name == "firstName" or .name == "lastName") then del(.required) else . end)
+    | reduce (["full_name", "Full name"], ["phone_number", "Phone number"], ["country", "Country"]) as [$n, $d] (.;
+        if any(.attributes[]; .name == $n) then .
+        else .attributes += [{name: $n, displayName: $d, multivalued: false,
+          permissions: {view: ["admin"], edit: ["admin"]}}] end)')" >/dev/null
   api PUT "/admin/realms/${realm}/authentication/required-actions/VERIFY_PROFILE" \
     "$(api GET "/admin/realms/${realm}/authentication/required-actions/VERIFY_PROFILE" | jq '.enabled = false')" >/dev/null
 }
@@ -398,7 +411,23 @@ ensure_admin_client() {
   else
     log "Admin client ${clientId} already exists (${uuid})"
   fi
+  ensure_admin_api_scope "$realm" "$uuid"
   echo "$uuid"
+}
+
+# Keycloak 26.8.2 et suivants : l'API d'administration n'accepte que les
+# jetons portant le scope intégré kc-admin-api (et l'audience qu'il ajoute).
+# Rien à faire sur une version qui ne le connaît pas.
+ensure_admin_api_scope() {
+  local realm="$1" client_uuid="$2" scope_id
+  scope_id="$(api GET "/admin/realms/${realm}/client-scopes" | jq -r '.[] | select(.name == "kc-admin-api") | .id')"
+  [ -n "$scope_id" ] || return 0
+  if api GET "/admin/realms/${realm}/clients/${client_uuid}/default-client-scopes" |
+    jq -e --arg id "$scope_id" 'any(.[]; .id == $id)' >/dev/null; then
+    return 0
+  fi
+  log "Adding default client scope kc-admin-api to the admin client"
+  api PUT "/admin/realms/${realm}/clients/${client_uuid}/default-client-scopes/${scope_id}" >/dev/null
 }
 
 # Client de la CLI. Public (pas de secret dans un binaire distribué).

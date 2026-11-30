@@ -15,7 +15,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/loopfz/gadgeto/tonic"
 	"github.com/sirupsen/logrus"
-	"github.com/thekrauss/beto-shared/pkg/redis"
 	"github.com/thekrauss/kubemanager/internal/middleware"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
 	"github.com/wI2L/fizz"
@@ -66,11 +65,18 @@ const (
 )
 
 // routesWithOwnBodyLimit : routes qui posent leur propre limite (archives,
-// webhooks de GitHub jusqu'à 25 Mio). Un plafond global plus bas la masquerait.
+// dumps pg_dump, pièces jointes, fichiers S3, webhooks de GitHub jusqu'à
+// 25 Mio). Un plafond global plus bas la masquerait : un dump de 10 Mo était
+// refusé avec « 2 GB at most ». Toute route qui lit un envoi avec son propre
+// http.MaxBytesReader doit figurer ici.
 var routesWithOwnBodyLimit = []string{
 	"/:siteID/deployments",
 	"/builds/upload",
 	"/github/webhook",
+	"/:databaseID/import",
+	"/:databaseID/import/inspect",
+	"/tickets/:ticketID/attachments",
+	"/:bucketID/objects",
 }
 
 // limitRequestBody : plafond des corps par défaut, avant l'authentification.
@@ -98,7 +104,7 @@ func limitRequestBody(limit int64) gin.HandlerFunc {
 	}
 }
 
-func (a *App) startHTTPServer() {
+func (a *App) startHTTPServer(mode Mode) {
 	if a.Config.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -128,14 +134,7 @@ func (a *App) startHTTPServer() {
 	if len(origins) == 0 {
 		origins = []string{"http://localhost:3000"}
 	}
-	engine.Use(cors.New(cors.Config{
-		AllowOrigins:     origins,
-		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-API-Key", "Idempotency-Key", "X-Request-ID"},
-		ExposeHeaders:    []string{"Idempotency-Status", "Retry-After", "X-Request-ID", "X-Next-Cursor"},
-		AllowCredentials: true,
-		MaxAge:           12 * time.Hour,
-	}))
+	engine.Use(cors.New(corsConfig(origins)))
 
 	engine.Use(gin.Recovery())
 	engine.Use(middleware.SecureHeaders())
@@ -196,16 +195,24 @@ func (a *App) startHTTPServer() {
 
 	f := fizz.NewFromEngine(engine)
 
-	_ = RegisterSchema(f, apiTitle, apiDescription, logrus.NewEntry(logrus.StandardLogger()))
+	RegisterSchema(f, apiTitle, apiDescription, logrus.NewEntry(logrus.StandardLogger()))
 
 	AddAllRoutes(a)
 
-	RegisterRoutes(f)
+	RegisterRoutesFor(f, mode)
 	// Routes déclarées Public() : seules exemptées d'authentification.
 	a.Security.Middleware.SetPublicRoutes(PublicRoutes())
-	// Copilot : outils construits depuis la spécification, rejoués sur ce moteur.
-	if err := a.bindCopilot(f, engine); err != nil {
-		a.Logger.Errorw("copilot disabled: tools", "error", err)
+	// Opérateur : outils construits depuis les routes /admin (back-office).
+	if mode == ModePlatform || mode == "" {
+		if err := a.bindOperator(f, engine); err != nil {
+			a.Logger.Errorw("operator tools disabled", "error", err)
+		}
+	}
+	// Copilot : outils construits depuis les routes des clients (absent du back-office).
+	if mode != ModePlatform {
+		if err := a.bindCopilot(f, engine); err != nil {
+			a.Logger.Errorw("copilot disabled: tools", "error", err)
+		}
 	}
 
 	addr := fmt.Sprintf(":%d", a.Config.Server.HTTPPort)
@@ -250,10 +257,6 @@ func (a *App) gracefulShutdownServers(grpcServer *grpc.Server, httpServer *http.
 			log.Println("HTTP server stopped gracefully")
 		}
 	}
-
-	if err := redis.Close(); err != nil {
-		log.Printf("redis close error: %v", err)
-	}
 }
 
 // defaultTrustedProxies : boucle locale (BFF de la console sur la même machine).
@@ -264,4 +267,19 @@ func trustedProxies(cfg []string) []string {
 		return defaultTrustedProxies
 	}
 	return cfg
+}
+
+// corsConfig : origines de la console. Le back-office (console sur le poste
+// de l'équipe, autre origine que l'API plateforme) envoie le motif staff :
+// sans lui dans AllowHeaders, la pré-vérification bloque toute route staff.
+func corsConfig(origins []string) cors.Config {
+	return cors.Config{
+		AllowOrigins: origins,
+		AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization", "X-API-Key", "Idempotency-Key", "X-Request-ID",
+			security.HeaderJustification},
+		ExposeHeaders:    []string{"Idempotency-Status", "Retry-After", "X-Request-ID", "X-Next-Cursor"},
+		AllowCredentials: true,
+		MaxAge:           12 * time.Hour,
+	}
 }

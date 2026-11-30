@@ -26,6 +26,9 @@ type Invoker struct {
 	ClientIP string
 	// AcceptLanguage : langue de la personne (messages d'erreur).
 	AcceptLanguage string
+	// Justification : motif d'un accès du staff aux données d'un client
+	// (X-Betorun-Justification) ; l'Opérateur y met le motif du dossier.
+	Justification string
 }
 
 // Result : réponse d'un outil, prête pour le modèle.
@@ -34,6 +37,9 @@ type Result struct {
 	Content   string
 	IsError   bool
 	Truncated bool
+	// StepUp : réponse brute « confirmation d'identité exigée »
+	// (STEP_UP_REQUIRED), à rendre telle quelle à la console (max_age…).
+	StepUp json.RawMessage
 }
 
 const (
@@ -95,7 +101,7 @@ func decodeArgs(args json.RawMessage) (map[string]any, *Result) {
 // exécuter. Le message d'erreur est destiné au modèle (il corrige son appel).
 func (c *Catalog) Prepare(name string, args json.RawMessage) (*Prepared, error) {
 	t, ok := c.tools[name]
-	if !ok || t.run != nil {
+	if !ok || t.run != nil || t.Method == "" {
 		return nil, fmt.Errorf("unknown tool %q", name)
 	}
 	in, res := decodeArgs(args)
@@ -172,7 +178,8 @@ func (c *Catalog) callRoute(ctx context.Context, inv Invoker, t *Tool, in map[st
 // idempotencyKey : la même validation rejouée ne s'exécute qu'une fois.
 func (c *Catalog) Execute(ctx context.Context, inv Invoker, p *Prepared, idempotencyKey string) Result {
 	t, ok := c.tools[p.Tool]
-	if !ok || !t.Write || p.Method != t.Method {
+	// Outil composite (plan) : jamais joué d'un bloc ; ses étapes le sont.
+	if !ok || !t.Write || t.Method == "" || t.run != nil || p.Method != t.Method {
 		return errorResult(0, "unknown action")
 	}
 	return invoke(ctx, inv, p, false, idempotencyKey)
@@ -221,13 +228,23 @@ func invoke(ctx context.Context, inv Invoker, p *Prepared, keepTail bool, idempo
 	if inv.AcceptLanguage != "" {
 		req.Header.Set("Accept-Language", inv.AcceptLanguage)
 	}
+	if inv.Justification != "" {
+		req.Header.Set("X-Betorun-Justification", inv.Justification)
+	}
 	req.RemoteAddr = inv.ClientIP + ":0"
 	w := newCapture(keepTail)
 	inv.Handler.ServeHTTP(w, req)
 
 	text := w.text()
 	if w.status/100 != 2 {
-		return Result{Status: w.status, Content: errorContent(w.status, text), IsError: true}
+		res := Result{Status: w.status, Content: errorContent(w.status, text), IsError: true}
+		var e struct {
+			Code string `json:"code"`
+		}
+		if w.status == http.StatusUnauthorized && json.Unmarshal([]byte(text), &e) == nil && e.Code == "STEP_UP_REQUIRED" && json.Valid([]byte(text)) {
+			res.StepUp = json.RawMessage(text)
+		}
+		return res
 	}
 	content, truncated := clip(compactJSON(text), keepTail)
 	return Result{Status: w.status, Content: content, Truncated: truncated || w.truncated}

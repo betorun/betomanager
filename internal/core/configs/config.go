@@ -31,9 +31,9 @@ type GlobalConfig struct {
 	JWT         JWTConfig      `mapstructure:"jwt"`
 	Frontend    FrontendConfig `mapstructure:"frontend"`
 	// Social : connexion avec Google / GitHub (applications OAuth de betorun).
-	Social       SocialConfig       `mapstructure:"social"`
+	Social SocialConfig `mapstructure:"social"`
 	// SSO : connexion d'entreprise par organisation (iam.md §9.2).
-	SSO SSOConfig `mapstructure:"sso"`
+	SSO          SSOConfig          `mapstructure:"sso"`
 	Roles        RolesConfig        `mapstructure:"roles"`
 	Kubernetes   KubernetesConfig   `mapstructure:"kubernetes"`
 	Vps          Vps                `mapstructure:"vps"`
@@ -43,9 +43,11 @@ type GlobalConfig struct {
 	Audit        AuditConfig        `mapstructure:"audit"`
 	RateLimit    RateLimitConfig    `mapstructure:"rate_limit"`
 	ObjectStore  ObjectStoreConfig  `mapstructure:"object_store"`
-	Sites        SitesConfig        `mapstructure:"sites"`
-	Builds       BuildsConfig       `mapstructure:"builds"`
-	IAM          IAMConfig          `mapstructure:"iam"`
+	// StorageS3 : stockage objet des clients (ADR 0015). Vide : indisponible.
+	StorageS3 StorageS3Config `mapstructure:"storage_s3"`
+	Sites     SitesConfig     `mapstructure:"sites"`
+	Builds    BuildsConfig    `mapstructure:"builds"`
+	IAM       IAMConfig       `mapstructure:"iam"`
 	// GitHubApp : connexion GitHub des conteneurs (dépôts privés, déploiement
 	// à chaque push). Désactivée tant qu'elle est incomplète.
 	GitHubApp GitHubAppConfig `mapstructure:"github_app"`
@@ -59,11 +61,83 @@ type GlobalConfig struct {
 	// Domains : revente de noms de domaine (registraire). Prod :
 	// KUBEMANAGER_DOMAINS_OVH_*.
 	Domains DomainsConfig `mapstructure:"domains"`
+	// Compute : VPS revendus (docs/modules/compute.md).
+	Compute ComputeConfig `mapstructure:"compute"`
+	// VPC : réseau privé des projets étendu à leurs VPS (ADR 0019).
+	VPC VPCConfig `mapstructure:"vpc"`
+}
+
+// ComputeConfig : VPS. Les clés du fournisseur ne sont posées que sur le
+// process APP_MODE=compute (seul à les charger) ; l'API et le worker n'en ont
+// pas besoin : ils écrivent des demandes, le mode compute les exécute.
+// VPCConfig : mise en œuvre « tunnel » du réseau privé (ADR 0019, lot 2).
+type VPCConfig struct {
+	// GatewayImage : image de la passerelle (thekrauss/vpc-gateway:<sha>) ;
+	// vide : rattachement indisponible (VPC_UNAVAILABLE).
+	GatewayImage string `mapstructure:"gateway_image"`
+	// PublicAPIURL : URL publique de l'API (…/kmanager/v1) appelée par les
+	// VPS pour s'inscrire ; vide : déduite de iam.sts_issuer.
+	PublicAPIURL string `mapstructure:"public_api_url"`
+	// ClusterRoutes : plages joignables depuis les VPS, séparées par des
+	// virgules (défaut : pods et services k3s, 10.42.0.0/16,10.43.0.0/16).
+	ClusterRoutes string `mapstructure:"cluster_routes"`
+}
+
+// VPCAPIURL : URL publique de l'API pour les VPS ("" si inconnue).
+func (c *GlobalConfig) VPCAPIURL() string {
+	if u := strings.TrimRight(strings.TrimSpace(c.VPC.PublicAPIURL), "/"); u != "" {
+		return u
+	}
+	iss := strings.TrimRight(strings.TrimSpace(c.IAM.STSIssuer), "/")
+	if strings.HasSuffix(iss, "/iam") {
+		return strings.TrimSuffix(iss, "/iam")
+	}
+	return ""
+}
+
+type ComputeConfig struct {
+	// Enabled : relais de l'outbox actif (worker) et routes des offres.
+	Enabled bool `mapstructure:"enabled"`
+	// OrderingEnabled : commandes réelles ouvertes (sinon offres et prix
+	// seulement). À poser sur l'API (commande) ; le mode compute exécute.
+	OrderingEnabled bool `mapstructure:"ordering_enabled"`
+	// TaskQueue : file Temporal du mode compute (défaut « compute »).
+	TaskQueue string `mapstructure:"task_queue"`
+	// IMAP : boîte technique du compte du fournisseur (identifiants du mode
+	// secours), lue par le mode compute seulement.
+	IMAP ComputeIMAPConfig `mapstructure:"imap"`
+	// OVH : compte du fournisseur des VPS (clé limitée à /vps/*, /order/*, /ip/*, /me, /services/*).
+	OVH ComputeOVHConfig `mapstructure:"ovh"`
+}
+
+// ComputeIMAPConfig : boîte e-mail technique (secrets, mode compute seulement).
+type ComputeIMAPConfig struct {
+	Host     string `mapstructure:"host"`
+	Port     int    `mapstructure:"port"`
+	Username string `mapstructure:"username"`
+	Password string `mapstructure:"password"`
+	Mailbox  string `mapstructure:"mailbox"`
+}
+
+// ComputeOVHConfig : identifiants OVH des VPS (secrets, mode compute seulement).
+type ComputeOVHConfig struct {
+	Endpoint          string `mapstructure:"endpoint"`
+	ApplicationKey    string `mapstructure:"application_key"`
+	ApplicationSecret string `mapstructure:"application_secret"`
+	ConsumerKey       string `mapstructure:"consumer_key"`
+	// Subsidiary : filiale des commandes (FR).
+	Subsidiary string `mapstructure:"subsidiary"`
 }
 
 // DomainsConfig : registraires.
 type DomainsConfig struct {
-	OVH OVHConfig `mapstructure:"ovh"`
+	// StoreEnabled : boutique de domaines ouverte aux clients (pendant de
+	// NEXT_PUBLIC_DOMAIN_STORE=1 dans la console). Faux : le Copilot ne
+	// propose ni la recherche ni l'achat d'un domaine (la console cache la page).
+	StoreEnabled bool `mapstructure:"store_enabled"`
+	// SuggestTLDs : extensions proposées en suggestion de recherche (vide : liste par défaut).
+	SuggestTLDs []string  `mapstructure:"suggest_tlds"`
+	OVH         OVHConfig `mapstructure:"ovh"`
 }
 
 // OVHConfig : API OVH (https://eu.api.ovh.com/createToken/). Clé limitée à
@@ -156,7 +230,8 @@ type DatabaseBackupConfig struct {
 // par l'environnement, et viper ne lie pas les listes).
 type LLMConfig struct {
 	Enabled bool `mapstructure:"enabled"`
-	// Primary est obligatoire si Enabled ; Fallback est facultatif (BaseURL vide = absent).
+	// Primary est obligatoire si Enabled ; Fallback est facultatif (BaseURL
+	// et Kind vides = absent).
 	Primary  LLMProviderConfig `mapstructure:"primary"`
 	Fallback LLMProviderConfig `mapstructure:"fallback"`
 	// DailyBudgetMicroUSD : plafond de dépense par organisation et par jour
@@ -168,10 +243,13 @@ type LLMConfig struct {
 }
 
 // LLMProviderConfig : un fournisseur compatible OpenAI (OpenAI, vLLM, Groq,
-// Gemini, Mistral…).
+// Gemini, Mistral…), ou l'API Claude native (Kind "anthropic").
 type LLMProviderConfig struct {
 	// Name : nom court et stable (labels de métriques), ex. "qwen", "groq".
-	Name    string `mapstructure:"name"`
+	Name string `mapstructure:"name"`
+	// Kind : "openai" (défaut, API compatible) ou "anthropic" (API Claude,
+	// SDK officiel ; BaseURL facultative).
+	Kind    string `mapstructure:"kind"`
 	BaseURL string `mapstructure:"base_url"`
 	// APIKey : secret. Prod : KUBEMANAGER_LLM_PRIMARY_API_KEY.
 	APIKey  string        `mapstructure:"api_key"`
@@ -182,6 +260,9 @@ type LLMProviderConfig struct {
 	// ExtraBodyJSON : objet JSON fusionné dans chaque requête, ex.
 	// {"chat_template_kwargs":{"enable_thinking":false}} pour Qwen sur vLLM.
 	ExtraBodyJSON string `mapstructure:"extra_body_json"`
+	// Effort : anthropic seulement ; "low", "medium", "high", "xhigh" ou
+	// "max" (vide = défaut de l'API).
+	Effort string `mapstructure:"effort"`
 	// Prix en micro-dollars par million de jetons (budget). Un modèle
 	// auto-hébergé reçoit un prix interne, sinon rien n'est plafonné.
 	InputMicroUSDPerMTok  int64 `mapstructure:"input_micro_usd_per_mtok"`
@@ -241,6 +322,11 @@ type IAMConfig struct {
 	// clés de signature du STS stockées en base. Secret (env
 	// KUBEMANAGER_IAM_STS_KEY_ENCRYPTION_KEY en prod), remplaçable par un KMS.
 	STSKeyEncryptionKey string `mapstructure:"sts_key_encryption_key"`
+	// OperatorJournalKeys : clés publiques Ed25519 (32 octets en base64) de
+	// l'Opérateur, qui signe la recopie de son journal dans l'audit (ADR
+	// 0016). Deux pour une rotation. Vide : route fermée (404). Env
+	// KUBEMANAGER_IAM_OPERATOR_JOURNAL_KEYS, séparées par des espaces.
+	OperatorJournalKeys []string `mapstructure:"operator_journal_keys"`
 	// MFAACRValues : valeurs du claim acr (Keycloak, mapping ACR → niveau
 	// d'authentification du realm) qui attestent une double authentification,
 	// ex. ["gold"]. Vide : MFA non configuré (pas de step-up, organisation
@@ -259,6 +345,18 @@ type ObjectStoreConfig struct {
 	Bucket    string `mapstructure:"bucket"`
 	Region    string `mapstructure:"region"`
 	UseSSL    bool   `mapstructure:"use_ssl"`
+}
+
+// StorageS3Config : S3 des buckets clients et identité d'administration du
+// module (jamais celle des sites). Prod : KUBEMANAGER_STORAGE_S3_*.
+type StorageS3Config struct {
+	Endpoint  string `mapstructure:"endpoint"` // host:port vu par l'API, sans schéma
+	UseSSL    bool   `mapstructure:"use_ssl"`
+	Region    string `mapstructure:"region"`
+	AccessKey string `mapstructure:"access_key"`
+	SecretKey string `mapstructure:"secret_key"`
+	// PublicEndpoint : URL donnée aux applications (ex. https://s3.<domaine>).
+	PublicEndpoint string `mapstructure:"public_endpoint"`
 }
 
 // SitesConfig : hébergement de sites statiques.
@@ -445,6 +543,11 @@ type MailConfig struct {
 	FromEmail    string `mapstructure:"from_email"`
 	FromName     string `mapstructure:"from_name"`
 	Enabled      bool   `mapstructure:"enabled"`
+	// SendGridWebhookPublicKey : clé de vérification du webhook d'événements
+	// SendGrid (base64, tableau de bord SendGrid) ; vide : webhook désactivé.
+	SendGridWebhookPublicKey string `mapstructure:"sendgrid_webhook_public_key"`
+	// QueueConcurrency : envois menés en parallèle par le worker (défaut 10).
+	QueueConcurrency int `mapstructure:"queue_concurrency"`
 }
 
 type ServerConfig struct {
@@ -607,6 +710,18 @@ type SocialProviderConfig struct {
 
 type FrontendConfig struct {
 	BaseURL string `mapstructure:"url"`
+	// PlatformURL : console de l'équipe (back-office), pour les liens des
+	// e-mails envoyés à l'équipe. Vide : celle du process en mode platform,
+	// aucun e-mail à l'équipe depuis les autres modes.
+	PlatformURL string `mapstructure:"platform_url"`
+	// MobileRedirectURIs : adresses de retour exactes de l'application mobile
+	// du back-office (ADR 0020) : lien d'app vérifié en production
+	// (https://<console plateforme>/mobile/callback), schéma de l'app en
+	// local. Vide : connexion mobile fermée.
+	MobileRedirectURIs []string `mapstructure:"mobile_redirect_uris"`
+	// MobilePasskeyOrigins : origines WebAuthn de l'application mobile, pour
+	// ses passkeys (Android : « android:apk-key-hash:<empreinte> »).
+	MobilePasskeyOrigins []string `mapstructure:"mobile_passkey_origins"`
 }
 
 type RolesConfig struct {
@@ -635,6 +750,14 @@ type KubernetesConfig struct {
 	// par la NetworkPolicy à joindre les conteneurs (défaut ingress-nginx ;
 	// kube-system pour le traefik de k3s).
 	IngressNamespace string `mapstructure:"ingress_namespace"`
+	// AgentImage : image du watcher posé par la plateforme sur chaque
+	// cluster préparé depuis le back-office (ex. thekrauss/watcher:<sha>) ;
+	// l'équipe peut en donner une autre à chaque installation.
+	AgentImage string `mapstructure:"agent_image"`
+	// EgressAgentImage : image de l'agent réseau des IP de sortie dédiées
+	// (ex. thekrauss/egress-agent:<sha>), posé par « Préparer le cluster » ;
+	// vide : IP montées à la main sur le nœud passerelle.
+	EgressAgentImage string `mapstructure:"egress_agent_image"`
 }
 
 // EnvPrefix est le préfixe utilisé pour les variables d'environnement (ex: KUBEMANAGER_DATABASE_HOST).

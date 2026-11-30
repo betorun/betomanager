@@ -4,6 +4,7 @@ import (
 	"errors"
 	billingDomain "github.com/thekrauss/kubemanager/internal/modules/billing/domain"
 	buildsDomain "github.com/thekrauss/kubemanager/internal/modules/builds/domain"
+	"github.com/thekrauss/kubemanager/internal/modules/clusters"
 	"github.com/thekrauss/kubemanager/internal/modules/copilot/tools"
 	"github.com/thekrauss/kubemanager/internal/modules/iamapi"
 	sitesDomain "github.com/thekrauss/kubemanager/internal/modules/sites/domain"
@@ -83,10 +84,81 @@ func addClusterRoutes(app *App) {
 			watcher, tonic.Handler(iamCtl.ReportServiceAccountKeys, http.StatusNoContent))
 	}
 
-	adminClusters := RootGroup.NewGroup("/admin/clusters", "Admin — registry des clusters enrollés").Internal()
+	adminClusters := RootGroup.NewGroup("/admin/clusters", "Admin — registre des clusters et leur santé").Internal()
+	list := g.Perm(iam.PlatformClustersList, security.PlatformResource)
+	manage := g.Perm(iam.PlatformClustersManage, security.PlatformResource)
+	reg, ok := r.(*clusters.Controller)
+	if !ok || reg.Registry == nil {
+		adminClusters.AddRoute("", http.MethodGet,
+			"Liste les clusters enrollés (ClusterID, Version, LastSeenAt, EnrolledAt)",
+			list, tonic.Handler(r.ListClusters, http.StatusOK))
+		return
+	}
+	regions := RootGroup.NewGroup("/regions", "Régions").
+		Named("Régions", "Régions où créer un projet, région suggérée selon le pays de l'organisation et adresse de mesure du temps de réponse.")
+	regions.AddRoute("", http.MethodGet,
+		"Régions où créer un projet (disponibles maintenant ou non), avec l'adresse de mesure du temps de réponse de chacune ; avec organization_id, la région associée au pays de l'organisation est suggérée et passe en tête. La région choisie se passe à la création du projet",
+		Authenticated(), tonic.Handler(reg.Regions, http.StatusOK))
+	regions.AddRoute("/probes", http.MethodGet,
+		"Origines des adresses de mesure du temps de réponse des régions proposées à la création d'un projet (lues par la console pour sa politique de contenu) ; sans connexion, rien d'autre que les origines",
+		Public(), tonic.Handler(reg.ProbeOrigins, http.StatusOK))
+	if reg.Registry.Geo != nil {
+		cr := RootGroup.NewGroup("/admin/country-regions", "Admin — région suggérée selon le pays du client").Internal()
+		cr.AddRoute("", http.MethodGet, "Table pays → région suggérée, triée par pays",
+			list, tonic.Handler(reg.CountryRegions, http.StatusOK))
+		cr.AddRoute("/:country", http.MethodPut, "Associer une région à un pays (la région doit être au catalogue)",
+			manage, tonic.Handler(reg.SetCountryRegion, http.StatusOK))
+		cr.AddRoute("/:country", http.MethodDelete, "Retirer l'association d'un pays (plus de région suggérée)",
+			manage, tonic.Handler(reg.DeleteCountryRegion, http.StatusNoContent))
+		rg := RootGroup.NewGroup("/admin/regions", "Admin — catalogue des régions").Internal()
+		rg.AddRoute("", http.MethodGet, "Catalogue des régions : zone, pays, ville, adresse de mesure du temps de réponse, nombre de clusters et de pays qui utilisent chacune",
+			list, tonic.Handler(reg.RegionSettings, http.StatusOK))
+		rg.AddRoute("", http.MethodPost, "Ajouter une région au catalogue (code définitif, zone, pays, ville, adresse de mesure facultative)",
+			manage, tonic.Handler(reg.CreateRegion, http.StatusCreated))
+		rg.AddRoute("/:code", http.MethodPut, "Modifier la zone, le pays, la ville ou l'adresse de mesure d'une région (champs absents : inchangés ; adresse vide : retirée)",
+			manage, tonic.Handler(reg.UpdateRegion, http.StatusOK))
+		rg.AddRoute("/:code", http.MethodDelete, "Retirer une région du catalogue (refusé tant qu'un cluster la porte ou qu'un pays la suggère)",
+			manage, tonic.Handler(reg.DeleteRegion, http.StatusNoContent))
+	}
 	adminClusters.AddRoute("", http.MethodGet,
-		"Liste les clusters enrollés (ClusterID, Version, LastSeenAt, EnrolledAt)",
-		g.Perm(iam.PlatformClustersList, security.PlatformResource), tonic.Handler(r.ListClusters, http.StatusOK))
+		"Registre des clusters : fournisseur, distribution, région, état, accès déposé, dernier relevé de santé",
+		list, tonic.Handler(reg.RegistryList, http.StatusOK))
+	adminClusters.AddRoute("", http.MethodPost,
+		"Déclarer un cluster (sans accès : le kubeconfig se dépose ensuite)",
+		manage, tonic.Handler(reg.RegistryDeclare, http.StatusCreated))
+	adminClusters.AddRoute("/:clusterID", http.MethodGet,
+		"Un cluster du registre et son dernier relevé de santé",
+		list, tonic.Handler(reg.RegistryGet, http.StatusOK))
+	adminClusters.AddRoute("/:clusterID", http.MethodPatch,
+		"Modifier un cluster : nom, fournisseur, distribution, région, état (active, closed, disabled), notes",
+		manage, tonic.Handler(reg.RegistryUpdate, http.StatusOK))
+	adminClusters.AddRoute("/:clusterID", http.MethodDelete,
+		"Retirer un cluster du registre (jamais le cluster par défaut)",
+		manage, tonic.Handler(reg.RegistryDelete, http.StatusNoContent))
+	adminClusters.AddRoute("/:clusterID/kubeconfig", http.MethodPut,
+		"Déposer l'accès du cluster : vérifié (le cluster doit répondre), chiffré, jamais rendu",
+		manage, tonic.Handler(reg.RegistrySetKubeconfig, http.StatusOK))
+	adminClusters.AddRoute("/:clusterID/default", http.MethodPost,
+		"Faire de ce cluster le cluster par défaut",
+		manage, tonic.Handler(reg.RegistrySetDefault, http.StatusOK))
+	adminClusters.AddRoute("/:clusterID/check", http.MethodPost,
+		"Relever la santé du cluster tout de suite",
+		list, tonic.Handler(reg.RegistryCheck, http.StatusOK))
+	adminClusters.AddRoute("/:clusterID/nodes", http.MethodGet,
+		"Nœuds du cluster lus à l'instant : prêt, rôles, allouable, demandes",
+		list, tonic.Handler(reg.RegistryNodes, http.StatusOK))
+	if reg.Agents == nil {
+		return
+	}
+	adminClusters.AddRoute("/:clusterID/bootstrap", http.MethodPost,
+		"Préparer le cluster avec un kubeconfig administrateur, utilisé le temps de l'appel et jamais enregistré : compte restreint de la plateforme, agent et son fichier de clé ; seul l'accès restreint est gardé",
+		manage, tonic.Handler(reg.AgentBootstrap, http.StatusOK))
+	adminClusters.AddRoute("/:clusterID/agent", http.MethodGet,
+		"Agent du cluster : installé, image, instances prêtes, dernier signe de vie",
+		list, tonic.Handler(reg.AgentState, http.StatusOK))
+	adminClusters.AddRoute("/:clusterID/agent", http.MethodPost,
+		"Mettre à jour l'agent par l'accès restreint : nouvelle image ou nouveau fichier de clé (l'ancien est révoqué)",
+		manage, tonic.Handler(reg.AgentUpdate, http.StatusOK))
 }
 
 func addRealtimeRoutes(app *App) {
@@ -241,8 +313,10 @@ func addProjectRoutes(app *App) {
 		g.Perm(iam.ProjectsGet, project), tonic.Handler(r.GetProject, http.StatusOK))
 	ProjectGroup.AddRoute("/:id", http.MethodPatch, "Renommer un projet ou changer sa description",
 		g.Perm(iam.ProjectsUpdate, project), tonic.Handler(r.UpdateProject, http.StatusOK))
-	ProjectGroup.AddRoute("/:id", http.MethodDelete, "Supprimer un projet",
+	ProjectGroup.AddRoute("/:id", http.MethodDelete, "Supprimer un projet : tout est arrêté, effacement définitif après 12 h (restaurable d'ici là)",
 		g.Perm(iam.ProjectsDelete, project), tonic.Handler(r.DeleteProject, http.StatusAccepted))
+	ProjectGroup.AddRoute("/:id/restore", http.MethodPost, "Restaurer un projet dont la suppression est programmée (avant l'effacement)",
+		g.Perm(iam.ProjectsUndelete, project), tonic.Handler(r.RestoreProject, http.StatusOK))
 }
 
 func addWorkloadRoutes(app *App) {
@@ -254,10 +328,11 @@ func addWorkloadRoutes(app *App) {
 	WorkloadGroup.AddRoute("", http.MethodPost, "Déployer un nouveau conteneur",
 		g.Perm(iam.WorkloadsCreate, security.ProjectJSONBody("project_id")), tonic.Handler(r.CreateWorkload, http.StatusAccepted)).
 		ForCopilot(CopilotTool{Name: "create_workload", Write: true, Risk: tools.RiskLow,
-			Only: []string{"project_id", "name", "image", "target_port", "env_vars", "replicas", "health_path", "kind", "command", "args", "schedule", "time_zone", "max_duration_seconds"},
+			Only: []string{"project_id", "name", "image", "target_port", "env_vars", "replicas", "health_path", "kind", "command", "args", "schedule", "time_zone", "max_duration_seconds", "extra_ports"},
 			Hint: "Deploys a new container from an image. For an image built by betorun, use the build's image field and target_port 8080 (betorun builds listen on 8080). " +
 				"kind: web (default, HTTP service with a URL), worker (long-running process without a port: queue consumer, bot) or cron (scheduled task: schedule required, e.g. \"0 2 * * *\" or \"@daily\", time_zone optional, one run at a time). " +
 				"Worker and cron take no target_port or health_path. command/args replace the image's start command (e.g. command [\"node\",\"queue.js\"]): use them to run a worker or a job from the same image as the web app. " +
+				"extra_ports: extra internal TCP ports, reachable only by the project's other containers at <name>:<port> and never public (e.g. Mailpit: target_port 8025 plus [{\"name\":\"smtp\",\"port\":1025}]; gRPC next to HTTP); at most 5, not for cron. " +
 				"The kind cannot change later. Secrets are set by the person in the console."})
 	WorkloadGroup.AddRoute("", http.MethodGet, "Lister les conteneurs d'un projet",
 		g.Perm(iam.WorkloadsList, security.ProjectQuery("project_id")), tonic.Handler(r.ListWorkloads, http.StatusOK)).
@@ -413,6 +488,9 @@ func addGitHubRoutes(app *App) {
 	project := security.ProjectParam("id")
 	workload := workloadResource(app.Repos.Workload)
 	manage := g.Perm(iam.WorkloadsGitHubManage, project)
+	// Lire les comptes reliés, leurs dépôts et leurs branches : une lecture
+	// (ouverte au jeton délégué du Copilot en portée « read »).
+	read := g.Perm(iam.WorkloadsGitHubRead, project)
 
 	integrations := RootGroup.NewGroup("/integrations/github", "Connexion GitHub").
 		Named("Connexion GitHub", "Relier un compte GitHub à un projet, déployer un dépôt (privé compris) et le redéployer à chaque push.")
@@ -426,11 +504,11 @@ func addGitHubRoutes(app *App) {
 
 	p := RootGroup.NewGroup("/projects/:id/github", "Connexion GitHub d'un projet").
 		Named("Dépôts GitHub", "Comptes GitHub reliés au projet, dépôts et branches accessibles, création d'un conteneur depuis un dépôt.")
-	p.AddRoute("/installations", http.MethodGet, "Comptes GitHub reliés au projet", manage, tonic.Handler(r.ListInstallations, http.StatusOK))
+	p.AddRoute("/installations", http.MethodGet, "Comptes GitHub reliés au projet", read, tonic.Handler(r.ListInstallations, http.StatusOK))
 	p.AddRoute("/installations/url", http.MethodPost, "Adresse de la page GitHub où installer l'application (valable 10 minutes, pour vous seul)", manage, tonic.Handler(r.InstallURL, http.StatusOK))
 	p.AddRoute("/installations/:installationID", http.MethodDelete, "Délier un compte GitHub : les liens des conteneurs disparaissent, les conteneurs continuent de tourner", manage, tonic.Handler(r.DeleteInstallation, http.StatusNoContent))
-	p.AddRoute("/installations/:installationID/repositories", http.MethodGet, "Dépôts accessibles à un compte relié (paginés, recherche par nom)", manage, tonic.Handler(r.ListRepositories, http.StatusOK))
-	p.AddRoute("/installations/:installationID/repositories/:repoID/branches", http.MethodGet, "Branches d'un dépôt", manage, tonic.Handler(r.ListBranches, http.StatusOK))
+	p.AddRoute("/installations/:installationID/repositories", http.MethodGet, "Dépôts accessibles à un compte relié (paginés, recherche par nom)", read, tonic.Handler(r.ListRepositories, http.StatusOK))
+	p.AddRoute("/installations/:installationID/repositories/:repoID/branches", http.MethodGet, "Branches d'un dépôt", read, tonic.Handler(r.ListBranches, http.StatusOK))
 	// Déployer un conteneur est vérifié en plus par le service (workloads.workloads.create).
 	p.AddRoute("/workloads", http.MethodPost, "Créer un conteneur depuis un dépôt : conteneur, lien et première construction en une action", manage, tonic.Handler(r.CreateWorkload, http.StatusAccepted))
 
@@ -505,7 +583,11 @@ func addIAMRoutes(app *App) {
 
 	// Politique de sécurité d'une organisation (iam.md §9, §13).
 	orgs := RootGroup.NewGroup("/organizations/:id", "Organisation").
-		Named("Organisations", "Politique de sécurité de l'organisation.")
+		Named("Organisations", "Organisation : nom, pays et politique de sécurité.")
+	orgs.AddRoute("", http.MethodGet, "Organisation : nom, type (personnelle ou d'équipe) et pays",
+		g.Perm(iam.OrganizationsGet, security.OrganizationParam("id")), tonic.Handler(r.GetOrganization, http.StatusOK))
+	orgs.AddRoute("", http.MethodPatch, "Modifier l'organisation : pays du client (il désigne la région suggérée à la création d'un projet)",
+		g.Perm(iam.OrganizationsUpdate, security.OrganizationParam("id")), tonic.Handler(r.UpdateOrganization, http.StatusOK))
 	orgs.AddRoute("/securityPolicy", http.MethodGet, "Politique de sécurité (double authentification exigée…)",
 		g.Perm(iam.OrganizationsGet, security.OrganizationParam("id")), tonic.Handler(r.GetOrgSecurityPolicy, http.StatusOK))
 	orgs.AddRoute("/securityPolicy", http.MethodPut, "Modifier la politique de sécurité (confirmation récente du second facteur requise)",
@@ -691,6 +773,8 @@ func addDomainSalesRoutes(app *App) {
 		Named("Noms de domaine", "Acheter un nom de domaine payé par le solde, le renouveler chaque année et le brancher sur un conteneur : les DNS sont configurés automatiquement.")
 	d.AddRoute("", http.MethodGet, "Domaines de l'organisation (achetés ou en commande)", g.Perm(iam.BillingAccountsGet, org), tonic.Handler(r.List, http.StatusOK))
 	d.AddRoute("/search", http.MethodGet, "Disponibilité et prix annuel d'un nom", g.Perm(iam.BillingAccountsGet, org), tonic.Handler(r.Search, http.StatusOK))
+	d.AddRoute("/suggestions", http.MethodGet, "Suggestions : le nom sur d'autres extensions et des variantes, avec disponibilité et prix",
+		g.Perm(iam.BillingAccountsGet, org), tonic.Handler(r.Suggest, http.StatusOK))
 	d.AddRoute("", http.MethodPost, "Acheter un domaine : le solde est débité, la commande part aussitôt (remboursé si elle échoue)",
 		g.Perm(iam.BillingPaymentsCreate, org), tonic.Handler(r.Buy, http.StatusCreated))
 	d.AddRoute("/:orderID/auto-renew", http.MethodPut, "Activer ou couper le renouvellement annuel", g.Perm(iam.BillingAccountsUpdate, org), tonic.Handler(r.SetAutoRenew, http.StatusOK))

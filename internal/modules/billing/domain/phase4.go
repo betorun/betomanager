@@ -58,6 +58,8 @@ func (c Catalog) InvoiceLines(totals []Total) []DocLine {
 		{"Bases de données", []Meter{MeterDatabase, MeterDatabaseDisk}},
 		{"Minutes de build", []Meter{MeterBuildMinutes}},
 		{"Domaines de site", []Meter{MeterSiteDomain}},
+		{"IP de sortie dédiées", []Meter{MeterEgressIP}},
+		{"Stockage objet", []Meter{MeterStorage}},
 		{"Abonnement", []Meter{MeterPlan}},
 	}
 	sums := map[Meter]Milli{}
@@ -301,4 +303,16 @@ var ErrInvalidBudget = errors.New("invalid budget: a positive whole amount, or 0
 // ErrAccountSuspended : l'organisation est suspendue faute de solde, ou le
 // projet a atteint son budget avec arrêt : rien ne démarre avant une
 // recharge (ou un budget relevé).
+// ErrProjectPendingDeletion : projet en suppression programmée ; rien n'y
+// démarre avant sa restauration.
+var ErrProjectPendingDeletion = errors.New("this project is scheduled for deletion: restore it before starting anything")
+
 var ErrAccountSuspended = errors.New("billing: this organization's balance is used up, or the project reached its budget: top up (or raise the budget) to start containers again")
+
+// ErrProjectUnknown : le projet n'existe pas (ou plus) côté facturation. À
+// distinguer d'une erreur de lecture, qui ne doit jamais ouvrir une garde.
+var ErrProjectUnknown = errors.New("billing: unknown project")
+
+// ErrBillingCheckUnavailable : la garde n'a pas pu lire la facturation
+// (panne passagère de la base) ; le démarrage est refusé, à réessayer.
+var ErrBillingCheckUnavailable = errors.New("the billing check is temporarily unavailable: try again in a moment")

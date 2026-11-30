@@ -10,6 +10,7 @@ import (
 
 	"github.com/thekrauss/kubemanager/internal/audit"
 	"github.com/thekrauss/kubemanager/internal/auth"
+	"github.com/thekrauss/kubemanager/internal/core/country"
 	keycloakadmin "github.com/thekrauss/kubemanager/internal/modules/identity/keycloak"
 	identitytypes "github.com/thekrauss/kubemanager/internal/modules/identity/types"
 )
@@ -63,6 +64,10 @@ func (s *service) RegisterAccount(ctx context.Context, req identitytypes.Registe
 	if auth.WeakPassword(email, req.Password) {
 		return nil, ErrWeakPassword
 	}
+	cc, err := country.Parse(req.Country)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.limit(ctx, "register:ip:"+cl.IP, registerPerIP, mailWindow); err != nil {
 		return nil, err
 	}
@@ -76,7 +81,7 @@ func (s *service) RegisterAccount(ctx context.Context, req identitytypes.Registe
 		return nil, err
 	}
 	kcUser, err := s.keycloak.CreateUser(ctx, keycloakadmin.CreateUserInput{
-		Email: email, Password: req.Password, FullName: fullName, PhoneNumber: strings.TrimSpace(req.PhoneNumber), Enabled: true,
+		Email: email, Password: req.Password, FullName: fullName, PhoneNumber: strings.TrimSpace(req.PhoneNumber), Country: cc, Enabled: true,
 	})
 	if errors.Is(err, keycloakadmin.ErrPasswordRejected) {
 		return nil, ErrWeakPassword

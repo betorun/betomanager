@@ -14,5 +14,21 @@
  {
   "fr": "Vous ne faites pas partie de ce projet",
   "en": "not a member of this project"
+ },
+ {
+  "fr": "Vous n'avez pas le droit de suivre ce canal",
+  "en": "not allowed to follow this channel"
+ },
+ {
+  "fr": "Le canal doit être « support:ticket:<ticketID> » ou « support:org:<organizationID> »",
+  "en": "channel must be 'support:ticket:<ticketID>' or 'support:org:<organizationID>'"
+ },
+ {
+  "fr": "Identifiant de ticket invalide",
+  "en": "invalid ticket id"
+ },
+ {
+  "fr": "Identifiant invalide dans le canal du support",
+  "en": "invalid id in support channel"
  }
 ]

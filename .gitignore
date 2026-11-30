@@ -3,6 +3,9 @@
 !README.md
 !docs/**/*.md
 !internal/**/docs/*.md
+# Prompts de l'Opérateur, embarqués par go:embed : sans eux, le binaire ne compile pas.
+!internal/operator/prompt.md
+!internal/operator/eval/judge.md
 .env
 .env.local
 .env.prod
@@ -12,3 +15,7 @@ k3s-config.yaml
 dist/
 # Clé et certificat des jetons du registre (scripts/registry_dev_certs.sh)
 docker/registry/certs/
+
+# Accès des clusters de terrain (deploy/terrain/k3s.sh) : jamais dans git.
+kubeconfig.terrain
+*.kubeconfig

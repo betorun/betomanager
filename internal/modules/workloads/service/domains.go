@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net"
 	"slices"
@@ -11,7 +13,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/thekrauss/kubemanager/internal/auth"
+	"github.com/thekrauss/kubemanager/internal/core/certstatus"
 	"github.com/thekrauss/kubemanager/internal/core/configs"
+	"github.com/thekrauss/kubemanager/internal/infrastructure/certread"
 	registriesDomain "github.com/thekrauss/kubemanager/internal/modules/registries/domain"
 	sitesDomain "github.com/thekrauss/kubemanager/internal/modules/sites/domain"
 	"github.com/thekrauss/kubemanager/internal/modules/utils"
@@ -108,7 +112,7 @@ func (s *WorkloadService) records(ctx context.Context, d *domain.WorkloadDomain)
 	rel := func(name string) string { return domain.RelativeHost(name, zone) }
 	challenge := domain.ChallengePrefix + d.Hostname
 	out := []domain.DNSRecord{{Type: domain.RecordTXT, Name: challenge, Host: rel(challenge), Value: d.Token}}
-	target := s.DomainCfg.Target
+	target := s.domainTarget(ctx, d.WorkloadID)
 	targetIsIP := net.ParseIP(target) != nil
 	switch {
 	case targetIsIP:
@@ -185,7 +189,55 @@ func (s *WorkloadService) ListDomains(ctx context.Context, workload uuid.UUID) (
 	for i := range list {
 		out = append(out, s.domainView(ctx, &list[i], false, providers))
 	}
+	if w, err := s.Repo.GetByID(ctx, workload); err == nil {
+		certs := s.certificates(ctx, w, list)
+		for i := range out {
+			out[i].Certificate = certificateFor(certs, w.Name, &list[i])
+		}
+	}
 	return out, nil
+}
+
+// certificates : certificats du namespace du conteneur, lus seulement si un
+// de ses domaines est vérifié et que la plateforme demande des certificats.
+// nil : rien à montrer (cluster injoignable, cert-manager absent).
+func (s *WorkloadService) certificates(ctx context.Context, w *domain.Workload, list []domain.WorkloadDomain) map[string]*certstatus.Status {
+	if s.DomainCfg == nil || !s.DomainCfg.TLS || s.Kube == nil ||
+		!slices.ContainsFunc(list, func(d domain.WorkloadDomain) bool { return d.Verified }) {
+		return nil
+	}
+	kube, err := s.Kube.ForProject(ctx, w.ProjectID)
+	if err != nil || kube == nil || kube.Dynamic == nil {
+		return nil
+	}
+	certs, err := certread.List(ctx, kube.Dynamic, w.Namespace)
+	if err != nil {
+		return nil
+	}
+	return certs
+}
+
+// certificateFor : état du certificat d'une route ; absent (pas encore créé
+// par cert-manager) : en cours.
+func certificateFor(certs map[string]*certstatus.Status, release string, d *domain.WorkloadDomain) *certstatus.Status {
+	if certs == nil || !d.Verified {
+		return nil
+	}
+	if c, ok := certs[CertificateName(release, d.Hostname, d.Path)]; ok {
+		return c
+	}
+	return certstatus.Pending()
+}
+
+// CertificateName : nom de l'Ingress et du certificat d'une route, comme le
+// chart standard-app (templates/custom-domains.yaml).
+func CertificateName(release, host, path string) string {
+	key := host
+	if path != "" && path != "/" {
+		key = host + path
+	}
+	sum := sha256.Sum256([]byte(key))
+	return release + "-d-" + hex.EncodeToString(sum[:])[:10]
 }
 
 // AddDomain : enregistre la demande, sans effet sur le routage.
@@ -263,7 +315,7 @@ func (s *WorkloadService) VerifyDomain(ctx context.Context, workload, id uuid.UU
 	lookup, cancel := context.WithTimeout(ctx, domainLookupTimeout)
 	defer cancel()
 	txt, lookupErr := s.challengeTXT(lookup, d.Hostname)
-	pointing := s.pointsToPlatform(lookup, d.Hostname)
+	pointing := s.pointsToPlatform(lookup, d.Hostname, s.domainTarget(ctx, workload))
 	check := s.domainCheck(d, txt, lookupErr)
 
 	if !slices.Contains(txt, d.Token) {
@@ -280,6 +332,7 @@ func (s *WorkloadService) VerifyDomain(ctx context.Context, workload, id uuid.UU
 	if d.Verified {
 		view := s.domainView(ctx, d, pointing, nil)
 		view.Check = check
+		view.Certificate = certificateFor(s.certificates(ctx, w, []domain.WorkloadDomain{*d}), w.Name, d)
 		return &view, nil
 	}
 	if w.Status == utils.WorkloadStopped {
@@ -338,6 +391,7 @@ func (s *WorkloadService) VerifyDomain(ctx context.Context, workload, id uuid.UU
 	}
 	view := s.domainView(ctx, updated, pointing, nil)
 	view.Check = check
+	view.Certificate = certificateFor(s.certificates(ctx, w, []domain.WorkloadDomain{*updated}), w.Name, updated)
 	return &view, nil
 }
 
@@ -433,7 +487,7 @@ func (s *WorkloadService) redeploy(ctx context.Context, w *domain.Workload) erro
 	if err != nil {
 		return err
 	}
-	in, err := s.inputFor(ctx, w, spec)
+	in, _, err := s.inputFor(ctx, w, spec)
 	if err != nil {
 		return err
 	}
@@ -441,12 +495,16 @@ func (s *WorkloadService) redeploy(ctx context.Context, w *domain.Workload) erro
 }
 
 // inputFor : entrée du workflow, avec les domaines vérifiés.
-func (s *WorkloadService) inputFor(ctx context.Context, w *domain.Workload, spec domain.CreateWorkloadRequest) (workflows.DeployWorkloadInput, error) {
-	in := s.deployInput(w, spec)
+func (s *WorkloadService) inputFor(ctx context.Context, w *domain.Workload, spec domain.CreateWorkloadRequest) (workflows.DeployWorkloadInput, profile, error) {
+	prof, err := s.profileFor(ctx, w.ProjectID)
+	if err != nil {
+		return workflows.DeployWorkloadInput{}, prof, err
+	}
+	in := s.deployInput(w, spec, prof)
 	if s.Domains != nil {
 		routes, err := s.Domains.VerifiedRoutes(ctx, w.ID)
 		if err != nil {
-			return in, err
+			return in, prof, err
 		}
 		in.CustomRoutes = make([]activities.DomainRoute, 0, len(routes))
 		for _, r := range routes {
@@ -457,11 +515,11 @@ func (s *WorkloadService) inputFor(ctx context.Context, w *domain.Workload, spec
 	if s.ExternalRegistries != nil && !in.PlatformImage && w.Image != "" {
 		has, err := s.ExternalRegistries.Has(ctx, w.ProjectID, registriesDomain.ImageHost(w.Image))
 		if err != nil {
-			return in, err
+			return in, prof, err
 		}
 		in.ExternalPull = has
 	}
-	return in, nil
+	return in, prof, nil
 }
 
 func (s *WorkloadService) challengeTXT(ctx context.Context, host string) ([]string, error) {
@@ -481,14 +539,14 @@ func (s *WorkloadService) challengeTXT(ctx context.Context, host string) ([]stri
 }
 
 // pointsToPlatform : toutes les adresses du domaine sont celles de la cible.
-func (s *WorkloadService) pointsToPlatform(ctx context.Context, host string) bool {
+func (s *WorkloadService) pointsToPlatform(ctx context.Context, host, target string) bool {
 	hostIPs, err := s.DomainCfg.Resolver.LookupHost(ctx, host)
 	if err != nil || len(hostIPs) == 0 {
 		return false
 	}
-	targets := []string{s.DomainCfg.Target}
-	if net.ParseIP(s.DomainCfg.Target) == nil {
-		if targets, err = s.DomainCfg.Resolver.LookupHost(ctx, s.DomainCfg.Target); err != nil {
+	targets := []string{target}
+	if net.ParseIP(target) == nil {
+		if targets, err = s.DomainCfg.Resolver.LookupHost(ctx, target); err != nil {
 			return false
 		}
 	}
@@ -498,4 +556,41 @@ func (s *WorkloadService) pointsToPlatform(ctx context.Context, host string) boo
 		}
 	}
 	return true
+}
+
+// fillPrimaryURL : adresse à montrer au client. Un domaine personnalisé
+// vérifié passe avant l'adresse de la plateforme (sslip.io…) ; à défaut, ou
+// si les domaines sont illisibles, ExternalURL.
+func (s *WorkloadService) fillPrimaryURL(ctx context.Context, w *domain.Workload) {
+	w.PrimaryURL = w.ExternalURL
+	if s.Domains == nil {
+		return
+	}
+	routes, err := s.Domains.VerifiedRoutes(ctx, w.ID)
+	if err != nil || len(routes) == 0 {
+		return
+	}
+	w.PrimaryURL = primaryURL(w.ExternalURL, routes)
+}
+
+// primaryURL : la racine d'un domaine d'abord, puis le premier nom (ordre
+// alphabétique, stable) ; schéma de l'adresse de la plateforme (http si le
+// conteneur est servi sans certificat), https par défaut.
+func primaryURL(external string, routes []domain.Route) string {
+	best := routes[0]
+	for _, r := range routes[1:] {
+		rootR, rootB := r.Path == "" || r.Path == "/", best.Path == "" || best.Path == "/"
+		if (rootR && !rootB) || (rootR == rootB && r.Host < best.Host) {
+			best = r
+		}
+	}
+	scheme := "https://"
+	if strings.HasPrefix(external, "http://") {
+		scheme = "http://"
+	}
+	path := ""
+	if best.Path != "" && best.Path != "/" {
+		path = best.Path
+	}
+	return scheme + best.Host + path
 }

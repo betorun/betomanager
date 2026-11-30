@@ -19,6 +19,11 @@ spec:
   {{- end }}
   serviceAccountName: {{ include "standard-app.serviceAccountName" . }}
   automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken | default false }}
+  # Pas de variables <SERVICE>_PORT/_HOST des Services voisins : un conteneur
+  # nommé comme son logiciel (centrifugo, redis…) recevrait par exemple
+  # CENTRIFUGO_PORT=tcp://10.43.x.x:80 et le lirait comme son propre réglage.
+  # Les voisins se joignent par leur nom DNS.
+  enableServiceLinks: false
 
   {{- with .Values.image.pullSecrets }}
   imagePullSecrets:
@@ -117,11 +122,20 @@ spec:
         - name: http
           containerPort: {{ .Values.service.targetPort | default 8080 }}
           protocol: {{ .Values.service.protocol | default "TCP" }}
+        {{- if .Values.extraPorts }}
+        {{- include "standard-app.extraContainerPorts" . | nindent 8 }}
+        {{- end }}
       {{- else if eq (include "standard-app.kind" .) "service" }}
       ports:
         - name: tcp
           containerPort: {{ .Values.service.targetPort }}
           protocol: TCP
+        {{- if .Values.extraPorts }}
+        {{- include "standard-app.extraContainerPorts" . | nindent 8 }}
+        {{- end }}
+      {{- else if and (eq (include "standard-app.kind" .) "worker") .Values.extraPorts }}
+      ports:
+        {{- include "standard-app.extraContainerPorts" . | nindent 8 }}
       {{- end }}
 
       # Env depuis le Secret (buildé par EnsureSecret côté Go).

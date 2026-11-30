@@ -8,6 +8,8 @@ type CreateProjectRequest struct {
 	// OrganizationID : organisation du projet (vide : organisation
 	// personnelle). Il faut y détenir resourcemanager.projects.create.
 	OrganizationID string `json:"organization_id" description:"Organisation du projet (vide : votre organisation personnelle)"`
+	// Region : région du projet (GET /regions) ; vide : choisie par la plateforme.
+	Region string `json:"region" description:"Région du projet (voir GET /regions) ; vide : choisie par la plateforme"`
 	// Pas de limites : elles sont fixées par la plateforme, jamais par le
 	// client (sinon chacun se donnerait les ressources qu'il veut).
 }
@@ -17,6 +19,8 @@ type ProjectResponse struct {
 	WorkflowID string `json:"workflow_id"`
 	Status     string `json:"status"`
 	Message    string `json:"message"`
+	// DeletionScheduledAt : effacement définitif (suppression programmée).
+	DeletionScheduledAt *time.Time `json:"deletion_scheduled_at,omitempty"`
 }
 
 type ProjectStatusResponse struct {
@@ -71,6 +75,9 @@ type ProjectSummary struct {
 	Status         string    `json:"status"`
 	OrganizationID string    `json:"organization_id"`
 	CreatedAt      time.Time `json:"created_at"`
+	// DeletionScheduledAt : statut PENDING_DELETION, effacement définitif à
+	// cette date ; restaurable d'ici là.
+	DeletionScheduledAt *time.Time `json:"deletion_scheduled_at,omitempty"`
 }
 
 // ListProjectsResponse : projets accessibles. Truncated : il y en a plus que
@@ -87,6 +94,7 @@ type ListProjectsResponse struct {
 type OrganizationQuota struct {
 	OrganizationID string `json:"organization_id"`
 	DisplayName    string `json:"display_name"`
+	Country        string `json:"country" description:"Pays de l'organisation (code ISO 3166-1 à deux lettres) ; vide si inconnu"`
 	Projects       int    `json:"projects"`
 	MaxProjects    int    `json:"max_projects"`
 }

@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,6 +21,13 @@ import (
 type Containers interface {
 	Stop(ctx context.Context, id uuid.UUID) error
 	Start(ctx context.Context, id uuid.UUID) error
+}
+
+// VPSSuspender : VPS de l'organisation (module compute), arrêtés pendant la
+// suspension et relancés à sa levée.
+type VPSSuspender interface {
+	SuspendOrganization(ctx context.Context, org uuid.UUID) error
+	ResumeOrganization(ctx context.Context, org uuid.UUID) error
 }
 
 // BudgetAlerter : alerte e-mail aux owners d'un projet (80 %, 100 %).
@@ -101,6 +110,14 @@ func (s *Service) suspend(ctx context.Context, org uuid.UUID) error {
 		return err
 	}
 	stopped, err := s.stopAll(ctx, org, nil, domain.StopBalance)
+	if s.VPS != nil {
+		if verr := s.VPS.SuspendOrganization(ctx, org); verr != nil {
+			s.log().Warnw("billing: VPS not all suspended", "organization", org, "error", verr)
+			if err == nil {
+				err = verr
+			}
+		}
+	}
 	s.log().Warnw("billing: organization suspended (balance used up, grace over)", "organization", org, "stopped", stopped)
 	if s.Alerts != nil {
 		w, werr := s.Wallet(ctx, org)
@@ -150,6 +167,11 @@ func (s *Service) resume(ctx context.Context, org uuid.UUID) error {
 		return err
 	}
 	s.startAll(ctx, ids)
+	if s.VPS != nil {
+		if err := s.VPS.ResumeOrganization(ctx, org); err != nil {
+			s.log().Warnw("billing: VPS not all resumed", "organization", org, "error", err)
+		}
+	}
 	s.log().Infow("billing: organization resumed", "organization", org, "restarted", len(ids))
 	return nil
 }
@@ -168,6 +190,12 @@ func (s *Service) startAll(ctx context.Context, ids []uuid.UUID) {
 	}
 }
 
+// unavailable : refus « réessayez » (503) ; la cause reste dans la chaîne
+// d'erreurs pour les journaux, jamais dans la réponse.
+func unavailable(cause error) error {
+	return fmt.Errorf("%w: %w", domain.ErrBillingCheckUnavailable, cause)
+}
+
 // CanRun : garde du service des conteneurs. Refuse de démarrer ou déployer
 // dans une organisation suspendue, ou dans un projet arrêté par son budget.
 func (s *Service) CanRun(ctx context.Context, project uuid.UUID) error {
@@ -175,19 +203,28 @@ func (s *Service) CanRun(ctx context.Context, project uuid.UUID) error {
 		return nil
 	}
 	org, err := s.Inventory.ProjectOrg(ctx, project)
-	if err != nil {
+	if errors.Is(err, domain.ErrProjectUnknown) {
 		return nil // projet inconnu ici : le service des conteneurs répondra
+	}
+	if err != nil {
+		return unavailable(err) // panne de lecture : la garde reste fermée
 	}
 	acc, err := s.Ledger.Account(ctx, org)
 	if err != nil {
-		return err
+		return unavailable(err)
 	}
 	if acc.Charging && acc.SuspendedAt != nil {
 		return domain.ErrAccountSuspended
 	}
+	// Suppression programmée : tout reste arrêté jusqu'à la restauration.
+	if pending, err := s.Inventory.ProjectPendingDeletion(ctx, project); err != nil {
+		return unavailable(err)
+	} else if pending {
+		return domain.ErrProjectPendingDeletion
+	}
 	b, err := s.Phase4.Budget(ctx, project)
 	if err != nil {
-		return err
+		return unavailable(err)
 	}
 	if b != nil && b.Stop && b.AlertLevel >= domain.BudgetAlertOver && b.Period == s.now().Format("2006-01") {
 		return domain.ErrAccountSuspended
