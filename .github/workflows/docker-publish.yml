@@ -1,10 +1,17 @@
-name: Kubemanager CI/CD
+name: Kubemanager CI
+
+# Tests et sécurité seulement. Les images de prod sont construites, scannées
+# (Trivy) et poussées dans Artifact Registry depuis le poste
+# (betorun-prod-bundle : scripts/build-push.sh), publiées par l'étiquette
+# `prod` (prod/release.sh) et déployées par le serveur 1 lui-même
+# (prod/auto-update.sh). Aucun déploiement SSH depuis la CI : le port 22 du
+# serveur 1 reste fermé.
 
 on:
   push:
-    branches: [ "main", "preprod" ]
+    branches: [ "main", "dev", "preprod" ]
   pull_request:
-    branches: [ "main", "preprod" ]
+    branches: [ "main", "dev", "preprod" ]
 
 jobs:
   quality-check:
@@ -28,87 +35,3 @@ jobs:
 
       - name: Vulnerability Check
         run: govulncheck ./...
-
-  build-and-push:
-    name: Docker Build & Push
-    needs: quality-check
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/preprod')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-
-      # Uniquement des tags :sha : ce qui tourne est toujours identifiable.
-      - name: Build and push API/worker
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: ./docker/Dockerfile
-          push: true
-          tags: thekrauss/kubemanager:${{ github.sha }}
-
-      - name: Build and push static-edge
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: ./docker/static-edge.Dockerfile
-          push: true
-          tags: thekrauss/static-edge:${{ github.sha }}
-
-      - name: Build and push egress-agent
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: ./docker/egress-agent.Dockerfile
-          push: true
-          tags: thekrauss/egress-agent:${{ github.sha }}
-
-      - name: Build and push vpc-gateway
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: ./docker/vpc-gateway.Dockerfile
-          push: true
-          tags: thekrauss/vpc-gateway:${{ github.sha }}
-
-  # Inactif tant que la variable de dépôt DEPLOY_ENABLED ne vaut pas "true"
-  # (voir deploy/README.txt). L'image de la console se construit à part.
-  deploy:
-    name: Deploy to server 1
-    needs: build-and-push
-    if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy the image of this commit
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          script: |
-            set -eu
-            cd /opt/betorun/kubemanager
-            git fetch --quiet origin
-            git checkout --quiet ${{ github.sha }}
-            # Seules nos lignes : CONSOLE_IMAGE appartient au dépôt kweb.
-            f=/opt/betorun/secrets/images.env
-            touch "$f"
-            # static-edge tourne dans le cluster (serveur 2) : son image est
-            # publiée ci-dessus, sa mise à jour est manuelle (README, section 10).
-            sed -i '/^KUBEMANAGER_IMAGE=/d;/^STATIC_EDGE_IMAGE=/d' "$f"
-            echo "KUBEMANAGER_IMAGE=thekrauss/kubemanager:${{ github.sha }}" >> "$f"
-            deploy/compose.sh pull api worker compute
-            deploy/compose.sh up -d --no-deps api
-            deploy/compose.sh up -d --no-deps worker compute
-            # Back-office (profil admin) : relancé seulement s'il tourne.
-            if [ -n "$(deploy/compose.sh --profile admin ps -q api-platform)" ]; then
-              deploy/compose.sh --profile admin up -d --no-deps api-platform
-            fi
-            docker image prune -f
-            echo "Deployed ${{ github.sha }}"
