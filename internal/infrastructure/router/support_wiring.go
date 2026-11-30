@@ -83,7 +83,7 @@ func addSupportRoutes(app *App) {
 	list, get, create := onOrg(iam.SupportTicketsList), onOrg(iam.SupportTicketsGet), onOrg(iam.SupportTicketsCreate)
 
 	org := RootGroup.NewGroup("/organizations/:id/support", "Support").
-		Named("Support client", "Demandes à l'équipe betorun : questions, facturation, abus, demandes (port 25, déblocage d'adresse…).")
+		Named("Support client", "Demandes à l'équipe Bisorun : questions, facturation, abus, demandes (port 25, déblocage d'adresse…).")
 	org.AddRoute("/tickets", http.MethodPost, "Ouvrir un ticket", create, tonic.Handler(r.Create, http.StatusCreated))
 	org.AddRoute("/tickets", http.MethodGet, "Tickets de l'organisation, activité la plus récente d'abord", list, tonic.Handler(r.List, http.StatusOK))
 	org.AddRoute("/tickets/:ticketID", http.MethodGet, "Un ticket, avec ses messages, pièces jointes et événements", get, tonic.Handler(r.Get, http.StatusOK))

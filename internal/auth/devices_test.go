@@ -13,7 +13,7 @@ func TestDescribeDevice(t *testing.T) {
 		{KindWeb, "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", "Safari · iPhone"},
 		{KindWeb, "Mozilla/5.0 (Linux; Android 14; SM-A145F) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36", "Chrome · Android"},
 		{KindWeb, "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0", "Firefox · Linux"},
-		{KindCLI, "betorun-cli (darwin)", "CLI betorun · macOS"},
+		{KindCLI, "betorun-cli (darwin)", "CLI Bisorun · macOS"},
 		{KindWeb, "", "?"},
 	}
 	for _, c := range cases {

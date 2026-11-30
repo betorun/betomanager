@@ -27,8 +27,8 @@ const (
 )
 
 var membershipOutro = map[i18n.Locale]string{
-	i18n.FR: "Vous recevez cet e-mail parce que vos accès sur betorun ont changé. Si cela vous surprend, contactez un propriétaire.",
-	i18n.EN: "You receive this email because your access on betorun changed. If this surprises you, contact an owner.",
+	i18n.FR: "Vous recevez cet e-mail parce que vos accès sur Bisorun ont changé. Si cela vous surprend, contactez un propriétaire.",
+	i18n.EN: "You receive this email because your access on Bisorun changed. If this surprises you, contact an owner.",
 }
 
 // accessCopies : ressource, puis changement. {{.Name}} : nom de la ressource ;
@@ -37,9 +37,9 @@ var accessCopies = map[string]map[string]map[i18n.Locale]alertCopy{
 	ResourceProject: {
 		AccessGranted: pair(
 			alertCopy{"Vous avez accès au projet « {{.Name}} »", "Nouvel accès",
-				"Vous avez maintenant accès au projet « {{.Name}} » sur betorun{{.By}}. Rôle : {{.Roles}}.", "Ouvrir la console"},
+				"Vous avez maintenant accès au projet « {{.Name}} » sur Bisorun{{.By}}. Rôle : {{.Roles}}.", "Ouvrir la console"},
 			alertCopy{"You now have access to project \"{{.Name}}\"", "New access",
-				"You now have access to project \"{{.Name}}\" on betorun{{.By}}. Role: {{.Roles}}.", "Open the console"}),
+				"You now have access to project \"{{.Name}}\" on Bisorun{{.By}}. Role: {{.Roles}}.", "Open the console"}),
 		AccessChanged: pair(
 			alertCopy{"Votre rôle sur le projet « {{.Name}} » a changé", "Rôle modifié",
 				"Votre rôle sur le projet « {{.Name}} » a été modifié{{.By}}. Rôle : {{.Roles}}.", "Ouvrir la console"},
@@ -54,9 +54,9 @@ var accessCopies = map[string]map[string]map[i18n.Locale]alertCopy{
 	ResourceOrganization: {
 		AccessGranted: pair(
 			alertCopy{"Vous avez accès à l'organisation « {{.Name}} »", "Nouvel accès",
-				"Vous avez maintenant accès à l'organisation « {{.Name}} » sur betorun{{.By}}, et à ses projets selon votre rôle. Rôle : {{.Roles}}.", "Ouvrir la console"},
+				"Vous avez maintenant accès à l'organisation « {{.Name}} » sur Bisorun{{.By}}, et à ses projets selon votre rôle. Rôle : {{.Roles}}.", "Ouvrir la console"},
 			alertCopy{"You now have access to organization \"{{.Name}}\"", "New access",
-				"You now have access to organization \"{{.Name}}\" on betorun{{.By}}, and to its projects according to your role. Role: {{.Roles}}.", "Open the console"}),
+				"You now have access to organization \"{{.Name}}\" on Bisorun{{.By}}, and to its projects according to your role. Role: {{.Roles}}.", "Open the console"}),
 		AccessChanged: pair(
 			alertCopy{"Votre rôle dans l'organisation « {{.Name}} » a changé", "Rôle modifié",
 				"Votre rôle dans l'organisation « {{.Name}} » a été modifié{{.By}}. Rôle : {{.Roles}}.", "Ouvrir la console"},

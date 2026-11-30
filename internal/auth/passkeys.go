@@ -84,7 +84,7 @@ func NewWebAuthn(consoleURL string, appOrigins ...string) (*webauthn.WebAuthn, e
 		return nil, ErrPasskeyUnavailable
 	}
 	return webauthn.New(&webauthn.Config{
-		RPID: host, RPDisplayName: "betorun", RPOrigins: passkeyOrigins(consoleURL, appOrigins),
+		RPID: host, RPDisplayName: "Bisorun", RPOrigins: passkeyOrigins(consoleURL, appOrigins),
 		AttestationPreference: protocol.PreferNoAttestation,
 		AuthenticatorSelection: protocol.AuthenticatorSelection{
 			ResidentKey: protocol.ResidentKeyRequirementRequired, RequireResidentKey: protocol.ResidentKeyRequired(),

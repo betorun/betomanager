@@ -101,7 +101,7 @@ const (
 
 var (
 	ErrInvalidHost      = errors.New("invalid registry host: give a host name such as ghcr.io or registry.gitlab.com, without https:// or path")
-	ErrPlatformRegistry = errors.New("the betorun registry needs no access: images built by betorun are always available to their project")
+	ErrPlatformRegistry = errors.New("the Bisorun registry needs no access: images built by Bisorun are always available to their project")
 	ErrInvalidUsername  = errors.New("invalid registry username")
 	ErrInvalidPassword  = errors.New("invalid registry token: it must not be empty (4096 characters maximum)")
 	ErrNotFound         = errors.New("no access to this registry in this project")

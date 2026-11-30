@@ -25,14 +25,14 @@ import (
 // TestPublicDoc_EveryTextIsTranslated.
 
 const (
-	apiTitle   = "betorun API"
+	apiTitle   = "Bisorun API"
 	apiVersion = "1.0.0"
 
 	securityBearer = "BearerAuth"
 	securityAPIKey = "ApiKeyAuth"
 )
 
-const apiDescription = `API de la plateforme betorun : projets, conteneurs, sites statiques,
+const apiDescription = `API de la plateforme Bisorun : projets, conteneurs, sites statiques,
 domaines, comptes de service et IAM. La console et la CLI ` + "`betorun`" + ` l'utilisent ;
 tout ce qu'elles font est faisable par un appel direct.
 
@@ -77,7 +77,7 @@ corps renvoie la réponse d'origine au lieu d'agir deux fois.`
 // apiDescriptionEN : version anglaise du texte d'accueil. Un long markdown se
 // relit mieux en entier qu'en clé de catalogue : garder les deux versions
 // alignées (mêmes sections, mêmes lignes de tableau).
-const apiDescriptionEN = `API of the betorun platform: projects, containers, static sites,
+const apiDescriptionEN = `API of the Bisorun platform: projects, containers, static sites,
 domains, service accounts and IAM. The console and the ` + "`betorun`" + ` CLI are built on it,
 so anything they do can also be done with a direct call.
 

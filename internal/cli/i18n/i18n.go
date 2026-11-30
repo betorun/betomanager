@@ -42,7 +42,7 @@ func T(key string, args ...any) string {
 
 // messages : clé → {français, anglais}.
 var messages = map[string][2]string{
-	"root.short": {"Hébergez vos sites et vos conteneurs sur betorun", "Host your sites and containers on betorun"},
+	"root.short": {"Hébergez vos sites et vos conteneurs sur Bisorun", "Host your sites and containers on Bisorun"},
 
 	"err.no_api":          {"URL de l'API inconnue : lancez `betorun login --api <url>` ou définissez BETORUN_API_URL", "unknown API URL: run `betorun login --api <url>` or set BETORUN_API_URL"},
 	"err.not_logged_in":   {"vous n'êtes pas connecté : lancez `betorun login`", "you are not logged in: run `betorun login`"},
@@ -53,7 +53,7 @@ var messages = map[string][2]string{
 	"err.api":             {"l'API a répondu %d : %s", "the API answered %d: %s"},
 	"err.network":         {"impossible de joindre l'API (%s) : %v", "cannot reach the API (%s): %v"},
 
-	"login.short":      {"Se connecter (autorisation dans la console betorun)", "Log in (authorization in the betorun console)"},
+	"login.short":      {"Se connecter (autorisation dans la console Bisorun)", "Log in (authorization in the Bisorun console)"},
 	"login.open":       {"Depuis n'importe quel appareil, ouvrez :\n\n    %s\n\net saisissez le code :  %s\n\nVérifiez que la demande vient bien de vous avant de la valider.", "From any device, open:\n\n    %s\n\nand enter the code:  %s\n\nCheck that the request comes from you before approving it."},
 	"login.waiting":    {"En attente de votre validation…", "Waiting for your confirmation…"},
 	"login.expired":    {"le code a expiré : relancez `betorun login`", "the code has expired: run `betorun login` again"},
@@ -62,7 +62,7 @@ var messages = map[string][2]string{
 	"login.project":    {"Projet par défaut : %s", "Default project: %s"},
 	"login.no_project": {"Vous n'avez pas encore de projet : créez-le dans la console.", "You have no project yet: create it in the console."},
 
-	"login.browser_open":  {"Autorisez la CLI dans la console betorun :\n\n    %s\n\n(sans navigateur sur cette machine : betorun login --device)", "Authorize the CLI in the betorun console:\n\n    %s\n\n(no browser on this machine: betorun login --device)"},
+	"login.browser_open":  {"Autorisez la CLI dans la console Bisorun :\n\n    %s\n\n(sans navigateur sur cette machine : betorun login --device)", "Authorize the CLI in the Bisorun console:\n\n    %s\n\n(no browser on this machine: betorun login --device)"},
 	"login.browser_done":  {"CLI autorisée. Vous pouvez fermer cet onglet et revenir au terminal.", "CLI authorized. You can close this tab and go back to the terminal."},
 	"stepup.intro":        {"Cette action exige de confirmer votre identité.", "This action requires you to confirm your identity."},
 	"stepup.prompt":       {"Code de votre application d'authentification (ou code de secours) :", "Code from your authenticator app (or a recovery code):"},
@@ -533,8 +533,8 @@ var messages = map[string][2]string{
 
 	"version.short": {"Afficher la version", "Show the version"},
 	"mcp.short":     {"Serveur MCP pour les agents de code (Claude Code, Cursor, Windsurf…)", "MCP server for coding agents (Claude Code, Cursor, Windsurf…)"},
-	"mcp.long": {"Démarre un serveur Model Context Protocol sur l'entrée et la sortie standard. Un agent de code peut alors déployer le projet ouvert, lire les journaux et diagnostiquer vos conteneurs, avec vos identifiants betorun (betorun login).\n\nClaude Code :  claude mcp add betorun -- betorun mcp\nCursor :       ~/.cursor/mcp.json → {\"mcpServers\": {\"betorun\": {\"command\": \"betorun\", \"args\": [\"mcp\"]}}}",
-		"Starts a Model Context Protocol server on standard input and output. A coding agent can then deploy the open project, read logs and diagnose your containers, with your betorun credentials (betorun login).\n\nClaude Code:  claude mcp add betorun -- betorun mcp\nCursor:       ~/.cursor/mcp.json → {\"mcpServers\": {\"betorun\": {\"command\": \"betorun\", \"args\": [\"mcp\"]}}}"},
+	"mcp.long": {"Démarre un serveur Model Context Protocol sur l'entrée et la sortie standard. Un agent de code peut alors déployer le projet ouvert, lire les journaux et diagnostiquer vos conteneurs, avec vos identifiants Bisorun (betorun login).\n\nClaude Code :  claude mcp add betorun -- betorun mcp\nCursor :       ~/.cursor/mcp.json → {\"mcpServers\": {\"betorun\": {\"command\": \"betorun\", \"args\": [\"mcp\"]}}}",
+		"Starts a Model Context Protocol server on standard input and output. A coding agent can then deploy the open project, read logs and diagnose your containers, with your Bisorun credentials (betorun login).\n\nClaude Code:  claude mcp add betorun -- betorun mcp\nCursor:       ~/.cursor/mcp.json → {\"mcpServers\": {\"betorun\": {\"command\": \"betorun\", \"args\": [\"mcp\"]}}}"},
 
 	"flag.api":         {"URL de l'API (…/kmanager/v1)", "API URL (…/kmanager/v1)"},
 	"flag.project":     {"projet (identifiant)", "project (ID)"},
@@ -646,7 +646,7 @@ var messages = map[string][2]string{
 	"builds.sensitive":        {"Fichiers qui ressemblent à des secrets inclus (%s) : excluez-les dans .dockerignore s'ils ne servent pas à l'image.", "Files that look like secrets are included (%s): exclude them in .dockerignore if the image does not need them."},
 	"builds.no_dockerfile":    {"%s introuvable dans %s : ajoutez un Dockerfile ou précisez --dockerfile", "%s not found in %s: add a Dockerfile or pass --dockerfile"},
 	"builds.ok":               {"Image construite : %s", "Image built: %s"},
-	"builds.background":       {"Le build continue côté betorun. Pour l'arrêter : betorun builds cancel %s", "The build keeps running on betorun. To stop it: betorun builds cancel %s"},
+	"builds.background":       {"Le build continue côté Bisorun. Pour l'arrêter : betorun builds cancel %s", "The build keeps running on Bisorun. To stop it: betorun builds cancel %s"},
 	"builds.failed.build":     {"le build a échoué : voir le journal ci-dessus (betorun builds logs %s)", "the build failed: see the log above (betorun builds logs %s)"},
 	"builds.failed.timeout":   {"le build a dépassé le temps maximal (betorun builds logs %s)", "the build exceeded the time limit (betorun builds logs %s)"},
 	"builds.failed.disk":      {"le build a dépassé l'espace disque autorisé (betorun builds logs %s)", "the build exceeded its disk limit (betorun builds logs %s)"},
@@ -690,7 +690,7 @@ var messages = map[string][2]string{
 	"deploy.short":              {"Déployer ce que décrit betorun.yaml (création ou mise à jour)", "Deploy what betorun.yaml describes (create or update)"},
 	"init.short":                {"Créer un betorun.yaml dans ce dossier", "Create a betorun.yaml in this folder"},
 	"init.exists":               {"%s existe déjà", "%s already exists"},
-	"init.header":               {"Configuration de déploiement betorun. Ne mettez pas de secret ici : utilisez ${VARIABLE}.", "betorun deployment configuration. Do not put secrets here: use ${VARIABLE}."},
+	"init.header":               {"Configuration de déploiement Bisorun. Ne mettez pas de secret ici : utilisez ${VARIABLE}.", "Bisorun deployment configuration. Do not put secrets here: use ${VARIABLE}."},
 	"init.no_dockerfile":        {"Pas de Dockerfile trouvé : image à déployer (ou ajoutez un Dockerfile et un bloc build).", "No Dockerfile found: image to deploy (or add a Dockerfile and a build block)."},
 	"init.env_hint":             {"lue dans votre environnement au déploiement", "read from your environment at deploy time"},
 	"init.done":                 {"%s créé.", "%s created."},
@@ -732,7 +732,7 @@ var messages = map[string][2]string{
 	"ex.secrets.env":           {"en CI", "in CI"},
 	"ex.secrets.file":          {"depuis un fichier", "from a file"},
 
-	"builds.failed.git_access": {"betorun n'a plus accès à ce dépôt : reconnectez-le depuis la console.", "betorun no longer has access to this repository: reconnect it from the console."},
+	"builds.failed.git_access": {"Bisorun n'a plus accès à ce dépôt : reconnectez-le depuis la console.", "Bisorun no longer has access to this repository: reconnect it from the console."},
 	"builds.failed.too_many":   {"trop de builds en cours dans ce projet quand ce commit est arrivé : relancez avec betorun workloads git deploy.", "too many builds in progress in this project when this commit arrived: run betorun workloads git deploy again."},
 
 	// Dépôt GitHub d'un conteneur (la connexion se fait dans la console).
@@ -754,7 +754,7 @@ var messages = map[string][2]string{
 	"wl.git.access.ok":        {"valide", "valid"},
 	"wl.git.access.deleted":   {"retiré : l'application GitHub a été désinstallée", "removed: the GitHub application was uninstalled"},
 	"wl.git.access.suspended": {"suspendu sur GitHub", "suspended on GitHub"},
-	"wl.git.access.removed":   {"retiré : le dépôt n'est plus partagé avec betorun", "removed: the repository is no longer shared with betorun"},
+	"wl.git.access.removed":   {"retiré : le dépôt n'est plus partagé avec Bisorun", "removed: the repository is no longer shared with Bisorun"},
 
 	// Domaines des conteneurs.
 	"wl.dom.short":          {"Domaines personnalisés d'un conteneur", "A container's custom domains"},
@@ -783,7 +783,7 @@ var messages = map[string][2]string{
 	"wl.dom.then":           {"Puis lancez : betorun workloads domains verify %s %s", "Then run: betorun workloads domains verify %s %s"},
 	"wl.dom.ok":             {"%s vérifié, mise en service en cours.", "%s verified, going into service."},
 	"wl.dom.pending":        {"Preuve introuvable pour %s : l'enregistrement TXT n'est pas encore visible (la propagation DNS peut prendre du temps).", "Proof not found for %s: the TXT record is not visible yet (DNS propagation can take time)."},
-	"wl.dom.not_pointing":   {"%s ne pointe pas encore vers betorun : créez l'enregistrement de routage, le certificat HTTPS en dépend.", "%s does not point to betorun yet: create the routing record, the HTTPS certificate depends on it."},
+	"wl.dom.not_pointing":   {"%s ne pointe pas encore vers Bisorun : créez l'enregistrement de routage, le certificat HTTPS en dépend.", "%s does not point to Bisorun yet: create the routing record, the HTTPS certificate depends on it."},
 	"wl.dom.removed":        {"%s retiré.", "%s removed."},
 	"wl.dom.st.verified":    {"vérifié", "verified"},
 	"wl.dom.st.pending":     {"en attente de preuve", "waiting for proof"},
@@ -827,7 +827,7 @@ var messages = map[string][2]string{
 	"proj.create.short":            {"Créer un projet", "Create a project"},
 	"proj.create.done":             {"Projet « %s » en création (%s).", "Project \"%s\" being created (%s)."},
 	"proj.create.waiting":          {"Préparation du projet…", "Preparing the project…"},
-	"proj.create.failed":           {"la préparation du projet %s a échoué : contactez l'équipe betorun", "preparing project %s failed: contact the betorun team"},
+	"proj.create.failed":           {"la préparation du projet %s a échoué : contactez l'équipe Bisorun", "preparing project %s failed: contact the Bisorun team"},
 	"proj.create.timeout":          {"le projet n'est toujours pas prêt après 5 minutes : vérifiez avec betorun projects list", "the project is still not ready after 5 minutes: check with betorun projects list"},
 	"flag.proj.no_wait":            {"rendre la main sans attendre que le projet soit prêt", "return without waiting for the project to be ready"},
 	"proj.create.hint":             {"Pour l'utiliser par défaut : betorun projects use %s", "To use it by default: betorun projects use %s"},

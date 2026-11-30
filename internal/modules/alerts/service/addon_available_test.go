@@ -18,7 +18,7 @@ func TestAddonAvailableEmail(t *testing.T) {
 		t.Fatalf("sent %d", len(m.sent))
 	}
 	msg := m.sent[0]
-	if msg.To != "awa@x.test" || msg.Subject != "MariaDB is available on betorun" {
+	if msg.To != "awa@x.test" || msg.Subject != "MariaDB is available on Bisorun" {
 		t.Fatalf("to/subject = %q / %q", msg.To, msg.Subject)
 	}
 	for _, want := range []string{"Hello Awa,", "https://console.test/services", "Notify me"} {
@@ -34,7 +34,7 @@ func TestAddonAvailableEmail(t *testing.T) {
 	if err := n.AddonAvailable(context.Background(), i18n.FR, "b@x.test", "", "MariaDB"); err != nil {
 		t.Fatal(err)
 	}
-	if m.sent[0].Subject != "MariaDB est disponible sur betorun" || !strings.Contains(m.sent[0].Text, "Bonjour b,") {
+	if m.sent[0].Subject != "MariaDB est disponible sur Bisorun" || !strings.Contains(m.sent[0].Text, "Bonjour b,") {
 		t.Fatalf("fr email: %q\n%s", m.sent[0].Subject, m.sent[0].Text)
 	}
 }

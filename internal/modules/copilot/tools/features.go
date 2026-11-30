@@ -124,10 +124,10 @@ func AddFeatureMap(c *Catalog, rawSpec []byte, routesFR map[string]string, guide
 	sort.SliceStable(m.features, func(i, j int) bool { return m.features[i].Area < m.features[j].Area })
 	return c.Add(&Tool{
 		Route: Route{Name: ToolFindFeatures},
-		Description: "The catalog of EVERYTHING betorun can do, and how: which tool to call, whether it is an action card " +
+		Description: "The catalog of EVERYTHING Bisorun can do, and how: which tool to call, whether it is an action card " +
 			"the person validates, or a console screen where the person does it (deletions, sensitive actions, file uploads, " +
-			"secrets). Call it BEFORE saying that betorun can or cannot do something, before giving a console path, and when " +
-			"you do not know which tool fits. If it returns no match, betorun does not offer it: say so, never invent a " +
+			"secrets). Call it BEFORE saying that Bisorun can or cannot do something, before giving a console path, and when " +
+			"you do not know which tool fits. If it returns no match, Bisorun does not offer it: say so, never invent a " +
 			"feature, setting, screen or command.",
 		Schema: findFeaturesSchema,
 		run: func(_ context.Context, _ *Catalog, _ Invoker, args map[string]any) Result {
@@ -197,7 +197,7 @@ func (m *featureMap) find(query string) Result {
 			names = append(names, a)
 		}
 		sort.Strings(names)
-		b.WriteString("Areas of betorun (number of features):\n")
+		b.WriteString("Areas of Bisorun (number of features):\n")
 		for _, a := range names {
 			fmt.Fprintf(&b, "- %s (%d)\n", a, areas[a])
 		}
@@ -222,7 +222,7 @@ func (m *featureMap) find(query string) Result {
 	}
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
 	if len(hits) == 0 {
-		fmt.Fprintf(&b, "NO MATCH for %q: betorun has no feature for this in its catalog. Tell the person it is not offered "+
+		fmt.Fprintf(&b, "NO MATCH for %q: Bisorun has no feature for this in its catalog. Tell the person it is not offered "+
 			"(do not invent a feature, setting, screen or workaround); offer create_support_ticket if they need it.\n", query)
 		m.writeScreens(&b, words)
 		return Result{Content: b.String()}

@@ -15,13 +15,13 @@ const pageServices = "/services"
 
 var addonAvailableCopies = pair(
 	alertCopy{
-		Subject: "{{.Name}} est disponible sur betorun",
+		Subject: "{{.Name}} est disponible sur Bisorun",
 		Title:   "Un service que vous attendiez est disponible",
 		Body:    "Vous avez demandé à être prévenu : {{.Name}} est maintenant au catalogue. Vous pouvez l'ajouter à vos projets depuis la page Services, et le brancher sur vos conteneurs en un clic.",
 		Button:  "Ouvrir les services",
 	},
 	alertCopy{
-		Subject: "{{.Name}} is available on betorun",
+		Subject: "{{.Name}} is available on Bisorun",
 		Title:   "A service you were waiting for is available",
 		Body:    "You asked to be notified: {{.Name}} is now in the catalog. You can add it to your projects from the Services page and attach it to your containers in one click.",
 		Button:  "Open services",

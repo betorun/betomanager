@@ -172,7 +172,7 @@ func addAddonRoutes(app *App) {
 	}
 	g := newGuards(app)
 	grp := RootGroup.NewGroup("/projects/:id/addons", "Services").
-		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, Meilisearch) : installés et surveillés par betorun, joignables seulement depuis les conteneurs du projet.")
+		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, Meilisearch) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.")
 	project := security.ProjectParam("id")
 	addon := security.ProjectChild("id", "addons", "addonID")
 
@@ -195,7 +195,7 @@ func addAddonRoutes(app *App) {
 			Hint: "Sets the connection URL (password included) as a SECRET variable of the container (REDIS_URL by default for redis, DATABASE_URL for mariadb; meilisearch: MEILISEARCH_URL plus the key in MEILISEARCH_KEY) and redeploys it. The secrets never go through you."})
 	// « Me prévenir » : personnel, hors projet.
 	wl := RootGroup.NewGroup("/addons/waitlist", "Services").
-		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, Meilisearch) : installés et surveillés par betorun, joignables seulement depuis les conteneurs du projet.")
+		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, Meilisearch) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.")
 	wl.AddRoute("", http.MethodGet, "Services annoncés pour lesquels je serai prévenu par e-mail à l'ouverture",
 		Authenticated(), tonic.Handler(r.Waitlist, http.StatusOK))
 	wl.AddRoute("/:template", http.MethodPut, "Être prévenu par e-mail quand un service annoncé ouvre (un seul e-mail)",

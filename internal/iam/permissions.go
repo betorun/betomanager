@@ -410,8 +410,8 @@ var catalog = map[Permission]PermissionInfo{
 	PlatformOperatorUse:            {Title: "Utiliser l'Opérateur, l'agent d'exploitation de l'équipe", PlatformOnly: true},
 	PlatformAssistanceRequest:      {Title: "Demander un accès d'assistance à un client", PlatformOnly: true},
 	PlatformAssistanceBreakglass:   {Title: "Ouvrir un accès d'assistance sans l'accord du client (incident)", PlatformOnly: true, Sensitive: true},
-	OrganizationsGrantAssistance:   {Title: "Accorder un accès d'assistance à l'équipe betorun", CustomRoles: true, Sensitive: true},
-	OrganizationsRevokeAssistance:  {Title: "Refuser ou retirer un accès d'assistance de l'équipe betorun", CustomRoles: true},
+	OrganizationsGrantAssistance:   {Title: "Accorder un accès d'assistance à l'équipe Bisorun", CustomRoles: true, Sensitive: true},
+	OrganizationsRevokeAssistance:  {Title: "Refuser ou retirer un accès d'assistance de l'équipe Bisorun", CustomRoles: true},
 }
 
 // Known : la permission figure au catalogue.

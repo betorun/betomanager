@@ -27,7 +27,7 @@ import (
 // plus que la CLI. Les actions sensibles (suppression, accès, clés) ne sont
 // pas des outils : elles restent à la personne.
 
-const mcpInstructions = `betorun hosts containers built from code, and managed Postgres databases. Typical flow: call deploy with the project directory ` +
+const mcpInstructions = `Bisorun hosts containers built from code, and managed Postgres databases. Typical flow: call deploy with the project directory ` +
 	`(no Dockerfile needed for Next.js, Vite/React/Vue/Astro, Node, Django, FastAPI, Flask, Streamlit or static sites); ` +
 	`it builds, deploys and returns the public URL. If the build fails, the result contains the decisive log lines: fix the ` +
 	`code and call deploy again. If the app needs a database, call create_database with attach_to set to the container: it gets DATABASE_URL. ` +
@@ -105,7 +105,7 @@ func (e mcpEnv) tools() []mcp.Tool {
 
 func (e mcpEnv) toolList() []mcp.Tool {
 	return []mcp.Tool{
-		{Name: "whoami", Description: "Who you are signed in as on betorun, and the default project.",
+		{Name: "whoami", Description: "Who you are signed in as on Bisorun, and the default project.",
 			InputSchema: schema(""), Annotations: readOnly("Who am I"), Handler: e.whoami},
 		{Name: "list_projects", Description: "Projects you can access.",
 			InputSchema: schema(""), Annotations: readOnly("List projects"), Handler: e.listProjects},
@@ -123,15 +123,15 @@ func (e mcpEnv) toolList() []mcp.Tool {
 		{Name: "get_build_logs", Description: "Log of a build (the end of it for a long log).",
 			InputSchema: schema(`"build":{"type":"string","description":"Build ID"},`+projectProp, "build"),
 			Annotations: readOnly("Build log"), Handler: e.buildLogs},
-		{Name: "deploy", Title: "Deploy to betorun",
+		{Name: "deploy", Title: "Deploy to Bisorun",
 			Description: "Build a local project directory and put it online: packs the code (respecting .dockerignore; .env files and keys are excluded by default), " +
-				"builds it on betorun (no Dockerfile needed for common frameworks), creates or updates the container of that name, waits until it runs " +
+				"builds it on Bisorun (no Dockerfile needed for common frameworks), creates or updates the container of that name, waits until it runs " +
 				"and returns its public URL. On a build failure, returns the decisive log lines to fix the code. " +
 				"kind=worker runs a long-lived process without a port or URL (queue consumer, bot); kind=cron runs the command on a schedule " +
 				"(one run at a time). The kind of an existing container cannot change.",
 			InputSchema: schema(`"path":{"type":"string","description":"Project directory (absolute, or relative to the current directory)"},`+
 				`"name":{"type":"string","description":"Container name, 3-30 lowercase characters (default: the directory name)"},`+projectProp+
-				`,"port":{"type":"integer","description":"Port the app listens on (default 8080, which betorun builds use)"}`+
+				`,"port":{"type":"integer","description":"Port the app listens on (default 8080, which Bisorun builds use)"}`+
 				`,"env":{"type":"object","additionalProperties":{"type":"string"},"description":"Plain environment variables (never secrets)"}`+
 				`,"kind":{"type":"string","enum":["web","worker","cron","service"],"description":"web (default, HTTP service with a URL), worker (long-running, no port), cron (scheduled task) or service (internal TCP port reachable only inside the project, e.g. Redis on 6379; needs port)"}`+
 				`,"command":{"type":"array","items":{"type":"string"},"description":"Start command replacing the image's, e.g. [\"node\",\"queue.js\"] (optional)"}`+
@@ -214,7 +214,7 @@ func (e mcpEnv) session(ctx context.Context, args json.RawMessage, needProject b
 		}
 		switch len(projects) {
 		case 0:
-			return nil, nil, errors.New("you have no project yet: create one in the betorun console")
+			return nil, nil, errors.New("you have no project yet: create one in the Bisorun console")
 		case 1:
 			m.project = projects[0].ProjectID
 		default:
@@ -228,7 +228,7 @@ func (e mcpEnv) session(ctx context.Context, args json.RawMessage, needProject b
 	return m, in, nil
 }
 
-var errNotSignedIn = errors.New(`not signed in to betorun: ask the person to run "betorun login" in a terminal, then retry`)
+var errNotSignedIn = errors.New(`not signed in to Bisorun: ask the person to run "betorun login" in a terminal, then retry`)
 
 // signInHint : sans identifiants, dire comment se connecter.
 func signInHint(err error) error {
