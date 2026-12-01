@@ -1,0 +1,375 @@
+# ADR 0021 — IAM de l'exploitant : personnel, rôles fins, garde-fous, fondations pour tous les services
+
+Statut : proposé (2026-12-02). Complète [iam.md](../architecture/iam.md) (§5 permissions, §10 accès du staff) et [ADR 0017](0017-acces-assistance.md).
+
+## Contexte
+
+Bisorun vise à devenir un très grand cloud : aujourd'hui conteneurs, sites, bases, VPS, réseau privé, stockage objet ; demain une offre Mail, une plateforme LLM, des clouds privés et souverains, puis beaucoup d'autres services. Chaque service aura des clients **et** des équipes qui l'exploitent. L'IAM doit tenir cette croissance sans refonte : ce qu'on fige ici est la base de tout le reste.
+
+Le moteur est déjà au bon niveau pour les clients : hiérarchie organisation → projet, liaisons avec expiration, rôles personnalisés, politiques de refus, MFA et step-up, journal d'audit, accès du personnel visible par le client.
+
+Côté **exploitant** (l'équipe Bisorun), en revanche, quatre défauts empêcheraient de grandir :
+
+1. **Une racine plate.** `platform` est une ressource unique. On ne peut pas limiter une équipe à une région, à un cluster ou à un cloud privé.
+2. **Un faux service.** Les permissions du personnel s'appellent `platform.*`, alors que la règle du catalogue est `<service>.<ressource>.<verbe>` (iam.md §5). Avec vingt services, `platform.*` deviendrait un fourre-tout sans propriétaire.
+3. **Des permissions trop larges.** Une même permission couvre des gestes de gravité très différente :
+
+| Permission actuelle | Ce qu'elle autorise aujourd'hui |
+|---|---|
+| `platform.compute.manage` | Limites VPS, rapprochement, déblocage SMTP, suspension pour abus, **résiliation** et rattachement d'un VPS client, courriels du fournisseur |
+| `platform.clusters.manage` | Registre des clusters, **dépôt d'un kubeconfig**, contrôle de santé, régions, table pays → région, IP de sortie |
+| `platform.billingAccounts.update` | Paiement reçu, **crédit offert**, ajustement, postpayé, facturation active, changement de plan |
+| `platform.projects.setLimits` | Limites d'un projet, d'une organisation, modules complémentaires, levée d'une dérogation |
+
+4. **Des personnes gérées en configuration.** Deux rôles (`roles/platform.admin`, `roles/platform.support`), attribués par listes d'e-mails. `platform.admin` a tout. Personne ne se crée depuis le back-office.
+
+Les permissions du personnel ne sont jamais exposées aux clients (`PlatformOnly`) : **les renommer maintenant ne casse rien**. Après cet ADR, elles sont figées comme celles des clients.
+
+## Décisions de l'utilisateur (2026-12-01)
+
+1. Un « opérateur » est **une personne de l'équipe** qui exploite la plateforme. L'agent IA Opérateur ([ADR 0016](0016-operateur-back-office.md)) agit avec les droits de la personne qui l'utilise, jamais plus.
+2. **Socle en configuration, le reste dans le back-office.**
+3. **Rôles prédéfinis et rôles sur mesure.**
+4. **Quatre garde-fous** : élévation temporaire, validation à deux, MFA obligatoire, revue périodique.
+5. (2026-12-02) Les fondations doivent tenir l'arrivée de **nombreux services** (Mail, LLM, clouds privés…) sans refonte.
+
+## Décision
+
+### 1. Deux plans, un seul moteur
+
+| | Plan client | Plan exploitant |
+|---|---|---|
+| Qui | Clients, leurs comptes de service | Personnel Bisorun, ses automates, plus tard les opérateurs d'un cloud privé |
+| Racine | `organizations/{o}` → `projects/{p}` → ressources | `platform` → zones d'exploitation (§2) |
+| Permissions | `<service>.<ressource>.<verbe>` | **Même format**, marquées `Plane: operator` |
+| Décision | `iam.Check` | `iam.Check`, mêmes caches, même audit |
+
+**Étanchéité** :
+- une permission `operator` ne peut figurer dans aucun rôle client, ni prédéfini ni personnalisé ;
+- une permission client ne peut pas figurer dans un rôle exploitant ;
+- un test de la CI vérifie les deux sens.
+
+Le personnel n'a **aucun droit** sur les ressources d'un client. Agir chez un client passe toujours par l'accès d'assistance (ADR 0017).
+
+### 2. La hiérarchie de l'exploitant
+
+```
+platform
+├── platform/regions/{region}                     région publique (dkr, abj, …)
+│   └── platform/regions/{region}/clusters/{id}   un cluster
+└── platform/privateClouds/{id}                   cloud privé ou souverain
+    └── platform/privateClouds/{id}/regions/{r}
+```
+
+- **L'héritage descend.** Un rôle posé sur `platform` vaut partout. Posé sur `platform/regions/dkr`, il ne vaut que pour Dakar et ses clusters. Une équipe d'astreinte peut donc être cantonnée à une région.
+- **Le service n'est pas un niveau de la hiérarchie : il est porté par le rôle.** Un rôle `roles/llm.operator` ne contient que des permissions `llm.*`. Une équipe « LLM à Dakar » reçoit donc `roles/llm.operator` sur `platform/regions/dkr`. On évite ainsi de croiser régions et services en arborescence, ce qui exploserait.
+- **Frontière des clouds privés.** L'héritage depuis `platform` **s'arrête** à `platform/privateClouds/{id}`. Le personnel Bisorun n'y a aucun droit par défaut. Seuls y agissent :
+  - les personnes qui y ont reçu une liaison explicite ;
+  - et, selon le contrat, avec l'accord du propriétaire du cloud privé, par le même mécanisme que l'accès d'assistance.
+
+  Un cloud privé peut aussi avoir ses **propres opérateurs** (personnel du client ou d'un partenaire), qui n'ont rien hors de ce cloud.
+- Les ressources de l'exploitant (cluster, offre, file de tickets d'une région…) se rattachent à leur nœud. Une ressource sans région se rattache à `platform`.
+
+Le moteur sait déjà remonter une ascendance jusqu'à `platform` (`Engine.Ancestry`) : il s'agit d'y ajouter ces collections et la frontière des clouds privés.
+
+### 3. Chaque service déclare son IAM : le manifeste
+
+Un service n'ajoute pas ses permissions à la main dans un fichier central : il **déclare un manifeste IAM** dans son module, que le catalogue agrège au démarrage. Un manifeste contient :
+
+- **ses permissions**, clientes et exploitant, chacune avec ses attributs (§4) ;
+- **ses rôles prédéfinis** : au minimum `roles/<svc>.viewer`, `roles/<svc>.editor`, `roles/<svc>.admin` côté client, et `roles/<svc>.operatorViewer`, `roles/<svc>.operator`, `roles/<svc>.operatorAdmin` côté exploitant ;
+- **la décision Copilot/Opérateur** de chacune de ses routes (`TestCopilotFeatureMap`).
+
+La CI refuse un service si :
+
+- une route n'a pas de permission, ou une permission n'appartient à aucun manifeste ;
+- une permission n'a pas tous ses attributs ;
+- une permission `operator` n'est couverte par aucun rôle exploitant, ou une permission client par aucun rôle client ;
+- un rôle mélange les deux plans ;
+- une permission publiée a été renommée ou retirée au lieu d'être dépréciée.
+
+Ajouter Mail, LLM ou n'importe quel service revient donc à écrire son manifeste. Le reste suit automatiquement : catalogue, documentation, écrans d'attribution, tests, refus à la revue.
+
+### 4. Les attributs d'une permission
+
+| Attribut | Valeurs | Effet |
+|---|---|---|
+| `Service` | `compute`, `billing`, `mail`, `llm`… | Propriétaire, regroupement dans l'UI |
+| `Plane` | `customer`, `operator` | Étanchéité (§1) |
+| `Sensitive` | oui / non | MFA de moins de 10 min (step-up, existant) |
+| `Guard` | `none`, `elevation`, `approval`, `approvalAbove(seuil)` | Élévation temporaire, validation à deux (§7) |
+| `DataAccess` | `none`, `metadata`, `content` | `content` = lit ou modifie des **données d'un client** (message, fichier, invite LLM, corps d'e-mail, base) |
+| `Reversible` | oui / non | Affiché avant le geste ; un geste irréversible est au moins `Sensitive` |
+| `CustomRoles` | oui / non | Autorisée dans un rôle sur mesure |
+
+**Règle de données.** Une permission exploitant `DataAccess: content` exige **toujours** :
+- un motif ;
+- une entrée dans le journal **du client** (`Access.Staff`, existant) ;
+- au moins `Guard: elevation`.
+
+L'attribut l'impose. Ce n'est plus le câblage de chaque route qui doit y penser. Pour la plateforme LLM, lire l'invite d'un client sera donc impossible sans motif, sans élévation et sans trace chez lui, quel que soit le développeur qui écrit la route.
+
+### 5. Les permissions de l'exploitant, renommées par service
+
+Les permissions `platform.*` sont renommées dans le service qui les possède. L'ancien nom reste un alias pendant la migration (§11).
+
+Colonnes : **S** sensible ; **G** garde-fou (`É` élévation, `2` validation à deux, `2>` au-delà d'un seuil) ; **D** accès aux données (`c` contenu).
+
+**Clusters, régions, réseau**
+
+| Permission | Ancien nom | S | G | D |
+|---|---|---|---|---|
+| `clusters.clusters.list`, `.get` | `platform.clusters.list` | | | |
+| `clusters.clusters.create`, `.update`, `.delete` | `platform.clusters.manage` | oui | É | |
+| `clusters.clusters.setCredentials` (kubeconfig) | `platform.clusters.manage` | oui | É 2 | |
+| `clusters.clusters.check` | `platform.clusters.manage` | | | |
+| `clusters.agentKeys.list` | `platform.clusterKeys.list` | | | |
+| `clusters.agentKeys.create`, `.rotate`, `.revoke` | `platform.clusterKeys.*` | oui | É | |
+| `locations.regions.update` (catalogue, pays → région) | `platform.clusters.manage` | | | |
+| `network.egressAddresses.update` | `platform.clusters.manage` | oui | É | |
+
+**Compute (VPS)**
+
+| Permission | Ancien nom | S | G | D |
+|---|---|---|---|---|
+| `compute.fleet.get` | `platform.compute.get` | | | |
+| `compute.fleet.reconcile` (rapprochement, boîte, ping) | `platform.compute.manage` | | | |
+| `compute.providerMails.update` | `platform.compute.manage` | | | |
+| `compute.customerVps.suspend`, `.resume` (abus) | `platform.compute.manage` | oui | | |
+| `compute.customerVps.setSmtp`, `.unblockSpam` | `platform.compute.manage` | oui | | |
+| `compute.customerVps.attach` | `platform.compute.manage` | oui | É | |
+| `compute.customerVps.terminate` | `platform.compute.manage` | oui | É 2 | |
+| `compute.quotas.update` (globales, par organisation) | `platform.compute.manage` | oui | | |
+
+**Quotas des clients**
+
+| Permission | Ancien nom | S | G | D |
+|---|---|---|---|---|
+| `resourcemanager.projectQuotas.update` | `platform.projects.setLimits` | oui | | |
+| `resourcemanager.projectAddons.update` | `platform.projects.setLimits` | oui | | |
+| `resourcemanager.organizationQuotas.update` | `platform.projects.setLimits` | oui | | |
+
+**Facturation et tarifs** (qui fixe les prix ne crédite pas)
+
+| Permission | Ancien nom | S | G | D |
+|---|---|---|---|---|
+| `billing.customerAccounts.get` | `platform.billingAccounts.get` | | | |
+| `billing.payments.record` | `platform.billingAccounts.update` | oui | | |
+| `billing.credits.grant` | `platform.billingAccounts.update` | oui | 2> | |
+| `billing.adjustments.create` | `platform.billingAccounts.update` | oui | 2> | |
+| `billing.paymentTerms.update` (postpayé, facturation active) | `platform.billingAccounts.update` | oui | 2 | |
+| `billing.customerPlans.update` | `platform.billingAccounts.update` | oui | | |
+| `billing.priceCatalogs.get` | `platform.billingCatalogs.get` | | | |
+| `billing.priceCatalogs.update` (grilles, plans, offres VPS) | `platform.billingCatalogs.update` | oui | 2 | |
+
+**Support et accès aux clients**
+
+| Permission | Ancien nom | S | G | D |
+|---|---|---|---|---|
+| `support.queue.get` | `platform.support.get` | | | c |
+| `support.queue.manage` (répondre, noter, assigner) | `platform.support.manage` | | | c |
+| `support.macros.update` | `platform.support.manage` | | | |
+| `support.assistance.request` | `platform.assistance.request` | | | |
+| `support.assistance.breakglass` | `platform.assistance.breakglass` | oui | É 2 | c |
+
+Lire un ticket est un accès au contenu, mais la règle de données (§4) s'y applique **à la demande** : le ticket a été ouvert par le client pour être lu par le support. L'exception est déclarée dans le manifeste, nommée et testée. Les pièces jointes restent soumises au motif.
+
+**Statut, juridique, e-mails, agent**
+
+| Permission | Ancien nom | S | G | D |
+|---|---|---|---|---|
+| `status.incidents.get`, `.manage` | `platform.status.*` | | | |
+| `legal.documents.update` | `platform.legal.manage` | oui | | |
+| `mail.suppressions.update` | `platform.mailSuppressions.manage` | | | |
+| `operator.agent.use` | `platform.operator.use` | | | |
+
+**Personnel, rôles, audit** (nouvelles, service `iam`)
+
+| Permission | Usage | S | G |
+|---|---|---|---|
+| `iam.staff.list`, `.get` | Annuaire et accès de chacun | | |
+| `iam.staff.invite` | Inviter, avec des rôles | oui | 2 si un rôle invité est soumis à validation |
+| `iam.staff.suspend` | Suspendre (jamais un propriétaire) | oui | |
+| `iam.staff.setIamPolicy` | Liaisons d'une personne ou d'une équipe sur `platform/…` | oui | 2 si un rôle ajouté est soumis à validation |
+| `iam.operatorRoles.list`, `.create`, `.update`, `.delete` | Rôles sur mesure de l'exploitant | oui (écriture) | 2 (écriture) |
+| `iam.elevations.request` | Demander une élévation pour soi | | |
+| `iam.approvals.approve` | Approuver la demande d'une autre personne | oui | |
+| `iam.accessReviews.manage` | Revues périodiques | oui | |
+| `logging.platformAuditLogs.read` | Journal de toute la plateforme | | |
+
+**Exemples de services à venir.** Ils ne sont pas à coder maintenant ; ils montrent que le modèle tient :
+
+| Service | Permissions exploitant typiques | Garde-fous |
+|---|---|---|
+| Mail | `mail.ipPools.update`, `mail.senderReputation.update`, `mail.abuseCases.manage`, `mail.customerMessages.read` | lecture d'un message : `D: c`, É, motif |
+| LLM | `llm.models.publish`, `llm.capacity.update`, `llm.safetyFilters.update`, `llm.customerPrompts.read` | publier un modèle : 2 ; lire une invite : `D: c`, É, 2 |
+| Cloud privé | `privatecloud.instances.provision`, `.upgrade`, `.decommission`, `privatecloud.operators.manage` | décommission : É 2 ; seulement dans la frontière (§2) |
+
+### 6. Les rôles
+
+**Par service** : chaque manifeste fournit les trois rôles exploitant standard (§3). Ils sont la brique de base.
+
+**Par métier** : des rôles composés de rôles de service, pour les postes de l'équipe :
+
+| Rôle | Pour qui | Composition |
+|---|---|---|
+| `roles/platform.owner` | Socle, en configuration seulement | Tout, y compris l'IAM de l'exploitant ; éligible à tous les gestes `É` |
+| `roles/platform.securityAdmin` | Responsable des accès | `iam.staff.*`, `iam.operatorRoles.*`, revues, approbations, audit ; **aucune** opération |
+| `roles/platform.sre` | Exploitation N2 | `operator` de clusters, compute, network, locations, status ; éligible aux gestes `É` de ces services |
+| `roles/platform.oncall` | Astreinte N1 | `operatorViewer` partout ; contrôle de santé, rapprochement, suspension et reprise pour abus, incidents |
+| `roles/platform.support` | Support N1 | `support.queue.*`, demande d'assistance, lecture des comptes de facturation, statut |
+| `roles/platform.supportLead` | Support N2 | Support N1, plus les réponses types et les quotas des clients |
+| `roles/platform.billing` | Facturation | Paiements, crédits, ajustements, conditions, plans ; tarifs en lecture |
+| `roles/platform.pricing` | Tarifs | Grilles de prix ; **ne crédite pas** |
+| `roles/platform.legal` | Juridique | Documents légaux, désinscriptions d'e-mails |
+| `roles/platform.auditor` | Contrôle | Lecture seule de tout, dont l'audit ; aucune élévation |
+| `roles/platform.clusterAgent` | Système | Inchangé : compte système d'un cluster |
+
+À l'arrivée d'un service, ses rôles exploitant **ne s'ajoutent pas tout seuls** aux rôles métier. La CI signale le service tant qu'aucun rôle métier ne le couvre, ou qu'il n'est pas déclaré « propriétaire seulement ». Une personne ne gagne jamais un droit sans que quelqu'un l'ait décidé.
+
+**Rôles sur mesure** (`platform/roles/<id>`) : ils se composent permission par permission, avec les mêmes règles que les rôles personnalisés des clients, plus quatre :
+- uniquement des permissions `operator` ;
+- une permission `É` y entre comme éligible, jamais comme permanente ;
+- jamais `iam.staff.*`, `iam.operatorRoles.*` ni `iam.approvals.approve` ;
+- leur création et leur modification demandent une validation à deux. Le journal garde l'avant et l'après, et une modification s'applique à tous les titulaires.
+
+### 7. Les garde-fous
+
+#### 7.1 Élévation temporaire
+
+Une permission `É` n'est jamais détenue en continu : la personne y est **éligible**.
+
+- **Activer** : on choisit une durée (15 min, 1 h ou 4 h ; 1 h par défaut) et on saisit un motif de 10 à 300 caractères, avec le lien d'un ticket ou d'un incident. Le MFA doit dater de moins de 10 min.
+- **Mise en œuvre** : l'élévation devient une liaison avec condition d'expiration. Le moteur la supporte déjà.
+- Une élévation qui couvre une permission `2` attend une approbation avant de prendre effet.
+- **Fin** : la personne peut rendre l'élévation avant son terme. Une suspension la retire aussitôt.
+- **Trace** : le journal garde le motif, la durée et l'approbateur, et le canal d'alertes de l'équipe est prévenu.
+- **L'agent IA ne demande jamais d'élévation.** Il peut utiliser celle que la personne a déjà activée, sauf pour un geste `2`, qu'il ne propose jamais.
+
+#### 7.2 Validation à deux
+
+Un geste `2` crée une **demande** (`platform_approvals`) qui fige le geste exact : route, paramètres, ressource et motif, avec une empreinte.
+
+- **Qui approuve** : une autre personne, qui détient `iam.approvals.approve` **et** la permission du geste **sur la même ressource**, approuve en MFA récent. Personne ne s'approuve soi-même.
+- **Exécution** : le serveur exécute le geste approuvé tel quel, une seule fois, au nom de la demandeuse. Si l'état a changé entre-temps, la demande échoue proprement.
+- **Expiration** : 24 h par défaut, 15 min pour l'accès de secours.
+- **Au moins deux personnes** doivent pouvoir approuver chaque geste `2` ; sinon le back-office l'indique, et le geste est bloqué.
+- **Mode solo** : un propriétaire seul ne peut exécuter l'accès de secours que si `iam.staff.allow_solo_breakglass` est vrai (faux par défaut). Le geste est alors marqué « sans validation » chez le client et dans les alertes.
+- **Seuils** des gestes `2>` : `iam.staff.approval_thresholds`, par monnaie. Proposition : 50 000 XAF et 50 000 XOF.
+
+#### 7.3 MFA obligatoire
+
+- Toute action d'une personne sur le plan exploitant exige une session MFA. Sans MFA, la personne voit seulement la page d'enregistrement d'un second facteur.
+- Le step-up de 10 min reste exigé pour les permissions sensibles.
+- La connexion par mot de passe seul (`POST /identity/login`) est refusée au plan exploitant.
+- L'API de production refuse de démarrer si l'annuaire compte une personne active alors que `iam.mfa_acr_values` est vide (configuration du realm : iam.md §9.1).
+
+#### 7.4 Revue périodique
+
+- **Échéance** : chaque liaison d'exploitant (personne ou équipe) doit être confirmée tous les 90 jours.
+- **Préparation** : 14 jours avant l'échéance, les responsables de la revue reçoivent la liste. Pour chaque permission, elle donne la dernière utilisation et les élévations des 90 derniers jours.
+- **Décision** : *Confirmer* repousse l'échéance ; *Retirer* enlève l'accès aussitôt. Sans décision à l'échéance, la liaison expire et l'équipe est prévenue.
+- **Indépendance** : personne ne confirme ses propres accès.
+- **Accès dormants** : une permission inutilisée depuis 90 jours est proposée au retrait.
+
+### 8. Les personnes, les équipes, les automates
+
+**Annuaire** (`platform_staff`). Une ligne par personne :
+- `user_id`, un compte Bisorun ordinaire ;
+- `state` : `invited`, `active` ou `suspended` ;
+- `source` : `config` ou `backoffice` ;
+- qui a invité ou suspendu, quand et pourquoi.
+
+Chaque personne porte aussi des **attributs** : `location` (pays de résidence) et `clearances` (habilitations, par exemple « ressortissant sénégalais » pour un cloud souverain). Seul `iam.staff.setIamPolicy` les modifie, et le journal en garde la trace.
+
+**Invitation et suspension** :
+- **Invitation** : un e-mail du backend porte un lien valable 72 h. Les liaisons ne sont posées qu'après la connexion de la personne et l'enregistrement de son second facteur.
+- **Suspension** : elle retire immédiatement toutes les liaisons, ferme les accès d'assistance en cours et révoque les sessions et les jetons délégués (agent IA, application mobile). Le compte client de la personne n'est pas touché.
+
+**Équipes.** À grande échelle, on n'attribue plus de rôles à des personnes mais à des **équipes** : des groupes d'exploitant, qui réutilisent `iam.groups`. Par exemple : « SRE Dakar » reçoit `roles/platform.sre` sur `platform/regions/dkr`. Entrer dans une équipe ou en sortir est un changement d'accès, soumis aux mêmes règles : audit, validation si l'équipe porte un rôle `2`, revue.
+
+**Automates.** Les tâches internes (rapprochements, facturation, robots d'exploitation) ont des **comptes de service d'exploitant**, avec des rôles exploitant ordinaires. Ils n'ont jamais d'élévation, jamais d'approbation, jamais de permission `D: c`.
+
+**Socle.** `iam.platform_owners` (nouveau nom de `iam.platform_admins` ; l'ancien reste lu) déclare les propriétaires, réconciliés comme aujourd'hui. Le back-office ne peut ni les suspendre ni changer leurs rôles.
+
+### 9. Ce que le client contrôle
+
+Le client garde la main sur ce que l'exploitant fait chez lui :
+
+- **Transparence** (existant) : chaque accès du personnel à ses données figure dans son journal, avec le nom, le motif et la permission.
+- **Approbation** (existant, ADR 0017) : pour agir chez lui, l'équipe lui demande un accès d'assistance.
+- **Politique d'organisation `constraints/operatorLocations`** (nouvelle) : le client limite les pays de résidence des personnes qui peuvent accéder à ses données (attribut `location`, §8). Les personnes hors liste ne peuvent pas agir chez lui, même par accès de secours.
+- **Clouds privés** : la frontière de §2, plus les habilitations exigées par le contrat (`clearances`).
+
+### 10. Conditions
+
+Le format des conditions reste celui de Google (expressions CEL). Le moteur ne gère aujourd'hui que l'expiration. On ajoute, dans cet ordre et seulement au besoin :
+
+1. `request.time` : expiration (existant ; élévations, revues) ;
+2. `principal.location`, `principal.clearances` : souveraineté (§9) ;
+3. `resource.region` : pour une ressource exploitant sans nœud propre.
+
+Une condition illisible fait toujours **refuser** (échec fermé, comme aujourd'hui).
+
+### 11. Migration
+
+1. **Catalogue et manifestes.** Les attributs (§4) sont ajoutés aux permissions existantes. Les permissions exploitant sont renommées par service ; les anciens noms deviennent des alias. Les routes passent sur les permissions découpées. `roles/platform.admin` reçoit toutes les nouvelles permissions : aucun droit ne change.
+2. **Hiérarchie.** Les régions et les clusters sont rattachés sous `platform/regions/…`. Les liaisons existantes restent sur `platform`.
+3. **Annuaire.** `iam.platform_admins` devient la liste des propriétaires ; `iam.platform_support` est repris dans l'annuaire avec `roles/platform.support`.
+4. **Garde-fous**, dans l'ordre : MFA, puis élévation, puis validation à deux. Chacun passe d'abord une semaine en mode « avertir seulement » : le journal note ce qui aurait été refusé.
+5. **Nettoyage.** Les alias `platform.*` et `roles/platform.admin` disparaissent. Les noms de §5 sont alors **figés**.
+
+### 12. Interfaces
+
+**Back-office** :
+- **Personnel** : annuaire, invitation, suspension, attributs.
+- **Équipes**.
+- **Rôles** : catalogue par service et par métier ; pour chaque rôle, ce qu'il permet, en clair.
+- **Mon accès** : éligibilités, bouton Activer.
+- **Demandes** : à approuver, et les miennes.
+- **Revues**.
+
+Une action impossible est **grisée avec sa raison** (`testIamPermissions`).
+
+**Application mobile** (ADR 0020) : approuver ou refuser une demande depuis une notification. Le reste se fait dans le back-office web en V1.
+
+**API** :
+- `GET/POST /admin/staff`, `PATCH /admin/staff/{id}`, `POST /admin/staff/{id}:suspend` ;
+- `GET/POST /admin/teams` ;
+- `GET/POST/PATCH/DELETE /admin/operator-roles` ;
+- `POST /admin/elevations` ;
+- `GET /admin/approvals`, `POST /admin/approvals/{id}:approve|:reject` ;
+- `GET/POST /admin/access-reviews`.
+
+**Agent IA** : il lit l'annuaire et les demandes. Il n'invite pas, ne change pas de rôle, n'élève pas et n'approuve pas (`opOut`).
+
+### 13. Lots
+
+| Lot | Contenu | Visible |
+|---|---|---|
+| 1 | Attributs des permissions, manifestes, tests d'étanchéité et de couverture, renommage par service avec alias, permissions découpées sur les routes | Rien ne change pour l'équipe |
+| 2 | Hiérarchie de l'exploitant (régions, clusters, frontière des clouds privés) | Rien encore |
+| 3 | Annuaire, invitation, suspension, rôles métier, pages Personnel et Rôles, audit | Créer et retirer du personnel |
+| 4 | MFA obligatoire pour l'exploitant | Second facteur exigé |
+| 5 | Élévation temporaire, page Mon accès | Les gestes `É` passent par Activer |
+| 6 | Validation à deux, page Demandes, approbation mobile | Les gestes `2` attendent un second |
+| 7 | Équipes et revues périodiques | Attribution par équipe, rappels |
+| 8 | Rôles sur mesure, attributs des personnes, `constraints/operatorLocations` | Souveraineté |
+
+Chaque lot teste, rôle par rôle, la liste exacte de ce qui est permis **et** de ce qui est refusé. Le lot 1 est le plus important : tout service ajouté ensuite entre par son manifeste.
+
+## Conséquences
+
+- **Un nouveau service** apporte son manifeste. Il hérite alors du catalogue, des garde-fous, de l'étanchéité, de la transparence envers les clients et des tests, sans toucher au moteur.
+- **Chaque geste du personnel** est rattaché à une permission précise, une personne ou une équipe nommée, une portée (région, cluster, cloud privé) et, s'il est sensible, un motif.
+- **Gestes graves** : un geste irréversible ou un accès au contenu d'un client demande toujours une activation limitée dans le temps, et souvent deux personnes.
+- **Clouds privés** : ils sont étanches par construction ; le personnel Bisorun n'y entre pas par héritage.
+- **Coût** : deux personnes au moins doivent pouvoir approuver ; le lot 1 touche toutes les routes `/admin` ; les noms de permissions de l'exploitant sont figés après la migration.
+
+## Questions ouvertes
+
+1. Combien de propriétaires en configuration ? Deux au moins, pour la validation à deux.
+2. Les seuils des crédits et ajustements : 50 000 XAF/XOF proposés.
+3. Les durées d'élévation (15 min, 1 h, 4 h) et la revue tous les 90 jours.
+4. Le changement de plan d'une organisation doit-il demander une validation à deux ?
+5. Les codes de région de la hiérarchie : reprendre ceux du catalogue des régions (ADR 0018) ?
