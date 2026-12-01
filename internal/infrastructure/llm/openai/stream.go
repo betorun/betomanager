@@ -60,11 +60,15 @@ func readSSE(r io.Reader, onData func([]byte) (bool, error)) error {
 
 // accumulator : reconstruit la réponse complète à partir des morceaux.
 // Les appels d'outils arrivent par index : id et nom au premier morceau,
-// arguments par fragments.
+// arguments par fragments. Gemini n'envoie pas d'index : chaque appel arrive
+// entier avec son id, et plusieurs appels parallèles se suivent ; ils sont
+// alors distingués par leur id (sinon leurs arguments seraient recollés).
 type accumulator struct {
 	text     strings.Builder
 	calls    map[int]*llm.ToolCall
 	args     map[int]*strings.Builder
+	byID     map[string]int
+	last     int
 	model    string
 	stop     llm.StopReason
 	usage    llm.Usage
@@ -72,7 +76,27 @@ type accumulator struct {
 }
 
 func newAccumulator() *accumulator {
-	return &accumulator{calls: map[int]*llm.ToolCall{}, args: map[int]*strings.Builder{}, stop: llm.StopUnknown}
+	return &accumulator{calls: map[int]*llm.ToolCall{}, args: map[int]*strings.Builder{},
+		byID: map[string]int{}, last: -1, stop: llm.StopUnknown}
+}
+
+// callIndex : position de l'appel dans la réponse. Index fourni : il fait foi.
+// Sans index : même id → même appel ; id nouveau → appel suivant ; sans id →
+// suite du dernier appel (fragment d'arguments).
+func (a *accumulator) callIndex(tc wireToolCall, pos int) int {
+	if tc.Index != nil {
+		return *tc.Index
+	}
+	if tc.ID != "" {
+		if i, ok := a.byID[tc.ID]; ok {
+			return i
+		}
+		return len(a.calls)
+	}
+	if a.last >= 0 {
+		return a.last
+	}
+	return pos
 }
 
 // add : intègre une trame ; rend le texte nouveau à transmettre.
@@ -90,21 +114,23 @@ func (a *accumulator) add(w wireResponse) string {
 			out += *ch.Delta.Content
 		}
 		for pos, tc := range ch.Delta.ToolCalls {
-			idx := pos
-			if tc.Index != nil {
-				idx = *tc.Index
-			}
+			idx := a.callIndex(tc, pos)
 			call, ok := a.calls[idx]
 			if !ok {
 				call = &llm.ToolCall{}
 				a.calls[idx] = call
 				a.args[idx] = &strings.Builder{}
 			}
+			a.last = idx
 			if tc.ID != "" {
 				call.ID = tc.ID
+				a.byID[tc.ID] = idx
 			}
 			if call.Name == "" {
 				call.Name = tc.Function.Name // envoyé au premier morceau seulement
+			}
+			if len(tc.ExtraContent) > 0 {
+				call.Extra = tc.ExtraContent
 			}
 			a.args[idx].WriteString(tc.Function.Arguments)
 		}

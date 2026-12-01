@@ -85,6 +85,9 @@ type wireToolCall struct {
 	ID       string       `json:"id,omitempty"`
 	Type     string       `json:"type,omitempty"`
 	Function wireFunction `json:"function"`
+	// ExtraContent : extension de Gemini (signature de réflexion), rendue
+	// telle quelle au tour suivant.
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
 }
 
 type wireMessage struct {
@@ -112,7 +115,7 @@ func (c *Client) body(req llm.Request, stream bool) ([]byte, error) {
 			}
 			for _, tc := range m.ToolCalls {
 				wm.ToolCalls = append(wm.ToolCalls, wireToolCall{
-					ID: tc.ID, Type: "function",
+					ID: tc.ID, Type: "function", ExtraContent: tc.Extra,
 					Function: wireFunction{Name: tc.Name, Arguments: string(tc.Arguments)},
 				})
 			}
@@ -375,7 +378,7 @@ func (c *Client) Generate(ctx context.Context, req llm.Request) (*llm.Response, 
 			id = "call_" + strconv.Itoa(i) // certains serveurs vLLM l'omettent
 		}
 		resp.Message.ToolCalls = append(resp.Message.ToolCalls, llm.ToolCall{
-			ID: id, Name: tc.Function.Name, Arguments: json.RawMessage(tc.Function.Arguments),
+			ID: id, Name: tc.Function.Name, Arguments: json.RawMessage(tc.Function.Arguments), Extra: tc.ExtraContent,
 		})
 	}
 	if err := c.finish(req, resp); err != nil {

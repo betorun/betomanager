@@ -56,6 +56,10 @@ type ToolCall struct {
 	ID        string
 	Name      string
 	Arguments json.RawMessage
+	// Extra : données opaques du fournisseur attachées à l'appel, à lui
+	// renvoyer telles quelles au tour suivant (Gemini 3 : signature de
+	// réflexion, exigée sinon 400). Jamais lues ni montrées.
+	Extra json.RawMessage
 }
 
 // ToolResult : réponse de l'outil, renvoyée au modèle. Content est une donnée,
