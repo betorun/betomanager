@@ -81,11 +81,13 @@ Machine de construction de la console : Docker. Pas le serveur 1 : next build
   s3.<domaine>              A       <IP1>    stockage des sites, pour static-edge
   edge.<domaine>            A       <IP2>    cible CNAME des domaines de sites
   *.sites.<domaine>         A       <IP2>    sites statiques (static-edge, cluster)
+  *.apps.<domaine>          A       <IP2>    conteneurs des clients (section 7 septies)
 
 Keycloak n'a aucun nom public, et n'en aura pas.
 
-Conteneurs des clients : <conteneur>-<projet>.<IP2>.sslip.io, sans enregistrement
-à créer. Leurs domaines personnalisés pointent vers <IP2>, comme ceux des sites
+Conteneurs des clients : <conteneur>-<projet>.apps.<domaine> en https (section
+7 septies) ; tant que APPS_DOMAIN est vide, <conteneur>-<projet>.<IP2>.sslip.io,
+sans enregistrement à créer. Leurs domaines personnalisés pointent vers <IP2>, comme ceux des sites
 (CNAME vers edge.<domaine>).
 
 PAS D'ENREGISTREMENT AAAA vers le serveur 1 tant que le réseau Docker n'a pas
@@ -591,6 +593,49 @@ Secours sans Tailscale : tunnel SSH et console sur le poste de l'opérateur.
 Connexion avec un compte de PLATFORM_ADMINS. Double authentification : code
 TOTP (les passkeys sont liées à l'adresse de la console des clients, pas à
 localhost). Le profil admin n'est pas démarré par « up -d » sans --profile.
+
+
+7 SEPTIES. ADRESSES DES CONTENEURS : *.apps.<domaine>
+-----------------------------------------------------
+
+Sans réglage, un conteneur reçoit <nom>-<projet>.<IP2>.sslip.io : IP du serveur 2
+visible, http, et dépendance à sslip.io. Avec APPS_DOMAIN, il reçoit
+<nom>-<projet>.apps.<domaine>, toujours en https, par UN certificat joker que
+Traefik sert par défaut (pas de certificat par conteneur, pas de limite Let's
+Encrypt). Le même émetteur DNS-01 sert au joker des sites (section 7 ter a).
+
+a) DNS chez OVH : *.apps.<domaine>  A  <IP2> (pas d'AAAA). Contrôle :
+     dig +short A test.apps.<domaine>          # <IP2>
+
+b) Clé d'API OVH limitée à la zone DNS du domaine (création sur
+   https://eu.api.ovh.com/createToken/, droits GET, POST, PUT et DELETE sur
+   /domain/zone/<domaine>/* seulement, durée illimitée). Les trois valeurs dans
+   des fichiers (nano, jamais en argument), sur le serveur 2 :
+
+     sudo kubectl -n cert-manager create secret generic ovh-dns-credentials \
+       --from-file=applicationKey=<fichier1> \
+       --from-file=applicationSecret=<fichier2> \
+       --from-file=applicationConsumerKey=<fichier3>
+     shred -u <fichier1> <fichier2> <fichier3>
+
+c) Webhook OVH et ClusterIssuer letsencrypt-dns :
+     sed 's/REMPLACER-DOMAINE/<domaine>/g' deploy/k8s/cert-manager-webhook-ovh.values.yaml > /tmp/ovh-values.yaml
+     sudo helm upgrade --install cert-manager-webhook-ovh cert-manager-webhook-ovh \
+       --repo https://aureq.github.io/cert-manager-webhook-ovh/ --version 0.9.19 \
+       --namespace cert-manager -f /tmp/ovh-values.yaml
+     sudo kubectl get clusterissuer letsencrypt-dns          # READY=True
+   (remplace cluster-issuer-dns.yaml, exemple Cloudflare, quand le DNS est chez OVH)
+
+d) Certificat joker et certificat par défaut de Traefik :
+     sed 's/REMPLACER-DOMAINE/<domaine>/g' deploy/k8s/apps-wildcard.yaml | sudo kubectl apply -f -
+     sudo kubectl -n kube-system get certificate apps-wildcard   # READY=True (1 à 3 min)
+     curl -sI https://nimportequoi.apps.<domaine> | head -1      # 404 de Traefik, en https valide
+
+e) Serveur 1 : APPS_DOMAIN=apps.<domaine> dans le coffre, puis start-prod.sh.
+   Les nouveaux conteneurs reçoivent l'adresse en https ; un conteneur existant
+   la reçoit à son prochain déploiement (son ancienne adresse sslip.io cesse
+   alors de répondre). Un projet d'un autre cluster (autre point d'entrée)
+   garde sslip.io.
 
 
 8. ADRESSE DES CLIENTS ET RATE LIMIT

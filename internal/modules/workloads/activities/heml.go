@@ -147,6 +147,9 @@ type InstallWorkloadInput struct {
 
 	// TLS
 	TLSEnabled bool
+	// IngressDefaultCert : https par le certificat joker par défaut du
+	// contrôleur (domaine des applications) ; ni cert-manager, ni Secret.
+	IngressDefaultCert bool
 
 	// Probes
 	HealthPath    string
@@ -401,8 +404,9 @@ func buildHelmValues(input InstallWorkloadInput) map[string]any {
 			"className": fallback(input.IngressClass, defaultIngressClass),
 			"host":      externalURL,
 			"tls": map[string]any{
-				"enabled":       input.TLSEnabled,
-				"clusterIssuer": defaultClusterIssuer,
+				"enabled":            input.TLSEnabled || input.IngressDefaultCert,
+				"clusterIssuer":      defaultClusterIssuer,
+				"defaultCertificate": input.IngressDefaultCert,
 			},
 		},
 		"customDomains":            customDomainValues(input.CustomRoutes, input.CustomDomains),

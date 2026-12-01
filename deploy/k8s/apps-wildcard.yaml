@@ -1,0 +1,39 @@
+# Adresses automatiques des conteneurs : <nom>-<projet>.apps.<domaine>, en https,
+# avec UN certificat joker (*.apps.<domaine>) servi par Traefik comme certificat
+# par défaut. Les Ingress des conteneurs déclarent tls sans secretName
+# (ingress.tls.defaultCertificate du chart standard-app) : ni cert-manager par
+# conteneur, ni limite Let's Encrypt de 50 certificats par semaine.
+#
+# Prérequis :
+#   - DNS : *.apps.<domaine>  A  <IP du serveur 2> (pas d'AAAA) ;
+#   - ClusterIssuer letsencrypt-dns (DNS-01, webhook OVH) :
+#     deploy/k8s/cert-manager-webhook-ovh.values.yaml, README.txt section 7 septies ;
+#   - API : KUBEMANAGER_KUBERNETES_APPS_DOMAIN=apps.<domaine> (APPS_DOMAIN du coffre).
+#
+# Appliquer (remplacer le domaine) :
+#   sed 's/REMPLACER-DOMAINE/bisocloud.com/g' apps-wildcard.yaml | sudo kubectl apply -f -
+#   sudo kubectl -n kube-system get certificate apps-wildcard     # READY=True
+#
+# Le TLSStore « default » doit être dans l'espace de son Secret (kube-system,
+# celui du Traefik de k3s) et être le SEUL TLSStore nommé default du cluster.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: apps-wildcard
+  namespace: kube-system
+spec:
+  secretName: apps-wildcard-tls
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-dns
+  dnsNames:
+    - "*.apps.REMPLACER-DOMAINE"
+---
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata:
+  name: default
+  namespace: kube-system
+spec:
+  defaultCertificate:
+    secretName: apps-wildcard-tls

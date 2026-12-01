@@ -1,0 +1,36 @@
+# Webhook OVH pour cert-manager (DNS-01) : crée le ClusterIssuer letsencrypt-dns
+# utilisé par les certificats joker *.apps.<domaine> (apps-wildcard.yaml) et
+# *.sites.<domaine> (static-edge.yaml). Remplace l'exemple Cloudflare de
+# cluster-issuer-dns.yaml quand le DNS du domaine est chez OVH.
+#
+# Chart : https://aureq.github.io/cert-manager-webhook-ovh/ (version 0.9.19).
+# Les clés OVH sont dans un Secret créé à part (README.txt section 7 septies b), jamais
+# dans ce fichier.
+#
+#   sed 's/REMPLACER-DOMAINE/bisocloud.com/g' cert-manager-webhook-ovh.values.yaml > /tmp/ovh-values.yaml
+#   sudo helm upgrade --install cert-manager-webhook-ovh cert-manager-webhook-ovh \
+#     --repo https://aureq.github.io/cert-manager-webhook-ovh/ --version 0.9.19 \
+#     --namespace cert-manager -f /tmp/ovh-values.yaml
+#   sudo kubectl get clusterissuer letsencrypt-dns      # READY=True
+groupName: acme.REMPLACER-DOMAINE
+certManager:
+  namespace: cert-manager
+  serviceAccountName: cert-manager
+issuers:
+  - name: letsencrypt-dns
+    create: true
+    kind: ClusterIssuer
+    acmeServerUrl: https://acme-v02.api.letsencrypt.org/directory
+    email: ops@REMPLACER-DOMAINE
+    ovhEndpointName: ovh-eu
+    ovhAuthenticationMethod: application
+    ovhAuthenticationRef:
+      applicationKeyRef:
+        name: ovh-dns-credentials
+        key: applicationKey
+      applicationSecretRef:
+        name: ovh-dns-credentials
+        key: applicationSecret
+      applicationConsumerKeyRef:
+        name: ovh-dns-credentials
+        key: applicationConsumerKey
