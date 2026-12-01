@@ -125,3 +125,35 @@ func TestDeploy_UsesProjectClusterSettings(t *testing.T) {
 	_, err = s.Deploy(context.Background(), createRequest(func(r *domain.CreateWorkloadRequest) { r.ProjectID, r.Name = project.String(), "third" }))
 	assert.Error(t, err)
 }
+
+// Domaine des applications : <nom>-<projet>.<apps_domain>, toujours en https
+// (certificat joker par défaut), même si TLS n'est pas demandé. Un projet
+// d'un autre cluster (autre point d'entrée) garde sslip.io.
+func TestPublicRoute_AppsDomain(t *testing.T) {
+	saved := configs.AppConfig
+	defer func() { configs.AppConfig = saved }()
+	project := uuid.MustParse("37f62891-bdce-40b1-be27-833c1fea931c")
+	configs.AppConfig.Vps.AdressIp = "5.196.223.196"
+	configs.AppConfig.Kubernetes.AppsDomain = " apps.bisocloud.com. "
+	s := &WorkloadService{}
+
+	r := publicRoute("web", project, false, s.configProfile())
+	assert.Equal(t, "web-37f628.apps.bisocloud.com", r.Host)
+	assert.Equal(t, "https://web-37f628.apps.bisocloud.com", r.URL)
+	assert.True(t, r.DefaultCert)
+
+	same, other := uuid.New(), uuid.New()
+	s.Clusters = fakeClusterSettings{by: map[uuid.UUID]k8sprovider.Settings{
+		same:  {IngressTarget: "5.196.223.196"},
+		other: {IngressTarget: "198.51.100.7"},
+	}}
+	p, err := s.profileFor(context.Background(), same)
+	require.NoError(t, err)
+	assert.Equal(t, "apps.bisocloud.com", p.AppsDomain, "même point d'entrée")
+	p, err = s.profileFor(context.Background(), other)
+	require.NoError(t, err)
+	assert.Empty(t, p.AppsDomain, "autre cluster : sslip.io")
+	r = publicRoute("web", other, false, p)
+	assert.Equal(t, "web-"+other.String()[:6]+".198.51.100.7.sslip.io", r.Host)
+	assert.False(t, r.DefaultCert)
+}

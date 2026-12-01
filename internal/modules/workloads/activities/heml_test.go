@@ -113,3 +113,18 @@ func TestBuildHelmValues_WorkerHealthCommand(t *testing.T) {
 	v = buildHelmValues(InstallWorkloadInput{ReleaseName: "worker", Process: ProcessSpec{Kind: "worker"}})
 	assert.Equal(t, false, v["probes"].(map[string]any)["liveness"].(map[string]any)["enabled"])
 }
+
+// Domaine des applications : https par le certificat joker par défaut, même
+// sans TLS demandé ; sinon, TLS tel que demandé, par cert-manager.
+func TestBuildHelmValues_IngressDefaultCertificate(t *testing.T) {
+	tls := func(in InstallWorkloadInput) map[string]any {
+		return buildHelmValues(in)["ingress"].(map[string]any)["tls"].(map[string]any)
+	}
+	got := tls(InstallWorkloadInput{ReleaseName: "api", ExternalURL: "api-37f628.apps.bisocloud.com", IngressDefaultCert: true})
+	assert.Equal(t, true, got["enabled"])
+	assert.Equal(t, true, got["defaultCertificate"])
+
+	got = tls(InstallWorkloadInput{ReleaseName: "api", ExternalURL: "api-37f628.1.2.3.4.sslip.io"})
+	assert.Equal(t, false, got["enabled"])
+	assert.Equal(t, false, got["defaultCertificate"])
+}

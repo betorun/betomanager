@@ -18,6 +18,8 @@ type profile struct {
 	// PublicIP : IPv4 des adresses automatiques <nom>-<projet>.<ip>.sslip.io
 	// (vide : pas d'adresse automatique).
 	PublicIP string
+	// AppsDomain : domaine des adresses automatiques (vide : sslip.io).
+	AppsDomain string
 	// Target : cible des domaines personnalisés (IPv4 ou nom DNS).
 	Target string
 	// StorageClass : classe des disques des nouveaux conteneurs (vide : celle
@@ -31,6 +33,7 @@ func (s *WorkloadService) configProfile() profile {
 		IngressClass:     configs.AppConfig.Kubernetes.IngressClass,
 		IngressNamespace: configs.AppConfig.Kubernetes.IngressNamespace,
 		PublicIP:         strings.TrimSpace(configs.AppConfig.Vps.AdressIp),
+		AppsDomain:       strings.Trim(strings.TrimSpace(configs.AppConfig.Kubernetes.AppsDomain), "."),
 	}
 	if s.DomainCfg != nil {
 		p.Target = s.DomainCfg.Target
@@ -75,6 +78,11 @@ func (s *WorkloadService) profileFor(ctx context.Context, project uuid.UUID) (pr
 				}
 			}
 		}
+	}
+	// Le joker *.<apps_domain> pointe vers le point d'entrée de la
+	// configuration : un autre cluster garde les adresses sslip.io.
+	if p.AppsDomain != "" && p.PublicIP != strings.TrimSpace(configs.AppConfig.Vps.AdressIp) {
+		p.AppsDomain = ""
 	}
 	return p, nil
 }
