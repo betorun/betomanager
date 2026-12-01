@@ -51,6 +51,10 @@ ingress:
     clusterIssuer: "letsencrypt-prod"
     # secretName : si fourni, utilise un Secret TLS existant (pas de cert-manager).
     secretName: ""
+    # defaultCertificate : hôte sous le domaine des applications ; Traefik le
+    # sert avec son certificat par défaut (joker *.apps.<domaine>, TLSStore
+    # default) : ni cert-manager, ni Secret dans l'espace du projet.
+    defaultCertificate: false
   # Sous Traefik uniquement (className: traefik). Plafond des corps de requête,
   # équivalent du proxy-body-size de nginx, par le middleware buffering ; 0 : pas
   # de plafond ni de middleware.

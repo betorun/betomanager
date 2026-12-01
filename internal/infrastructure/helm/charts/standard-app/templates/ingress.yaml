@@ -8,7 +8,7 @@ metadata:
     {{- include "standard-app.labels" . | nindent 4 }}
   annotations:
     {{- include "standard-app.ingressClassAnnotations" (dict "root" . "tls" .Values.ingress.tls.enabled) | nindent 4 }}
-    {{- if and .Values.ingress.tls.enabled .Values.ingress.tls.clusterIssuer }}
+    {{- if and .Values.ingress.tls.enabled .Values.ingress.tls.clusterIssuer (not .Values.ingress.tls.defaultCertificate) }}
     # cert-manager auto-provisionne le cert Let's Encrypt depuis ce ClusterIssuer.
     cert-manager.io/cluster-issuer: {{ .Values.ingress.tls.clusterIssuer | quote }}
     {{- end }}
@@ -19,7 +19,9 @@ spec:
   tls:
     - hosts:
         - {{ .Values.ingress.host | quote }}
+      {{- if not .Values.ingress.tls.defaultCertificate }}
       secretName: {{ .Values.ingress.tls.secretName | default (printf "%s-tls" .Release.Name) | quote }}
+      {{- end }}
   {{- end }}
 
   rules:
