@@ -57,6 +57,10 @@ type BootstrapStatusResponse struct {
 	Bootstrapped      bool    `json:"bootstrapped"`
 	RequiresBootstrap bool    `json:"requires_bootstrap"`
 	InternalUserID    *string `json:"internal_user_id,omitempty"`
+	// NeverBootstrapped : aucun projet n'a jamais été préparé pour ce compte
+	// (première connexion) ; la console le prépare alors sans formulaire.
+	// Faux après la suppression d'un projet : le formulaire reprend la main.
+	NeverBootstrapped bool `json:"never_bootstrapped,omitempty"`
 	// KeycloakUserID : usage interne, jamais exposé (annuaire invisible).
 	KeycloakUserID   string      `json:"-"`
 	Email            string      `json:"email,omitempty"`

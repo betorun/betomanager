@@ -81,8 +81,10 @@ func newAccumulator() *accumulator {
 }
 
 // callIndex : position de l'appel dans la réponse. Index fourni : il fait foi.
-// Sans index : même id → même appel ; id nouveau → appel suivant ; sans id →
-// suite du dernier appel (fragment d'arguments).
+// Sans index : même id → même appel ; id nouveau → appel suivant. Sans id ni
+// index, seul le premier élément d'un morceau peut prolonger le dernier appel
+// (fragment d'arguments), et seulement s'il ne porte pas un nouveau nom ; les
+// éléments suivants du même morceau sont des appels distincts.
 func (a *accumulator) callIndex(tc wireToolCall, pos int) int {
 	if tc.Index != nil {
 		return *tc.Index
@@ -91,12 +93,26 @@ func (a *accumulator) callIndex(tc wireToolCall, pos int) int {
 		if i, ok := a.byID[tc.ID]; ok {
 			return i
 		}
-		return len(a.calls)
+		return a.next()
 	}
-	if a.last >= 0 {
-		return a.last
+	if pos == 0 && a.last >= 0 {
+		if tc.Function.Name == "" || a.calls[a.last].Name == "" {
+			return a.last
+		}
 	}
-	return pos
+	return a.next()
+}
+
+// next : premier index libre après tous ceux déjà vus (les index fournis
+// peuvent être clairsemés).
+func (a *accumulator) next() int {
+	n := 0
+	for i := range a.calls {
+		if i >= n {
+			n = i + 1
+		}
+	}
+	return n
 }
 
 // add : intègre une trame ; rend le texte nouveau à transmettre.
@@ -129,7 +145,7 @@ func (a *accumulator) add(w wireResponse) string {
 			if call.Name == "" {
 				call.Name = tc.Function.Name // envoyé au premier morceau seulement
 			}
-			if len(tc.ExtraContent) > 0 {
+			if len(tc.ExtraContent) > 0 && string(tc.ExtraContent) != "null" {
 				call.Extra = tc.ExtraContent
 			}
 			a.args[idx].WriteString(tc.Function.Arguments)
