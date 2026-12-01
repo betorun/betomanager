@@ -158,6 +158,9 @@ x-app-env: &app-env
   KUBEMANAGER_KUBERNETES_INGRESS_CLASS: traefik
   KUBEMANAGER_KUBERNETES_INGRESS_NAMESPACE: kube-system
   KUBEMANAGER_KUBERNETES_INGRESS_TARGET: ${SERVER2_IP:?}
+  # Adresses automatiques des conteneurs <nom>-<projet>.<APPS_DOMAIN>, en https
+  # (joker deploy/k8s/apps-wildcard.yaml) ; vide : <nom>-<projet>.<IP2>.sslip.io.
+  KUBEMANAGER_KUBERNETES_APPS_DOMAIN: ${APPS_DOMAIN:-}
   KUBEMANAGER_KUBERNETES_CLUSTER_ID: ${CLUSTER_ID:-}
   # Image du watcher posé par « Préparer le cluster » (back-office, Clusters).
   KUBEMANAGER_KUBERNETES_AGENT_IMAGE: ${WATCHER_IMAGE:-}

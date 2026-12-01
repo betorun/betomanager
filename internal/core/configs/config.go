@@ -732,6 +732,11 @@ type KubernetesConfig struct {
 	// IngressTarget : nom ou adresse vers laquelle les domaines personnalisés
 	// doivent pointer (défaut : vps_ip).
 	IngressTarget string `mapstructure:"ingress_target"`
+	// AppsDomain : domaine des adresses automatiques des conteneurs
+	// (<nom>-<projet>.<apps_domain>, toujours en https, certificat joker par
+	// défaut de Traefik : deploy/k8s/apps-wildcard.yaml). Vide : adresses
+	// <nom>-<projet>.<ip>.sslip.io (développement).
+	AppsDomain string `mapstructure:"apps_domain"`
 	// DomainDNSServer : résolveurs (hôte:port, séparés par des virgules) des
 	// vérifications de domaine ; vide : 1.1.1.1 puis 8.8.8.8 ; « system » :
 	// celui de la machine (cache négatif possible).

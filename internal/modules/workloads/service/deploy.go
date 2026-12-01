@@ -908,8 +908,9 @@ func (s *WorkloadService) deployInput(w *domain.Workload, spec domain.CreateWork
 		PDBEnabled: spec.PDBEnabled, TLSEnabled: spec.TLSEnabled, HealthPath: spec.HealthPath, ReadinessPath: spec.ReadinessPath,
 		StartupTimeoutSeconds: spec.StartupTimeoutSeconds,
 		ExternalHost:          route.Host, IngressClass: route.IngressClass, IngressNamespace: route.IngressNamespace,
-		Identity:      s.currentIdentity(w),
-		PlatformImage: s.Registry != nil && registry.IsPlatformImage(s.Registry.Host, w.Image),
+		IngressDefaultCert: route.DefaultCert,
+		Identity:           s.currentIdentity(w),
+		PlatformImage:      s.Registry != nil && registry.IsPlatformImage(s.Registry.Host, w.Image),
 	}
 	if a := spec.Autoscaling; a != nil && a.Enabled {
 		in.AutoscalingEnabled, in.AutoscalingMin, in.AutoscalingMax = true, a.MinReplicas, a.MaxReplicas
@@ -944,8 +945,11 @@ func (s *WorkloadService) currentEnv(ctx context.Context, w *domain.Workload) (m
 
 // route : exposition publique d'un workload.
 type route struct {
-	Host             string // vide : pas d'ingress
-	URL              string // enregistrée avec le workload, affichée à l'utilisateur
+	Host string // vide : pas d'ingress
+	URL  string // enregistrée avec le workload, affichée à l'utilisateur
+	// DefaultCert : hôte sous le domaine des applications, servi en https
+	// avec le certificat joker par défaut du contrôleur (pas de cert-manager).
+	DefaultCert      bool
 	IngressClass     string
 	IngressNamespace string
 }
@@ -1072,6 +1076,12 @@ func processPorts(ports []domain.ExtraPort) []activities.NamedPort {
 
 func publicRoute(name string, projectID uuid.UUID, tls bool, prof profile) route {
 	r := route{IngressClass: prof.IngressClass, IngressNamespace: prof.IngressNamespace}
+	prefix := name + "-" + projectID.String()[:publicRouteProjectIDLen]
+	if prof.AppsDomain != "" {
+		r.Host, r.DefaultCert = prefix+"."+prof.AppsDomain, true
+		r.URL = schemeHTTPS + "://" + r.Host
+		return r
+	}
 	ip := prof.PublicIP
 	if ip == "" {
 		return r

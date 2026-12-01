@@ -71,6 +71,9 @@ type DeployWorkloadInput struct {
 	// PDB + TLS
 	PDBEnabled bool
 	TLSEnabled bool
+	// IngressDefaultCert : adresse sous le domaine des applications, en https
+	// avec le certificat joker par défaut du contrôleur d'ingress.
+	IngressDefaultCert bool
 
 	// Probes
 	HealthPath    string
@@ -196,6 +199,7 @@ func DeployWorkloadWorkflow(ctx workflow.Context, input DeployWorkloadInput) err
 		AutoscalingTargetCPU:  input.AutoscalingTargetCPU,
 		PDBEnabled:            input.PDBEnabled,
 		TLSEnabled:            input.TLSEnabled,
+		IngressDefaultCert:    input.IngressDefaultCert,
 		HealthPath:            input.HealthPath,
 		ReadinessPath:         input.ReadinessPath,
 		StartupTimeoutSeconds: input.StartupTimeoutSeconds,
