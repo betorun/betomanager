@@ -17,6 +17,7 @@ import (
 
 	"github.com/thekrauss/kubemanager/internal/core/background"
 	"github.com/thekrauss/kubemanager/internal/core/cache"
+	"github.com/thekrauss/kubemanager/internal/core/country"
 	"github.com/thekrauss/kubemanager/internal/modules/auth/domain"
 	authrepos "github.com/thekrauss/kubemanager/internal/modules/auth/repository"
 	keycloakadmin "github.com/thekrauss/kubemanager/internal/modules/identity/keycloak"
@@ -27,11 +28,14 @@ import (
 
 var _ = cache.ErrCacheMiss // évite la suppression auto de l'import si plus utilisé directement
 
+// DefaultBootstrapProjectName : projet initial quand la préparation du compte
+// ne donne pas de nom (la console l'envoie traduit ; ceci est le repli).
+const DefaultBootstrapProjectName = "Mon premier projet"
+
 var (
 	ErrIdentityServiceUnavailable = errors.New("identity service unavailable")
 	ErrRegisterInputInvalid       = errors.New("invalid register payload")
 	ErrBootstrapInputInvalid      = errors.New("invalid bootstrap payload")
-	ErrBootstrapProjectRequired   = errors.New("project_name is required for initial bootstrap")
 	ErrEmailNotVerified           = errors.New("email address not verified — check your inbox")
 	ErrInvalidState               = errors.New("invalid or expired oauth state token")
 	ErrUnknownProvider            = errors.New("unknown social provider — accepted: google, github")
@@ -239,9 +243,16 @@ func (s *service) Bootstrap(ctx context.Context, principal BootstrapPrincipal, r
 	email := firstNonEmpty(normalizeEmail(principal.Email), normalizeEmail(keycloakUser.Email))
 	fullName := firstNonEmpty(strings.TrimSpace(req.FullName), strings.TrimSpace(keycloakUser.FullName), deriveDisplayName(email))
 	phoneNumber := firstNonEmpty(strings.TrimSpace(req.PhoneNumber), strings.TrimSpace(keycloakUser.PhoneNumber))
-	country := normalizeCountry(req.Country)
-	if country == "" { // pays donné à l'inscription, gardé dans l'annuaire
-		country = keycloakUser.Country
+	// Code ISO à deux lettres (colonne CHAR(2)) : un nom de pays saisi en
+	// clair (« Cameroun ») est refusé en 400, pas écrit puis rejeté en 500.
+	countryCode, err := country.Parse(req.Country)
+	if err != nil {
+		return nil, err
+	}
+	if countryCode == "" { // pays donné à l'inscription, gardé dans l'annuaire
+		if cc := country.Normalize(keycloakUser.Country); country.Valid(cc) {
+			countryCode = cc
+		}
 	}
 	user, err := s.users.FindByKeycloakUserID(ctx, keycloakUserID)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -249,13 +260,13 @@ func (s *service) Bootstrap(ctx context.Context, principal BootstrapPrincipal, r
 	}
 	created := false
 	if user == nil {
-		user, err = s.createBootstrapUser(ctx, keycloakUserID, email, fullName, phoneNumber, country, now)
+		user, err = s.createBootstrapUser(ctx, keycloakUserID, email, fullName, phoneNumber, countryCode, now)
 		if err != nil {
 			return nil, err
 		}
 		created = true
 	} else {
-		mutated, err := s.repairBootstrapUser(ctx, user, email, fullName, phoneNumber, country, now)
+		mutated, err := s.repairBootstrapUser(ctx, user, email, fullName, phoneNumber, countryCode, now)
 		if err != nil {
 			return nil, err
 		}
@@ -398,9 +409,11 @@ func (s *service) ensureProject(ctx context.Context, user *domain.User, req iden
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil, false, err
 	}
+	// Sans nom (préparation silencieuse après une connexion Google ou GitHub) :
+	// nom par défaut, renommable ensuite depuis la console.
 	projectName := strings.TrimSpace(req.ProjectName)
 	if projectName == "" {
-		return nil, nil, false, ErrBootstrapProjectRequired
+		projectName = DefaultBootstrapProjectName
 	}
 	projectResp, err := s.projects.CreateProject(ctx, projectsTypes.CreateProjectRequest{
 		Name: projectName, Description: strings.TrimSpace(req.ProjectDescription),
@@ -451,8 +464,7 @@ func derefString(v *string) string {
 	}
 	return strings.TrimSpace(*v)
 }
-func normalizeEmail(v string) string   { return strings.ToLower(strings.TrimSpace(v)) }
-func normalizeCountry(v string) string { return strings.ToUpper(strings.TrimSpace(v)) }
+func normalizeEmail(v string) string { return strings.ToLower(strings.TrimSpace(v)) }
 
 func firstNonEmpty(vals ...string) string {
 	for _, v := range vals {
