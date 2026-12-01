@@ -218,6 +218,37 @@ func TestCallback_State(t *testing.T) {
 	require.ErrorIs(t, err, domain.ErrStateInvalid, "usage unique")
 }
 
+// Application déjà autorisée (connexion avec GitHub, mise à jour) : GitHub
+// revient sans code. La console est envoyée vers l'autorisation, puis le
+// retour avec code et sans installation_id termine la liaison.
+func TestCallback_WithoutCodeAsksAuthorization(t *testing.T) {
+	s, repo, _ := newService(t, githubWith(`{"installations":[{"id":1,"account":{"login":"betorun","type":"Organization"}}]}`), true)
+	project, user := uuid.New(), uuid.New()
+	res, err := s.Callback(context.Background(), user, "user:x",
+		domain.CallbackRequest{State: stateFor(t, s, project, user), InstallationID: 1, SetupAction: "update"})
+	require.NoError(t, err)
+	require.Equal(t, domain.CallbackAuthorize, res.Status)
+	require.Contains(t, res.URL, "/login/oauth/authorize?client_id=c&state=")
+	assert.Empty(t, repo.saved)
+
+	_, next, ok := strings.Cut(res.URL, "state=")
+	require.True(t, ok)
+	// Pas de boucle : un second retour sans code avec ce nouvel état échoue.
+	_, err = s.Callback(context.Background(), user, "user:x", domain.CallbackRequest{State: next})
+	require.ErrorIs(t, err, domain.ErrCodeRequired)
+
+	// Parcours normal : nouvel état, retour avec code, installation reprise de l'état.
+	res, err = s.Callback(context.Background(), user, "user:x",
+		domain.CallbackRequest{State: stateFor(t, s, project, user), InstallationID: 1})
+	require.NoError(t, err)
+	_, next, _ = strings.Cut(res.URL, "state=")
+	res, err = s.Callback(context.Background(), user, "user:x", domain.CallbackRequest{State: next, Code: "c"})
+	require.NoError(t, err)
+	assert.Equal(t, domain.CallbackLinked, res.Status)
+	require.Len(t, repo.saved, 1)
+	assert.Equal(t, int64(1), repo.saved[0].InstallationID)
+}
+
 func TestCallback_PermissionLostMeanwhile(t *testing.T) {
 	s, repo, _ := newService(t, githubWith(`{"installations":[{"id":1,"account":{"login":"awa"}}]}`), false)
 	project, user := uuid.New(), uuid.New()

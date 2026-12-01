@@ -117,6 +117,9 @@ func apiError(err error, notAccessible error) error {
 type installState struct {
 	User    uuid.UUID `json:"user"`
 	Project uuid.UUID `json:"project"`
+	// Installation : celle annoncée avant l'étape d'autorisation (retour sans
+	// code). Simple indication, vérifiée comme celle du navigateur.
+	Installation int64 `json:"installation,omitempty"`
 }
 
 func stateKey(state string) string {
@@ -130,19 +133,28 @@ func (s *Service) InstallURL(ctx context.Context, project, user uuid.UUID) (*dom
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	raw := make([]byte, stateBytes)
-	if _, err := rand.Read(raw); err != nil {
-		return nil, err
-	}
-	state := base64.RawURLEncoding.EncodeToString(raw)
-	value, err := json.Marshal(installState{User: user, Project: project})
+	state, err := s.newState(ctx, installState{User: user, Project: project})
 	if err != nil {
 		return nil, err
 	}
-	if err := s.State.SetValue(ctx, stateKey(state), string(value), stateTTL); err != nil {
-		return nil, domain.ErrUnavailable
-	}
 	return &domain.URLResponse{URL: s.Client.InstallURL(state)}, nil
+}
+
+// newState : état aléatoire à usage unique, gardé côté serveur.
+func (s *Service) newState(ctx context.Context, st installState) (string, error) {
+	raw := make([]byte, stateBytes)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	state := base64.RawURLEncoding.EncodeToString(raw)
+	value, err := json.Marshal(st)
+	if err != nil {
+		return "", err
+	}
+	if err := s.State.SetValue(ctx, stateKey(state), string(value), stateTTL); err != nil {
+		return "", domain.ErrUnavailable
+	}
+	return state, nil
 }
 
 // Callback : retour de GitHub. installation_id vient du navigateur et ne prouve
@@ -185,16 +197,31 @@ func (s *Service) Callback(ctx context.Context, user uuid.UUID, caller iam.Princ
 		return res, nil
 	}
 	if in.InstallationID <= 0 {
+		in.InstallationID = st.Installation // retour de l'étape d'autorisation
+	}
+	if in.InstallationID <= 0 {
 		return nil, domain.ErrInstallationDenied
 	}
 	if in.Code == "" {
-		return nil, domain.ErrCodeRequired
+		// GitHub ne redemande pas l'autorisation à qui l'a déjà donnée (connexion
+		// avec GitHub, installation mise à jour) : il revient sans code. On la
+		// demande explicitement, avec un nouvel état qui garde l'installation.
+		if st.Installation > 0 {
+			return nil, domain.ErrCodeRequired // déjà passé par là : pas de boucle
+		}
+		next, err := s.newState(ctx, installState{User: st.User, Project: st.Project, Installation: in.InstallationID})
+		if err != nil {
+			return nil, err
+		}
+		res.Status, res.URL = domain.CallbackAuthorize, s.Client.AuthorizeURL(next)
+		return res, nil
 	}
 	userToken, err := s.Client.ExchangeCode(ctx, in.Code)
 	if err != nil {
 		if errors.Is(err, client.ErrUnavailable) {
 			return nil, domain.ErrUnavailable
 		}
+		s.Logger.Warnw("github code exchange refused", "error", err.Error(), "user", user)
 		return nil, domain.ErrCodeRequired
 	}
 	found, err := s.Client.UserInstallation(ctx, userToken, in.InstallationID)
