@@ -90,6 +90,13 @@ func (c *Client) appJWT() (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(c.key)
 }
 
+// AuthorizeURL : autorisation OAuth de l'application. Sans redirect_uri, GitHub
+// revient sur la PREMIÈRE adresse de retour déclarée : celle de la console
+// (/integrations/github/callback), à garder en tête de liste.
+func (c *Client) AuthorizeURL(state string) string {
+	return c.cfg.WebURL + "/login/oauth/authorize?client_id=" + url.QueryEscape(c.cfg.ClientID) + "&state=" + url.QueryEscape(state)
+}
+
 // InstallURL : page de GitHub où installer l'application.
 func (c *Client) InstallURL(state string) string {
 	return c.cfg.WebURL + "/apps/" + url.PathEscape(c.cfg.Slug) + "/installations/new?state=" + url.QueryEscape(state)
@@ -215,8 +222,11 @@ func (c *Client) ExchangeCode(ctx context.Context, code string) (string, error) 
 		AccessToken string `json:"access_token"`
 		Error       string `json:"error"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponse)).Decode(&out); err != nil || out.Error != "" || out.AccessToken == "" {
-		return "", ErrBadCode
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponse)).Decode(&out); err != nil {
+		return "", fmt.Errorf("%w: unreadable response (%d)", ErrBadCode, resp.StatusCode)
+	}
+	if out.Error != "" || out.AccessToken == "" {
+		return "", fmt.Errorf("%w: %q", ErrBadCode, out.Error) // code GitHub, jamais le jeton
 	}
 	return out.AccessToken, nil
 }

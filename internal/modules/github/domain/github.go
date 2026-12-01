@@ -23,6 +23,10 @@ const (
 const (
 	CallbackLinked    = "linked"
 	CallbackRequested = "requested" // demande envoyée au propriétaire de l'organisation
+	// CallbackAuthorize : GitHub est revenu sans code (application déjà
+	// autorisée, installation mise à jour) ; la console ouvre URL pour obtenir
+	// l'autorisation, puis revient sur la même page de retour.
+	CallbackAuthorize = "authorize"
 )
 
 var (
@@ -112,8 +116,10 @@ type CallbackRequest struct {
 
 // CallbackResponse : résultat du retour de GitHub.
 type CallbackResponse struct {
-	Status       string        `json:"status"`
-	ProjectID    string        `json:"project_id"`
+	Status    string `json:"status"`
+	ProjectID string `json:"project_id"`
+	// URL : autorisation GitHub à ouvrir (statut authorize seulement).
+	URL          string        `json:"url,omitempty"`
 	Installation *Installation `json:"installation,omitempty"`
 }
 
