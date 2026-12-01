@@ -101,6 +101,9 @@ func (a *App) initDomainLayers() error {
 			SocialRedirectURI: a.Config.Keycloak.SocialRedirectURI,
 			Cache:             a.AuthCache,
 			StateStore:        a.Cache, // Redis : cross-instance OK (fix H9)
+			HasOrganization: func(ctx context.Context, userID uuid.UUID) (bool, error) {
+				return orgRepo.HasPersonal(ctx, a.DB, userID)
+			},
 		}
 		if err := a.authDeps(&deps); err != nil {
 			return err
