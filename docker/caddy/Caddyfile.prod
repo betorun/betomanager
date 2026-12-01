@@ -35,7 +35,8 @@
 		path /en /en/*
 		path /_next/* /i18n/* /icons/* /logos/* /offline /api/csp-report
 		path /robots.txt /sitemap.xml /manifest.webmanifest /icon.svg /sw.js /favicon.ico
-		path /opengraph-image* /twitter-image*
+		# Images de partage (Open Graph) des pages publiques.
+		path /og /og/*
 	}
 	@console {
 		path /api/* /auth /auth/* /sign-in /sign-in/* /register /register/* /forgot-password /forgot-password/*
