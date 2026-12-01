@@ -223,7 +223,7 @@ func (c *Client) ExchangeCode(ctx context.Context, code string) (string, error) 
 		Error       string `json:"error"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponse)).Decode(&out); err != nil {
-		return "", fmt.Errorf("%w: unreadable response (%d)", ErrBadCode, resp.StatusCode)
+		return "", fmt.Errorf("%w: %d", ErrBadCode, resp.StatusCode) // réponse illisible
 	}
 	if out.Error != "" || out.AccessToken == "" {
 		return "", fmt.Errorf("%w: %q", ErrBadCode, out.Error) // code GitHub, jamais le jeton
