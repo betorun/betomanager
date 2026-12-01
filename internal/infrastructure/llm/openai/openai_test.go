@@ -231,3 +231,59 @@ func TestToolResultsAndToolChoiceOnTheWire(t *testing.T) {
 		t.Fatalf("tool_choice = %v", got["tool_choice"])
 	}
 }
+
+// Gemini (API compatible OpenAI) : appels parallèles sans index, chacun entier
+// dans son morceau avec son id, plus une signature de réflexion (extra_content)
+// à renvoyer au tour suivant. Avant : les deux appels étaient recollés en
+// « {}{} » (malformed_output) et la signature perdue (400 au tour suivant).
+func TestStreamGeminiParallelCallsAndSignature(t *testing.T) {
+	listTool := llm.Tool{Name: "list_github_accounts", Description: "comptes", Parameters: json.RawMessage(`{"type":"object","properties":{}}`)}
+	const sig = `{"google":{"thought_signature":"c2lnbmF0dXJl"}}`
+	stream := `data: {"choices":[{"delta":{"role":"assistant","tool_calls":[{"extra_content":` + sig + `,"function":{"arguments":"{}","name":"list_github_accounts"},"id":"call_a","type":"function"}]}}]}` + "\n\n" +
+		`data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"{\"workload\":\"web\"}","name":"get_status"},"id":"call_b","type":"function"}]}}]}` + "\n\n" +
+		`data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}` + "\n\n" +
+		"data: [DONE]\n\n"
+	var bodies []map[string]any
+	c := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		var b map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		bodies = append(bodies, b)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, stream)
+	})
+	req := baseReq()
+	req.Tools = append(req.Tools, listTool)
+	var done *llm.Response
+	for ev, err := range c.Stream(context.Background(), req) {
+		if err != nil {
+			t.Fatalf("flux : %v", err)
+		}
+		if ev.Kind == llm.EventDone {
+			done = ev.Response
+		}
+	}
+	calls := done.Message.ToolCalls
+	if len(calls) != 2 || calls[0].Name != "list_github_accounts" || string(calls[0].Arguments) != `{}` ||
+		calls[1].Name != "get_status" || string(calls[1].Arguments) != `{"workload":"web"}` {
+		t.Fatalf("appels = %+v", calls)
+	}
+	if string(calls[0].Extra) != sig || len(calls[1].Extra) != 0 {
+		t.Fatalf("signature = %q / %q", calls[0].Extra, calls[1].Extra)
+	}
+
+	// Tour suivant : la signature repart telle quelle avec l'appel.
+	req.Messages = append(req.Messages, done.Message,
+		llm.Message{Role: llm.RoleTool, ToolResult: &llm.ToolResult{CallID: "call_a", Content: "[]"}},
+		llm.Message{Role: llm.RoleTool, ToolResult: &llm.ToolResult{CallID: "call_b", Content: "ok"}})
+	for range c.Stream(context.Background(), req) {
+	}
+	asst := bodies[1]["messages"].([]any)[2].(map[string]any)
+	tc := asst["tool_calls"].([]any)[0].(map[string]any)
+	got, _ := json.Marshal(tc["extra_content"])
+	if string(got) != sig {
+		t.Fatalf("extra_content renvoyé = %s", got)
+	}
+	if _, ok := asst["tool_calls"].([]any)[1].(map[string]any)["extra_content"]; ok {
+		t.Fatal("extra_content inventé pour un appel qui n'en avait pas")
+	}
+}
