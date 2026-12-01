@@ -100,7 +100,7 @@ func (h *Controller) Tools(c *gin.Context) (*ToolsResponse, error) {
 			wanted = append(wanted, perm)
 		}
 	}
-	granted, err := h.IAM.TestPermissions(c.Request.Context(), p, iam.Platform, append(wanted, iam.PlatformOperatorUse))
+	granted, err := h.IAM.TestPermissions(c.Request.Context(), p, iam.Platform, append(wanted, iam.OperatorAgentUse))
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func (h *Controller) Tools(c *gin.Context) (*ToolsResponse, error) {
 	for _, g := range granted {
 		has[g] = true
 	}
-	if !has[iam.PlatformOperatorUse] {
+	if !has[iam.OperatorAgentUse] {
 		return nil, betoerrors.New(betoerrors.CodeForbidden, "access to the Operator has been withdrawn")
 	}
 	assisting, err := h.assisting(c)

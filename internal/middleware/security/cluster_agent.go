@@ -43,7 +43,7 @@ func ClusterJSONBody(field string) ClusterRef {
 // platform.clusters.report : la clé d'un cluster ne peut ni parler au nom
 // d'un autre cluster, ni servir à autre chose.
 func (m *MiddlewareManager) RequireClusterAgent(ref ClusterRef) gin.HandlerFunc {
-	permission := m.Require(iam.PlatformClustersReport, PlatformResource)
+	permission := m.Require(iam.ClustersReport, PlatformResource)
 	return func(c *gin.Context) {
 		principal, ok := PrincipalFromContext(c)
 		if !ok {
@@ -67,14 +67,14 @@ func (m *MiddlewareManager) RequireClusterAgent(ref ClusterRef) gin.HandlerFunc 
 			return
 		}
 		if own != target {
-			c.Set(ctxIAMPermission, iam.PlatformClustersReport.String())
+			c.Set(ctxIAMPermission, iam.ClustersReport.String())
 			c.Set(ctxIAMDecision, audit.DecisionDeny)
 			c.Set("iamResource", iam.Platform.String())
 			audit.Annotate(c.Request.Context(), "reason", "cluster_agent_mismatch")
 			audit.Annotate(c.Request.Context(), "cluster_id", target)
 			if m.audit != nil {
 				m.audit.LogAuthEvent(c, middleware.AuditPermissionDenied,
-					zap.String("permission", iam.PlatformClustersReport.String()),
+					zap.String("permission", iam.ClustersReport.String()),
 					zap.String("cluster_id", target), zap.String("agent_cluster_id", own))
 			}
 			msg := iam.ErrClusterAgentMismatch.Error()
@@ -83,7 +83,7 @@ func (m *MiddlewareManager) RequireClusterAgent(ref ClusterRef) gin.HandlerFunc 
 			}
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"code": "PERMISSION_DENIED", "error": msg, "message": msg,
-				"permission": iam.PlatformClustersReport.String(),
+				"permission": iam.ClustersReport.String(),
 			})
 			return
 		}

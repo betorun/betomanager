@@ -73,7 +73,7 @@ func customerCatalog(t *testing.T, h http.Handler) *Catalog {
 		t.Fatal(err)
 	}
 	return &Catalog{Tools: cat, Handler: h,
-		Perms: map[string]iam.Permission{"get_ticket": iam.PlatformSupportGet,
+		Perms: map[string]iam.Permission{"get_ticket": iam.SupportQueueGet,
 			"customer_get_workload": iam.WorkloadsGet, "customer_restart_workload": iam.WorkloadsRestart},
 		Customer: map[string]bool{"customer_get_workload": true, "customer_restart_workload": true}}
 }
@@ -81,7 +81,7 @@ func customerCatalog(t *testing.T, h http.Handler) *Catalog {
 func TestToolsCustomerNeedAssistance(t *testing.T) {
 	// Aucune permission de client sur platform : seul l'accès d'assistance
 	// ouvre les outils du client.
-	grant := authz{grant: []iam.Permission{iam.PlatformOperatorUse, iam.PlatformSupportGet}}
+	grant := authz{grant: []iam.Permission{iam.OperatorAgentUse, iam.SupportQueueGet}}
 	names := func(a AssistanceLookup, withCards bool) (items, cards []string) {
 		h := &Controller{IAM: grant, Assistance: a}
 		if withCards {
@@ -128,7 +128,7 @@ func TestE2E_OperatorCustomerCards(t *testing.T) {
 	// Seulement l'usage de l'Opérateur sur platform : aucune permission de
 	// conteneur. La carte passe quand même : c'est la route qui décide.
 	h := &Controller{STS: m, Cards: &Cards{DB: db}, Assistance: assistanceStub{active: true},
-		IAM: authz{grant: []iam.Permission{iam.PlatformOperatorUse}}}
+		IAM: authz{grant: []iam.Permission{iam.OperatorAgentUse}}}
 	h.Bind(customerCatalog(t, api))
 	op := operatorCtx(nil)
 	args := json.RawMessage(`{"id":"w-1"}`)

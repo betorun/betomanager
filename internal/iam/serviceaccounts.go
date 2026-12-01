@@ -108,7 +108,7 @@ func (k KeyRestrictions) validate() error {
 
 func containsPermission(list []Permission, p Permission) bool {
 	for _, x := range list {
-		if x == p {
+		if covers(x, p) {
 			return true
 		}
 	}

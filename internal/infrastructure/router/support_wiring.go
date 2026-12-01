@@ -102,12 +102,13 @@ func addSupportRoutes(app *App) {
 	org.AddRoute("/tickets/:ticketID/reopen", http.MethodPatch, "Rouvrir un ticket résolu (un ticket fermé ne se rouvre pas)", create, tonic.Handler(r.Reopen, http.StatusOK))
 
 	admin := RootGroup.NewGroup("/admin/support", "Admin — support").Internal()
-	manage := g.Perm(iam.PlatformSupportManage, security.PlatformResource)
+	manage := g.Perm(iam.SupportQueueManage, security.PlatformResource)
+	macros := g.Perm(iam.SupportMacrosUpdate, security.PlatformResource)
 	// Un ticket précis d'un client : motif exigé, accès visible dans son journal d'audit.
-	onTicket := g.Perm(iam.PlatformSupportManage, security.PlatformResource).Staff(staffTicket(r))
+	onTicket := g.Perm(iam.SupportQueueManage, security.PlatformResource).Staff(staffTicket(r))
 	// Lectures : permission de lecture (un jeton délégué en lecture y suffit).
-	read := g.Perm(iam.PlatformSupportGet, security.PlatformResource)
-	readTicket := g.Perm(iam.PlatformSupportGet, security.PlatformResource).Staff(staffTicket(r))
+	read := g.Perm(iam.SupportQueueGet, security.PlatformResource)
+	readTicket := g.Perm(iam.SupportQueueGet, security.PlatformResource).Staff(staffTicket(r))
 	admin.AddRoute("/summary", http.MethodGet, "Compteurs du menu : ouverts, en cours, en attente du client, prioritaires", read, tonic.Handler(r.Summary, http.StatusOK))
 	admin.AddRoute("/tickets", http.MethodGet, "Tickets de tous les clients, à traiter d'abord", read, tonic.Handler(r.AdminList, http.StatusOK))
 	admin.AddRoute("/agents", http.MethodGet, "Membres de l'équipe, pour l'assignation", read, tonic.Handler(r.Agents, http.StatusOK))
@@ -138,9 +139,9 @@ func addSupportRoutes(app *App) {
 		}
 	}
 	admin.AddRoute("/macros", http.MethodGet, "Réponses types", read, tonic.Handler(r.Macros, http.StatusOK))
-	admin.AddRoute("/macros", http.MethodPost, "Créer une réponse type", manage, tonic.Handler(r.CreateMacro, http.StatusCreated))
-	admin.AddRoute("/macros/:macroID", http.MethodPatch, "Modifier une réponse type", manage, tonic.Handler(r.UpdateMacro, http.StatusOK))
-	admin.AddRoute("/macros/:macroID", http.MethodDelete, "Supprimer une réponse type", manage, tonic.Handler(r.DeleteMacro, http.StatusNoContent))
+	admin.AddRoute("/macros", http.MethodPost, "Créer une réponse type", macros, tonic.Handler(r.CreateMacro, http.StatusCreated))
+	admin.AddRoute("/macros/:macroID", http.MethodPatch, "Modifier une réponse type", macros, tonic.Handler(r.UpdateMacro, http.StatusOK))
+	admin.AddRoute("/macros/:macroID", http.MethodDelete, "Supprimer une réponse type", macros, tonic.Handler(r.DeleteMacro, http.StatusNoContent))
 }
 
 // staffPlatform : action du staff sur plusieurs clients à la fois (motif

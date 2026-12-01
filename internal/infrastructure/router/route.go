@@ -85,8 +85,11 @@ func addClusterRoutes(app *App) {
 	}
 
 	adminClusters := RootGroup.NewGroup("/admin/clusters", "Admin — registre des clusters et leur santé").Internal()
-	list := g.Perm(iam.PlatformClustersList, security.PlatformResource)
-	manage := g.Perm(iam.PlatformClustersManage, security.PlatformResource)
+	// Une permission par geste (ADR 0021) : lire, déclarer, modifier, retirer,
+	// déposer l'accès, relever la santé ; régions à part.
+	list := g.Perm(iam.ClustersList, security.PlatformResource)
+	get := g.Perm(iam.ClustersGet, security.PlatformResource)
+	setRegions := g.Perm(iam.LocationsRegionsUpdate, security.PlatformResource)
 	reg, ok := r.(*clusters.Controller)
 	if !ok || reg.Registry == nil {
 		adminClusters.AddRoute("", http.MethodGet,
@@ -107,58 +110,58 @@ func addClusterRoutes(app *App) {
 		cr.AddRoute("", http.MethodGet, "Table pays → région suggérée, triée par pays",
 			list, tonic.Handler(reg.CountryRegions, http.StatusOK))
 		cr.AddRoute("/:country", http.MethodPut, "Associer une région à un pays (la région doit être au catalogue)",
-			manage, tonic.Handler(reg.SetCountryRegion, http.StatusOK))
+			setRegions, tonic.Handler(reg.SetCountryRegion, http.StatusOK))
 		cr.AddRoute("/:country", http.MethodDelete, "Retirer l'association d'un pays (plus de région suggérée)",
-			manage, tonic.Handler(reg.DeleteCountryRegion, http.StatusNoContent))
+			setRegions, tonic.Handler(reg.DeleteCountryRegion, http.StatusNoContent))
 		rg := RootGroup.NewGroup("/admin/regions", "Admin — catalogue des régions").Internal()
 		rg.AddRoute("", http.MethodGet, "Catalogue des régions : zone, pays, ville, adresse de mesure du temps de réponse, nombre de clusters et de pays qui utilisent chacune",
 			list, tonic.Handler(reg.RegionSettings, http.StatusOK))
 		rg.AddRoute("", http.MethodPost, "Ajouter une région au catalogue (code définitif, zone, pays, ville, adresse de mesure facultative)",
-			manage, tonic.Handler(reg.CreateRegion, http.StatusCreated))
+			setRegions, tonic.Handler(reg.CreateRegion, http.StatusCreated))
 		rg.AddRoute("/:code", http.MethodPut, "Modifier la zone, le pays, la ville ou l'adresse de mesure d'une région (champs absents : inchangés ; adresse vide : retirée)",
-			manage, tonic.Handler(reg.UpdateRegion, http.StatusOK))
+			setRegions, tonic.Handler(reg.UpdateRegion, http.StatusOK))
 		rg.AddRoute("/:code", http.MethodDelete, "Retirer une région du catalogue (refusé tant qu'un cluster la porte ou qu'un pays la suggère)",
-			manage, tonic.Handler(reg.DeleteRegion, http.StatusNoContent))
+			setRegions, tonic.Handler(reg.DeleteRegion, http.StatusNoContent))
 	}
 	adminClusters.AddRoute("", http.MethodGet,
 		"Registre des clusters : fournisseur, distribution, région, état, accès déposé, dernier relevé de santé",
 		list, tonic.Handler(reg.RegistryList, http.StatusOK))
 	adminClusters.AddRoute("", http.MethodPost,
 		"Déclarer un cluster (sans accès : le kubeconfig se dépose ensuite)",
-		manage, tonic.Handler(reg.RegistryDeclare, http.StatusCreated))
+		g.Perm(iam.ClustersCreate, security.PlatformResource), tonic.Handler(reg.RegistryDeclare, http.StatusCreated))
 	adminClusters.AddRoute("/:clusterID", http.MethodGet,
 		"Un cluster du registre et son dernier relevé de santé",
-		list, tonic.Handler(reg.RegistryGet, http.StatusOK))
+		get, tonic.Handler(reg.RegistryGet, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID", http.MethodPatch,
 		"Modifier un cluster : nom, fournisseur, distribution, région, état (active, closed, disabled), notes",
-		manage, tonic.Handler(reg.RegistryUpdate, http.StatusOK))
+		g.Perm(iam.ClustersUpdate, security.PlatformResource), tonic.Handler(reg.RegistryUpdate, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID", http.MethodDelete,
 		"Retirer un cluster du registre (jamais le cluster par défaut)",
-		manage, tonic.Handler(reg.RegistryDelete, http.StatusNoContent))
+		g.Perm(iam.ClustersDelete, security.PlatformResource), tonic.Handler(reg.RegistryDelete, http.StatusNoContent))
 	adminClusters.AddRoute("/:clusterID/kubeconfig", http.MethodPut,
 		"Déposer l'accès du cluster : vérifié (le cluster doit répondre), chiffré, jamais rendu",
-		manage, tonic.Handler(reg.RegistrySetKubeconfig, http.StatusOK))
+		g.Perm(iam.ClustersSetCredentials, security.PlatformResource), tonic.Handler(reg.RegistrySetKubeconfig, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID/default", http.MethodPost,
 		"Faire de ce cluster le cluster par défaut",
-		manage, tonic.Handler(reg.RegistrySetDefault, http.StatusOK))
+		g.Perm(iam.ClustersUpdate, security.PlatformResource), tonic.Handler(reg.RegistrySetDefault, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID/check", http.MethodPost,
 		"Relever la santé du cluster tout de suite",
-		list, tonic.Handler(reg.RegistryCheck, http.StatusOK))
+		g.Perm(iam.ClustersCheck, security.PlatformResource), tonic.Handler(reg.RegistryCheck, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID/nodes", http.MethodGet,
 		"Nœuds du cluster lus à l'instant : prêt, rôles, allouable, demandes",
-		list, tonic.Handler(reg.RegistryNodes, http.StatusOK))
+		get, tonic.Handler(reg.RegistryNodes, http.StatusOK))
 	if reg.Agents == nil {
 		return
 	}
 	adminClusters.AddRoute("/:clusterID/bootstrap", http.MethodPost,
 		"Préparer le cluster avec un kubeconfig administrateur, utilisé le temps de l'appel et jamais enregistré : compte restreint de la plateforme, agent et son fichier de clé ; seul l'accès restreint est gardé",
-		manage, tonic.Handler(reg.AgentBootstrap, http.StatusOK))
+		g.Perm(iam.ClustersSetCredentials, security.PlatformResource), tonic.Handler(reg.AgentBootstrap, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID/agent", http.MethodGet,
 		"Agent du cluster : installé, image, instances prêtes, dernier signe de vie",
-		list, tonic.Handler(reg.AgentState, http.StatusOK))
+		get, tonic.Handler(reg.AgentState, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID/agent", http.MethodPost,
 		"Mettre à jour l'agent par l'accès restreint : nouvelle image ou nouveau fichier de clé (l'ancien est révoqué)",
-		manage, tonic.Handler(reg.AgentUpdate, http.StatusOK))
+		g.Perm(iam.ClustersUpdate, security.PlatformResource), tonic.Handler(reg.AgentUpdate, http.StatusOK))
 }
 
 func addRealtimeRoutes(app *App) {
@@ -282,14 +285,14 @@ func addProjectRoutes(app *App) {
 	adminProjects := RootGroup.NewGroup("/admin/projects", "Admin — limites de ressources des projets").Internal()
 	adminProjects.AddRoute("/:id/limits", http.MethodPatch,
 		"Changer les limites CPU, mémoire et stockage d'un projet (base puis quota Kubernetes)",
-		g.Perm(iam.PlatformProjectsSetLimits, security.PlatformResource).Staff(security.StaffProject("id")), tonic.Handler(r.SetProjectLimits, http.StatusOK))
+		g.Perm(iam.ProjectQuotasUpdate, security.PlatformResource).Staff(security.StaffProject("id")), tonic.Handler(r.SetProjectLimits, http.StatusOK))
 	adminProjects.AddRoute("/:id/max-addons", http.MethodPatch,
 		"Changer le nombre maximal de services additionnels d'un projet (Redis…)",
-		g.Perm(iam.PlatformProjectsSetLimits, security.PlatformResource).Staff(security.StaffProject("id")), tonic.Handler(r.SetProjectMaxAddons, http.StatusOK))
+		g.Perm(iam.ProjectAddonsUpdate, security.PlatformResource).Staff(security.StaffProject("id")), tonic.Handler(r.SetProjectMaxAddons, http.StatusOK))
 	adminOrgs := RootGroup.NewGroup("/admin/organizations", "Admin — plafonds des organisations").Internal()
 	adminOrgs.AddRoute("/:id/limits", http.MethodPatch,
 		"Changer le nombre maximal de projets d'une organisation",
-		g.Perm(iam.PlatformProjectsSetLimits, security.PlatformResource).Staff(security.StaffOrganization("id")), tonic.Handler(r.SetOrganizationLimits, http.StatusOK))
+		g.Perm(iam.OrganizationQuotasUpdate, security.PlatformResource).Staff(security.StaffOrganization("id")), tonic.Handler(r.SetOrganizationLimits, http.StatusOK))
 
 	// Création dans l'organisation personnelle de l'appelant, qui en devient owner.
 	ProjectGroup.AddRoute("", http.MethodPost, "Créer un projet", Authenticated(), tonic.Handler(r.CreateProject, http.StatusCreated))
@@ -573,13 +576,13 @@ func addIAMRoutes(app *App) {
 	// Clés des watchers : comptes de service système des clusters (staff).
 	ck := RootGroup.NewGroup("/admin/cluster-keys", "Admin — clés des watchers (comptes de service système des clusters)").Internal()
 	ck.AddRoute("", http.MethodPost, "Créer une clé de watcher (crée le compte système du cluster au besoin ; secret affiché une seule fois)",
-		g.Perm(iam.PlatformClusterKeysCreate, security.PlatformResource), tonic.Handler(r.CreateClusterKey, http.StatusCreated))
+		g.Perm(iam.ClusterAgentKeysCreate, security.PlatformResource), tonic.Handler(r.CreateClusterKey, http.StatusCreated))
 	ck.AddRoute("", http.MethodGet, "Lister les clés de watcher, v2 et legacy (active|expiring|expired|revoked)",
-		g.Perm(iam.PlatformClusterKeysList, security.PlatformResource), tonic.Handler(r.ListClusterKeys, http.StatusOK))
+		g.Perm(iam.ClusterAgentKeysList, security.PlatformResource), tonic.Handler(r.ListClusterKeys, http.StatusOK))
 	ck.AddRoute("/:keyID/rotate", http.MethodPost, "Rotation sans coupure : nouvelle clé, l'ancienne expire après la période de grâce",
-		g.Perm(iam.PlatformClusterKeysRotate, security.PlatformResource), tonic.Handler(r.RotateClusterKey, http.StatusCreated))
+		g.Perm(iam.ClusterAgentKeysRotate, security.PlatformResource), tonic.Handler(r.RotateClusterKey, http.StatusCreated))
 	ck.AddRoute("/:keyID", http.MethodDelete, "Révoquer une clé de watcher (effet immédiat)",
-		g.Perm(iam.PlatformClusterKeysRevoke, security.PlatformResource), tonic.Handler(r.RevokeClusterKey, http.StatusNoContent))
+		g.Perm(iam.ClusterAgentKeysRevoke, security.PlatformResource), tonic.Handler(r.RevokeClusterKey, http.StatusNoContent))
 
 	// Politique de sécurité d'une organisation (iam.md §9, §13).
 	orgs := RootGroup.NewGroup("/organizations/:id", "Organisation").
@@ -734,31 +737,33 @@ func addBillingRoutes(app *App) {
 	// Comptes des clients : équipe de la plateforme seulement. Chaque geste
 	// passe par le grand livre, avec un motif.
 	accounts := RootGroup.NewGroup("/admin/billing", "Admin — comptes de facturation").Internal()
-	adminView := g.Perm(iam.PlatformBillingAccountsGet, security.PlatformResource)
-	adminEdit := g.Perm(iam.PlatformBillingAccountsUpdate, security.PlatformResource)
+	adminView := g.Perm(iam.BillingCustomerAccountsGet, security.PlatformResource)
+	// Une permission par geste (ADR 0021) : qui enregistre un paiement
+	// n'offre pas forcément de crédit.
+	edit := func(p iam.Permission) Access { return g.Perm(p, security.PlatformResource) }
 	orgTarget := security.StaffOrganization("id")
 	accounts.AddRoute("/organizations", http.MethodGet, "Rechercher une organisation (nom, e-mail du propriétaire, projet)", adminView, tonic.Handler(r.AdminOrgs, http.StatusOK))
 	accounts.AddRoute("/organizations/:id", http.MethodGet, "Fiche d'une organisation : projets, solde, coût du mois, mouvements, recharges", adminView.Staff(orgTarget), tonic.Handler(r.AdminOrg, http.StatusOK))
-	accounts.AddRoute("/organizations/:id/credits", http.MethodPost, "Offrir un crédit (consommé avant l'argent, avec une date d'expiration)", adminEdit.Staff(orgTarget), tonic.Handler(r.AdminCredit, http.StatusOK))
-	accounts.AddRoute("/organizations/:id/adjustments", http.MethodPost, "Corriger l'argent d'un client (positif : crédité, négatif : débité), avec un motif", adminEdit.Staff(orgTarget), tonic.Handler(r.AdminAdjust, http.StatusOK))
-	accounts.AddRoute("/organizations/:id/charging", http.MethodPut, "Activer ou suspendre la facturation réelle (crédit d'essai à la première activation)", adminEdit.Staff(orgTarget), tonic.Handler(r.AdminCharging, http.StatusOK))
-	accounts.AddRoute("/organizations/:id/plan", http.MethodPut, "Attribuer un plan à une organisation (y compris non public)", adminEdit.Staff(orgTarget), tonic.Handler(r.AdminChangePlan, http.StatusOK))
-	accounts.AddRoute("/plans", http.MethodGet, "Tous les plans, toutes monnaies", g.Perm(iam.PlatformBillingCatalogsGet, security.PlatformResource), tonic.Handler(r.AdminPlans, http.StatusOK))
+	accounts.AddRoute("/organizations/:id/credits", http.MethodPost, "Offrir un crédit (consommé avant l'argent, avec une date d'expiration)", edit(iam.BillingCreditsGrant).Staff(orgTarget), tonic.Handler(r.AdminCredit, http.StatusOK))
+	accounts.AddRoute("/organizations/:id/adjustments", http.MethodPost, "Corriger l'argent d'un client (positif : crédité, négatif : débité), avec un motif", edit(iam.BillingAdjustmentsCreate).Staff(orgTarget), tonic.Handler(r.AdminAdjust, http.StatusOK))
+	accounts.AddRoute("/organizations/:id/charging", http.MethodPut, "Activer ou suspendre la facturation réelle (crédit d'essai à la première activation)", edit(iam.BillingPaymentTermsUpdate).Staff(orgTarget), tonic.Handler(r.AdminCharging, http.StatusOK))
+	accounts.AddRoute("/organizations/:id/plan", http.MethodPut, "Attribuer un plan à une organisation (y compris non public)", edit(iam.BillingCustomerPlansUpdate).Staff(orgTarget), tonic.Handler(r.AdminChangePlan, http.StatusOK))
+	accounts.AddRoute("/plans", http.MethodGet, "Tous les plans, toutes monnaies", g.Perm(iam.BillingPriceCatalogsGet, security.PlatformResource), tonic.Handler(r.AdminPlans, http.StatusOK))
 	accounts.AddRoute("/plans/:planID", http.MethodPut, "Créer ou modifier un plan (limites par projet, abonnement par monnaie)",
-		g.Perm(iam.PlatformBillingCatalogsUpdate, security.PlatformResource), tonic.Handler(r.AdminSavePlan, http.StatusOK))
+		g.Perm(iam.BillingPriceCatalogsUpdate, security.PlatformResource), tonic.Handler(r.AdminSavePlan, http.StatusOK))
 	accounts.AddRoute("/projects/:id/limits-override", http.MethodDelete, "Retirer l'exception de limites d'un projet : il revient aux limites de son plan",
-		g.Perm(iam.PlatformProjectsSetLimits, security.PlatformResource).Staff(security.StaffProject("id")), tonic.Handler(r.AdminClearOverride, http.StatusOK))
-	accounts.AddRoute("/organizations/:id/postpaid", http.MethodPut, "Passer une organisation en postpayé (plafond de crédit, échéance) ou au prépayé", adminEdit.Staff(orgTarget), tonic.Handler(r.AdminPostpaid, http.StatusOK))
-	accounts.AddRoute("/organizations/:id/payments", http.MethodPost, "Enregistrer un virement reçu (réduit la dette, solde les factures les plus anciennes)", adminEdit.Staff(orgTarget), tonic.Handler(r.AdminPayment, http.StatusOK))
+		g.Perm(iam.ProjectAddonsUpdate, security.PlatformResource).Staff(security.StaffProject("id")), tonic.Handler(r.AdminClearOverride, http.StatusOK))
+	accounts.AddRoute("/organizations/:id/postpaid", http.MethodPut, "Passer une organisation en postpayé (plafond de crédit, échéance) ou au prépayé", edit(iam.BillingPaymentTermsUpdate).Staff(orgTarget), tonic.Handler(r.AdminPostpaid, http.StatusOK))
+	accounts.AddRoute("/organizations/:id/payments", http.MethodPost, "Enregistrer un virement reçu (réduit la dette, solde les factures les plus anciennes)", edit(iam.BillingCustomerPaymentsRecord).Staff(orgTarget), tonic.Handler(r.AdminPayment, http.StatusOK))
 	accounts.AddRoute("/revenue", http.MethodGet, "Recettes par jour et par monnaie, recharges en attente ou ratées", adminView, tonic.Handler(r.AdminRevenue, http.StatusOK))
 
 	// Grilles de prix : équipe de la plateforme seulement. Une modification
 	// crée une version ; elle s'applique dès le relevé suivant.
 	admin := RootGroup.NewGroup("/admin/billing/catalogs", "Admin — grilles de prix").Internal()
 	admin.AddRoute("", http.MethodGet, "Grilles de prix en vigueur, une par monnaie",
-		g.Perm(iam.PlatformBillingCatalogsGet, security.PlatformResource), tonic.Handler(r.Catalogs, http.StatusOK))
+		g.Perm(iam.BillingPriceCatalogsGet, security.PlatformResource), tonic.Handler(r.Catalogs, http.StatusOK))
 	admin.AddRoute("/:currency", http.MethodPut, "Nouvelle version de la grille d'une monnaie (montants entiers, par mois ; une minute pour les builds)",
-		g.Perm(iam.PlatformBillingCatalogsUpdate, security.PlatformResource), tonic.Handler(r.UpdateCatalog, http.StatusOK))
+		g.Perm(iam.BillingPriceCatalogsUpdate, security.PlatformResource), tonic.Handler(r.UpdateCatalog, http.StatusOK))
 }
 
 // addDomainSalesRoutes : revente de noms de domaine (ADR 0012, phase 5).

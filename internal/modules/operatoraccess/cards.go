@@ -169,7 +169,7 @@ func (h *Controller) cardsReady() (*Catalog, error) {
 
 // hasPerms : la personne a ces permissions (droits à jour).
 func (h *Controller) hasPerms(ctx context.Context, p iam.Principal, perms ...iam.Permission) (map[iam.Permission]bool, error) {
-	granted, err := h.IAM.TestPermissions(ctx, p, iam.Platform, append(perms, iam.PlatformOperatorUse))
+	granted, err := h.IAM.TestPermissions(ctx, p, iam.Platform, append(perms, iam.OperatorAgentUse))
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +177,7 @@ func (h *Controller) hasPerms(ctx context.Context, p iam.Principal, perms ...iam
 	for _, g := range granted {
 		has[g] = true
 	}
-	if !has[iam.PlatformOperatorUse] {
+	if !has[iam.OperatorAgentUse] {
 		return nil, betoerrors.New(betoerrors.CodeForbidden, "access to the Operator has been withdrawn")
 	}
 	return has, nil

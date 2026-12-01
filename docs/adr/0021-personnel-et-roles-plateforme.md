@@ -74,7 +74,7 @@ Le moteur sait déjà remonter une ascendance jusqu'à `platform` (`Engine.Ances
 
 ### 3. Chaque service déclare son IAM : le manifeste
 
-Un service n'ajoute pas ses permissions à la main dans un fichier central : il **déclare un manifeste IAM** dans son module, que le catalogue agrège au démarrage. Un manifeste contient :
+Un service n'ajoute pas ses permissions à la main dans un fichier central : il **déclare un manifeste IAM**, que le catalogue agrège au démarrage. Un manifeste contient :
 
 - **ses permissions**, clientes et exploitant, chacune avec ses attributs (§4) ;
 - **ses rôles prédéfinis** : au minimum `roles/<svc>.viewer`, `roles/<svc>.editor`, `roles/<svc>.admin` côté client, et `roles/<svc>.operatorViewer`, `roles/<svc>.operator`, `roles/<svc>.operatorAdmin` côté exploitant ;
@@ -85,8 +85,11 @@ La CI refuse un service si :
 - une route n'a pas de permission, ou une permission n'appartient à aucun manifeste ;
 - une permission n'a pas tous ses attributs ;
 - une permission `operator` n'est couverte par aucun rôle exploitant, ou une permission client par aucun rôle client ;
-- un rôle mélange les deux plans ;
+- un rôle mélange les deux plans, ou une famille `<service>.<ressource>` existe dans les deux plans ;
+- une route `/admin` demande une permission client, une route client une permission exploitant, ou une route utilise un nom déprécié ;
 - une permission publiée a été renommée ou retirée au lieu d'être dépréciée.
+
+**Emplacement.** Le manifeste vit dans le paquet `internal/iam`, un fichier par service (`internal/iam/<svc>_permissions.go`), et non dans le module du service : le catalogue reste compilé en un seul endroit, sans dépendance du paquet `iam` vers les modules. Au lot 1, les permissions exploitant sont réunies dans `internal/iam/operator_permissions.go` ; elles en sortent service par service quand chacun reçoit ses rôles (lot 2). Les tests sont `internal/iam/operator_permissions_test.go` et `internal/infrastructure/router/iam_planes_test.go`.
 
 Ajouter Mail, LLM ou n'importe quel service revient donc à écrire son manifeste. Le reste suit automatiquement : catalogue, documentation, écrans d'attribution, tests, refus à la revue.
 
@@ -119,14 +122,13 @@ Colonnes : **S** sensible ; **G** garde-fou (`É` élévation, `2` validation à
 
 | Permission | Ancien nom | S | G | D |
 |---|---|---|---|---|
-| `clusters.clusters.list`, `.get` | `platform.clusters.list` | | | |
+| `clusters.clusters.list`, `.get`, `.check` (relevé de santé) | `platform.clusters.list` | | | |
 | `clusters.clusters.create`, `.update`, `.delete` | `platform.clusters.manage` | oui | É | |
 | `clusters.clusters.setCredentials` (kubeconfig) | `platform.clusters.manage` | oui | É 2 | |
-| `clusters.clusters.check` | `platform.clusters.manage` | | | |
 | `clusters.agentKeys.list` | `platform.clusterKeys.list` | | | |
 | `clusters.agentKeys.create`, `.rotate`, `.revoke` | `platform.clusterKeys.*` | oui | É | |
 | `locations.regions.update` (catalogue, pays → région) | `platform.clusters.manage` | | | |
-| `network.egressAddresses.update` | `platform.clusters.manage` | oui | É | |
+| `network.clusterEgress.update` | `platform.clusters.manage` | oui | É | |
 
 **Compute (VPS)**
 
@@ -154,7 +156,7 @@ Colonnes : **S** sensible ; **G** garde-fou (`É` élévation, `2` validation à
 | Permission | Ancien nom | S | G | D |
 |---|---|---|---|---|
 | `billing.customerAccounts.get` | `platform.billingAccounts.get` | | | |
-| `billing.payments.record` | `platform.billingAccounts.update` | oui | | |
+| `billing.customerPayments.record` | `platform.billingAccounts.update` | oui | | |
 | `billing.credits.grant` | `platform.billingAccounts.update` | oui | 2> | |
 | `billing.adjustments.create` | `platform.billingAccounts.update` | oui | 2> | |
 | `billing.paymentTerms.update` (postpayé, facturation active) | `platform.billingAccounts.update` | oui | 2 | |
@@ -368,7 +370,7 @@ Chaque lot teste, rôle par rôle, la liste exacte de ce qui est permis **et** d
 
 ## Questions ouvertes
 
-1. Combien de propriétaires en configuration ? Deux au moins, pour la validation à deux.
+1. ~~Combien de propriétaires en configuration ?~~ **Décidé le 2026-12-02 : deux.** La validation à deux fonctionne dès le lot 6, sans mode solo.
 2. Les seuils des crédits et ajustements : 50 000 XAF/XOF proposés.
 3. Les durées d'élévation (15 min, 1 h, 4 h) et la revue tous les 90 jours.
 4. Le changement de plan d'une organisation doit-il demander une validation à deux ?

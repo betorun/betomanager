@@ -38,8 +38,8 @@ func addStatusRoutes(app *App) {
 		Public(), tonic.Handler(r.Public, http.StatusOK))
 
 	admin := RootGroup.NewGroup("/admin/status", "Admin — statut").Internal()
-	manage := g.Perm(iam.PlatformStatusManage, security.PlatformResource)
-	read := g.Perm(iam.PlatformStatusGet, security.PlatformResource)
+	manage := g.Perm(iam.StatusIncidentsManage, security.PlatformResource)
+	read := g.Perm(iam.StatusIncidentsGet, security.PlatformResource)
 	admin.AddRoute("", http.MethodGet, "État des composants, avec la raison donnée par chaque sonde", read, tonic.Handler(r.Overview, http.StatusOK))
 	admin.AddRoute("/incidents", http.MethodGet, "Incidents et maintenances, les plus récents d'abord", read, tonic.Handler(r.List, http.StatusOK))
 	admin.AddRoute("/incidents", http.MethodPost, "Annoncer un incident ou programmer une maintenance", manage, tonic.Handler(r.Create, http.StatusCreated))

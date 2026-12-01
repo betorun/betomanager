@@ -239,7 +239,7 @@ func (a *ClusterAgents) issue(ctx context.Context, tx *gorm.DB, caller Principal
 		ExpiresInDays: days,
 		// Défense en profondeur : même si le compte recevait d'autres rôles,
 		// la clé ne sert qu'au watcher.
-		Restrictions: KeyRestrictions{Permissions: []Permission{PlatformClustersReport}},
+		Restrictions: KeyRestrictions{Permissions: []Permission{ClustersReport}},
 	})
 	if err != nil {
 		return nil, err

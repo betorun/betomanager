@@ -186,7 +186,8 @@ const (
 	BillingPaymentsCreate Permission = "billing.payments.create"
 	AuditLogsRead         Permission = "logging.auditLogs.read"
 
-	// platform : réservées au staff betorun, attribuables seulement sur "platform".
+	// platform : anciens noms des permissions de l'exploitant, dépréciés
+	// (ADR 0021) ; remplacés par operator_permissions.go, voir operatorAliases.
 	PlatformClustersList Permission = "platform.clusters.list"
 	// PlatformClustersManage : déclarer un cluster, déposer son accès,
 	// choisir le cluster par défaut, le fermer ou le retirer.
@@ -259,6 +260,46 @@ type PermissionInfo struct {
 	// une personne doit s'être authentifiée récemment avec double
 	// authentification (step-up, iam.md §9).
 	Sensitive bool
+	// Irreversible : le geste ne peut pas être défait (données perdues).
+	Irreversible bool
+	// Guard, DataAccess : plan exploitant seulement (ADR 0021 §4) ; toute
+	// permission de l'exploitant les déclare (operator_permissions.go).
+	Guard      Guard
+	DataAccess DataAccess
+	// ContentByRequest : accès au contenu d'un client sans motif ni élévation,
+	// parce que le client l'a envoyé pour être lu (ticket de support).
+	// Exception déclarée, listée et testée.
+	ContentByRequest bool
+	// Deprecated : ancien nom, remplacé (Replacements) ; aucune route ni
+	// aucun rôle ne l'utilise plus. Il reste compris le temps de la migration.
+	Deprecated bool
+}
+
+// Plane : plan de la permission : "operator" (équipe Bisorun, attribuable
+// seulement sur platform) ou "customer".
+func (i PermissionInfo) Plane() string {
+	if i.PlatformOnly {
+		return "operator"
+	}
+	return "customer"
+}
+
+// Service : premier segment du nom ("compute.fleet.get" → "compute").
+func (p Permission) Service() string {
+	s := string(p)
+	if i := strings.IndexByte(s, '.'); i > 0 {
+		return s[:i]
+	}
+	return s
+}
+
+// Family : service et ressource ("compute.fleet.get" → "compute.fleet").
+func (p Permission) Family() string {
+	s := string(p)
+	if i := strings.LastIndexByte(s, '.'); i > 0 {
+		return s[:i]
+	}
+	return s
 }
 
 var catalog = map[Permission]PermissionInfo{

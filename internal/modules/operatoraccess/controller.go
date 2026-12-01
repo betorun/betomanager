@@ -103,8 +103,8 @@ func (h *Controller) Me(c *gin.Context) (*MeResponse, error) {
 		return nil, betoerrors.New(betoerrors.CodeForbidden, "an Operator token is required")
 	}
 	granted, err := h.IAM.TestPermissions(c.Request.Context(), principal, iam.Platform, []iam.Permission{
-		iam.PlatformOperatorUse, iam.PlatformClustersManage, iam.PlatformSupportManage,
-		iam.PlatformBillingAccountsGet, iam.PlatformComputeGet,
+		iam.OperatorAgentUse, iam.ClustersUpdate, iam.SupportQueueManage,
+		iam.BillingCustomerAccountsGet, iam.ComputeFleetGet,
 	})
 	if err != nil {
 		return nil, err
@@ -114,13 +114,15 @@ func (h *Controller) Me(c *gin.Context) (*MeResponse, error) {
 		has[p] = true
 	}
 	// Le rôle a pu être retiré depuis l'émission du jeton.
-	if !has[iam.PlatformOperatorUse] {
+	if !has[iam.OperatorAgentUse] {
 		return nil, betoerrors.New(betoerrors.CodeForbidden, "access to the Operator has been withdrawn")
 	}
 	return &MeResponse{UserID: user, Email: c.GetString("email"), Capabilities: Capabilities{
-		Infrastructure: has[iam.PlatformClustersManage],
-		Support:        has[iam.PlatformSupportManage],
-		Commercial:     has[iam.PlatformBillingAccountsGet],
-		Compute:        has[iam.PlatformComputeGet],
+		// Infrastructure : modifier le registre des clusters (ADR 0021 : à
+		// relire au lot 5, quand ce droit passera par une élévation).
+		Infrastructure: has[iam.ClustersUpdate],
+		Support:        has[iam.SupportQueueManage],
+		Commercial:     has[iam.BillingCustomerAccountsGet],
+		Compute:        has[iam.ComputeFleetGet],
 	}}, nil
 }

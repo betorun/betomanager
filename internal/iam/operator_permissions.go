@@ -1,0 +1,253 @@
+package iam
+
+// Permissions du plan exploitant (ADR 0021) : l'équipe Bisorun, ses automates
+// et les comptes système des clusters. Attribuables seulement sur "platform".
+//
+// Règles (vérifiées par operator_permissions_test.go) :
+//   - le format est celui des clients, "<service>.<ressource>.<verbe>" ; le
+//     service est celui qui possède le geste (compute, billing, support…),
+//     jamais "platform" ;
+//   - une famille "<service>.<ressource>" appartient à un seul plan : un nom
+//     de ressource du plan exploitant n'est jamais celui d'une ressource client ;
+//   - chaque permission déclare son garde-fou et son accès aux données ;
+//   - une fois publiés, ces noms sont figés comme ceux des clients.
+//
+// Les anciens noms "platform.*" restent des alias dépréciés (operatorAliases)
+// le temps que la console et l'application mobile passent aux nouveaux.
+
+const (
+	// clusters : registre des clusters et comptes système de leurs watchers.
+	ClustersList           Permission = "clusters.clusters.list"
+	ClustersGet            Permission = "clusters.clusters.get"
+	ClustersCreate         Permission = "clusters.clusters.create"
+	ClustersUpdate         Permission = "clusters.clusters.update"
+	ClustersDelete         Permission = "clusters.clusters.delete"
+	ClustersSetCredentials Permission = "clusters.clusters.setCredentials"
+	ClustersCheck          Permission = "clusters.clusters.check"
+	// ClustersReport : le watcher d'un cluster rend compte de son cluster
+	// (enrôlement, configuration, événements des pods).
+	ClustersReport         Permission = "clusters.clusters.report"
+	ClusterAgentKeysList   Permission = "clusters.agentKeys.list"
+	ClusterAgentKeysCreate Permission = "clusters.agentKeys.create"
+	ClusterAgentKeysRotate Permission = "clusters.agentKeys.rotate"
+	ClusterAgentKeysRevoke Permission = "clusters.agentKeys.revoke"
+
+	// locations : catalogue des régions et région suggérée par pays.
+	LocationsRegionsUpdate Permission = "locations.regions.update"
+	// network : adresses de sortie déclarées sur le nœud passerelle d'un cluster.
+	NetworkClusterEgressUpdate Permission = "network.clusterEgress.update"
+
+	// compute : flotte des VPS de tous les clients.
+	ComputeFleetGet               Permission = "compute.fleet.get"
+	ComputeFleetReconcile         Permission = "compute.fleet.reconcile"
+	ComputeProviderMailsUpdate    Permission = "compute.providerMails.update"
+	ComputeCustomerVPSSuspend     Permission = "compute.customerVps.suspend"
+	ComputeCustomerVPSResume      Permission = "compute.customerVps.resume"
+	ComputeCustomerVPSSetSMTP     Permission = "compute.customerVps.setSmtp"
+	ComputeCustomerVPSUnblockSpam Permission = "compute.customerVps.unblockSpam"
+	ComputeCustomerVPSAttach      Permission = "compute.customerVps.attach"
+	ComputeCustomerVPSTerminate   Permission = "compute.customerVps.terminate"
+	ComputeQuotasUpdate           Permission = "compute.quotas.update"
+
+	// resourcemanager : quotas que seul l'exploitant fixe.
+	ProjectQuotasUpdate      Permission = "resourcemanager.projectQuotas.update"
+	ProjectAddonsUpdate      Permission = "resourcemanager.projectAddons.update"
+	OrganizationQuotasUpdate Permission = "resourcemanager.organizationQuotas.update"
+
+	// billing : comptes des clients et tarifs. Qui fixe les prix ne crédite pas.
+	BillingCustomerAccountsGet    Permission = "billing.customerAccounts.get"
+	BillingCustomerPaymentsRecord Permission = "billing.customerPayments.record"
+	BillingCreditsGrant           Permission = "billing.credits.grant"
+	BillingAdjustmentsCreate      Permission = "billing.adjustments.create"
+	BillingPaymentTermsUpdate     Permission = "billing.paymentTerms.update"
+	BillingCustomerPlansUpdate    Permission = "billing.customerPlans.update"
+	BillingPriceCatalogsGet       Permission = "billing.priceCatalogs.get"
+	BillingPriceCatalogsUpdate    Permission = "billing.priceCatalogs.update"
+
+	// support : file des tickets de tous les clients et accès d'assistance.
+	SupportQueueGet             Permission = "support.queue.get"
+	SupportQueueManage          Permission = "support.queue.manage"
+	SupportMacrosUpdate         Permission = "support.macros.update"
+	SupportAssistanceRequest    Permission = "support.assistance.request"
+	SupportAssistanceBreakglass Permission = "support.assistance.breakglass"
+
+	// status, legal, mail, operator.
+	StatusIncidentsGet     Permission = "status.incidents.get"
+	StatusIncidentsManage  Permission = "status.incidents.manage"
+	LegalDocumentsUpdate   Permission = "legal.documents.update"
+	MailSuppressionsUpdate Permission = "mail.suppressions.update"
+	// OperatorAgentUse : utiliser l'Opérateur, l'agent d'exploitation de
+	// l'équipe (ADR 0016). Il agit avec les droits de la personne, jamais plus.
+	OperatorAgentUse Permission = "operator.agent.use"
+)
+
+// Guard : garde-fou d'une permission de l'exploitant (ADR 0021 §7). Les
+// garde-fous sont déclarés dès maintenant ; ils sont appliqués par lots
+// (élévation : lot 5, validation à deux : lot 6).
+type Guard uint8
+
+const (
+	// GuardUnset : non classée ; refusé par les tests pour le plan exploitant.
+	GuardUnset Guard = iota
+	// GuardNone : détenue en permanence par les rôles qui la contiennent.
+	GuardNone
+	// GuardElevation : jamais détenue en continu ; activée pour une durée
+	// limitée, avec un motif.
+	GuardElevation
+	// GuardApproval : élévation, et chaque geste approuvé par une autre personne.
+	GuardApproval
+	// GuardApprovalAbove : validation à deux au-delà d'un seuil (montant).
+	GuardApprovalAbove
+)
+
+// DataAccess : accès d'une permission de l'exploitant aux données d'un client.
+type DataAccess uint8
+
+const (
+	// DataAccessUnset : non classée ; refusé par les tests pour le plan exploitant.
+	DataAccessUnset DataAccess = iota
+	// DataAccessNone : aucune donnée de client (flotte, tarifs, statut…).
+	DataAccessNone
+	// DataAccessMetadata : métadonnées d'un client (compte, solde, VPS, limites).
+	DataAccessMetadata
+	// DataAccessContent : contenu d'un client (message, fichier, base, invite…).
+	// Exige un motif, une trace dans le journal du client et une élévation,
+	// sauf exception déclarée (ContentByRequest).
+	DataAccessContent
+)
+
+var operatorCatalog = map[Permission]PermissionInfo{
+	ClustersList:           {Title: "Lister les clusters de la plateforme", Guard: GuardNone, DataAccess: DataAccessNone},
+	ClustersGet:            {Title: "Voir un cluster, ses nœuds et son dernier relevé de santé", Guard: GuardNone, DataAccess: DataAccessNone},
+	ClustersCreate:         {Title: "Déclarer un cluster", Sensitive: true, Guard: GuardElevation, DataAccess: DataAccessNone},
+	ClustersUpdate:         {Title: "Modifier un cluster, choisir le cluster par défaut", Sensitive: true, Guard: GuardElevation, DataAccess: DataAccessNone},
+	ClustersDelete:         {Title: "Fermer ou retirer un cluster", Sensitive: true, Irreversible: true, Guard: GuardElevation, DataAccess: DataAccessNone},
+	ClustersSetCredentials: {Title: "Déposer l'accès d'administration d'un cluster (kubeconfig)", Sensitive: true, Guard: GuardApproval, DataAccess: DataAccessNone},
+	ClustersCheck:          {Title: "Lancer un relevé de santé d'un cluster", Guard: GuardNone, DataAccess: DataAccessNone},
+	ClustersReport:         {Title: "Rendre compte de son cluster (watcher)", Guard: GuardNone, DataAccess: DataAccessMetadata},
+	ClusterAgentKeysList:   {Title: "Lister les clés des watchers de cluster", Guard: GuardNone, DataAccess: DataAccessNone},
+	ClusterAgentKeysCreate: {Title: "Créer une clé de watcher de cluster", Sensitive: true, Guard: GuardElevation, DataAccess: DataAccessNone},
+	ClusterAgentKeysRotate: {Title: "Faire tourner une clé de watcher de cluster", Sensitive: true, Guard: GuardElevation, DataAccess: DataAccessNone},
+	ClusterAgentKeysRevoke: {Title: "Révoquer une clé de watcher de cluster", Sensitive: true, Guard: GuardElevation, DataAccess: DataAccessNone},
+
+	LocationsRegionsUpdate:     {Title: "Modifier le catalogue des régions et la région suggérée par pays", Guard: GuardNone, DataAccess: DataAccessNone},
+	NetworkClusterEgressUpdate: {Title: "Déclarer ou retirer une adresse de sortie d'un cluster", Sensitive: true, Guard: GuardElevation, DataAccess: DataAccessNone},
+
+	ComputeFleetGet:               {Title: "Voir les VPS de tous les clients, le relevé du fournisseur et les limites", Guard: GuardNone, DataAccess: DataAccessMetadata},
+	ComputeFleetReconcile:         {Title: "Lancer un rapprochement avec le fournisseur, relever sa boîte, le tester", Guard: GuardNone, DataAccess: DataAccessNone},
+	ComputeProviderMailsUpdate:    {Title: "Marquer un courriel du fournisseur comme traité", Guard: GuardNone, DataAccess: DataAccessNone},
+	ComputeCustomerVPSSuspend:     {Title: "Suspendre le VPS d'un client pour abus", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+	ComputeCustomerVPSResume:      {Title: "Reprendre le VPS d'un client suspendu pour abus", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+	ComputeCustomerVPSSetSMTP:     {Title: "Ouvrir ou fermer le port 25 du VPS d'un client", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+	ComputeCustomerVPSUnblockSpam: {Title: "Lever le blocage anti-spam du VPS d'un client", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+	ComputeCustomerVPSAttach:      {Title: "Rattacher une machine du fournisseur au compte d'un client", Sensitive: true, Guard: GuardElevation, DataAccess: DataAccessMetadata},
+	ComputeCustomerVPSTerminate:   {Title: "Résilier le VPS d'un client (son disque est perdu)", Sensitive: true, Irreversible: true, Guard: GuardApproval, DataAccess: DataAccessMetadata},
+	ComputeQuotasUpdate:           {Title: "Changer les limites de VPS, globales ou d'une organisation", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+
+	ProjectQuotasUpdate:      {Title: "Changer les limites de ressources d'un projet", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+	ProjectAddonsUpdate:      {Title: "Changer le nombre de services d'un projet, lever une dérogation", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+	OrganizationQuotasUpdate: {Title: "Changer les plafonds d'une organisation", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+
+	BillingCustomerAccountsGet:    {Title: "Voir les comptes de facturation des clients", Guard: GuardNone, DataAccess: DataAccessMetadata},
+	BillingCustomerPaymentsRecord: {Title: "Enregistrer un paiement reçu d'un client", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+	BillingCreditsGrant:           {Title: "Offrir un crédit à un client", Sensitive: true, Guard: GuardApprovalAbove, DataAccess: DataAccessMetadata},
+	BillingAdjustmentsCreate:      {Title: "Corriger le solde d'un client", Sensitive: true, Guard: GuardApprovalAbove, DataAccess: DataAccessMetadata},
+	BillingPaymentTermsUpdate:     {Title: "Passer un client en postpayé, activer ou suspendre sa facturation", Sensitive: true, Guard: GuardApproval, DataAccess: DataAccessMetadata},
+	BillingCustomerPlansUpdate:    {Title: "Changer le plan d'un client", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+	BillingPriceCatalogsGet:       {Title: "Voir les grilles de prix, les plans et les offres VPS", Guard: GuardNone, DataAccess: DataAccessNone},
+	BillingPriceCatalogsUpdate:    {Title: "Modifier les grilles de prix, les plans et les offres VPS", Sensitive: true, Guard: GuardApproval, DataAccess: DataAccessNone},
+
+	SupportQueueGet:             {Title: "Lire les tickets de support de tous les clients", Guard: GuardNone, DataAccess: DataAccessContent, ContentByRequest: true},
+	SupportQueueManage:          {Title: "Traiter les tickets : répondre, noter, assigner, classer", Guard: GuardNone, DataAccess: DataAccessContent, ContentByRequest: true},
+	SupportMacrosUpdate:         {Title: "Rédiger les réponses types du support", Guard: GuardNone, DataAccess: DataAccessNone},
+	SupportAssistanceRequest:    {Title: "Demander un accès d'assistance à un client, voir et clore les siens", Guard: GuardNone, DataAccess: DataAccessMetadata},
+	SupportAssistanceBreakglass: {Title: "Ouvrir un accès d'assistance sans l'accord du client (incident)", Sensitive: true, Guard: GuardApproval, DataAccess: DataAccessContent},
+
+	StatusIncidentsGet:     {Title: "Voir l'état des composants et les incidents", Guard: GuardNone, DataAccess: DataAccessNone},
+	StatusIncidentsManage:  {Title: "Annoncer les incidents et les maintenances sur la page de statut", Guard: GuardNone, DataAccess: DataAccessNone},
+	LegalDocumentsUpdate:   {Title: "Rédiger et publier les conditions de vente et la politique d'usage", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
+	MailSuppressionsUpdate: {Title: "Voir et relâcher les adresses e-mail mises de côté", Guard: GuardNone, DataAccess: DataAccessMetadata},
+	OperatorAgentUse:       {Title: "Utiliser l'Opérateur, l'agent d'exploitation de l'équipe", Guard: GuardNone, DataAccess: DataAccessNone},
+}
+
+// operatorAliases : anciens noms "platform.*" (dépréciés) → permissions qui
+// les remplacent. Un ancien nom est accordé si l'une de ses remplaçantes
+// l'est : la console et les clés restreintes à un ancien nom gardent
+// exactement leurs droits pendant la migration (ADR 0021 §11).
+var operatorAliases = map[Permission][]Permission{
+	PlatformClustersList:   {ClustersList, ClustersGet, ClustersCheck},
+	PlatformClustersManage: {ClustersCreate, ClustersUpdate, ClustersDelete, ClustersSetCredentials, LocationsRegionsUpdate, NetworkClusterEgressUpdate},
+	PlatformClustersReport: {ClustersReport},
+
+	PlatformClusterKeysList:   {ClusterAgentKeysList},
+	PlatformClusterKeysCreate: {ClusterAgentKeysCreate},
+	PlatformClusterKeysRotate: {ClusterAgentKeysRotate},
+	PlatformClusterKeysRevoke: {ClusterAgentKeysRevoke},
+
+	PlatformProjectsSetLimits: {ProjectQuotasUpdate, ProjectAddonsUpdate, OrganizationQuotasUpdate},
+
+	PlatformBillingCatalogsGet:    {BillingPriceCatalogsGet},
+	PlatformBillingCatalogsUpdate: {BillingPriceCatalogsUpdate},
+	PlatformBillingAccountsGet:    {BillingCustomerAccountsGet},
+	PlatformBillingAccountsUpdate: {BillingCustomerPaymentsRecord, BillingCreditsGrant, BillingAdjustmentsCreate, BillingPaymentTermsUpdate, BillingCustomerPlansUpdate},
+
+	PlatformMailSuppressionsManage: {MailSuppressionsUpdate},
+
+	PlatformComputeGet:    {ComputeFleetGet},
+	PlatformComputeManage: {ComputeFleetReconcile, ComputeProviderMailsUpdate, ComputeCustomerVPSSuspend, ComputeCustomerVPSResume, ComputeCustomerVPSSetSMTP, ComputeCustomerVPSUnblockSpam, ComputeCustomerVPSAttach, ComputeCustomerVPSTerminate, ComputeQuotasUpdate},
+
+	PlatformLegalManage:  {LegalDocumentsUpdate},
+	PlatformStatusManage: {StatusIncidentsManage},
+	PlatformStatusGet:    {StatusIncidentsGet},
+
+	PlatformSupportManage: {SupportQueueManage, SupportMacrosUpdate},
+	PlatformSupportGet:    {SupportQueueGet},
+
+	PlatformOperatorUse:          {OperatorAgentUse},
+	PlatformAssistanceRequest:    {SupportAssistanceRequest},
+	PlatformAssistanceBreakglass: {SupportAssistanceBreakglass},
+}
+
+func init() {
+	for p, info := range operatorCatalog {
+		if _, dup := catalog[p]; dup {
+			panic("iam: permission déclarée deux fois : " + string(p))
+		}
+		info.PlatformOnly = true
+		catalog[p] = info
+	}
+	for old := range operatorAliases {
+		info, ok := catalog[old]
+		if !ok {
+			panic("iam: alias inconnu : " + string(old))
+		}
+		info.Deprecated = true
+		catalog[old] = info
+	}
+}
+
+// Replacements : permissions qui remplacent un ancien nom déprécié ; nil si
+// p n'est pas un alias.
+func Replacements(p Permission) []Permission {
+	return operatorAliases[p]
+}
+
+// covers : la permission accordée granted vaut-elle pour wanted ? Égalité,
+// ou wanted est un ancien nom que granted remplace, ou granted est un ancien
+// nom (clé restreinte avant la migration) dont wanted est une remplaçante.
+func covers(granted, wanted Permission) bool {
+	if granted == wanted {
+		return true
+	}
+	for _, r := range operatorAliases[wanted] {
+		if r == granted {
+			return true
+		}
+	}
+	for _, r := range operatorAliases[granted] {
+		if r == wanted {
+			return true
+		}
+	}
+	return false
+}

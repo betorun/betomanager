@@ -128,8 +128,10 @@ workloads.variables.*   workloads.domains.*   workloads.builds.*   workloads.git
 workloads.registries.*
 databases.databases.list/get/create/delete/connect/import/reset
 iam.groups.*
-platform.clusters.*   platform.clusterKeys.*   platform.projects.setLimits
+platform.clusters.*   platform.clusterKeys.*   platform.projects.setLimits   (dépréciés, voir ci-dessous)
 ```
+
+**Plan exploitant ([ADR 0021](../adr/0021-personnel-et-roles-plateforme.md)).** Les permissions du personnel Bisorun sont nommées par le service qui possède le geste, jamais `platform.*` : `clusters.clusters.*`, `clusters.agentKeys.*`, `locations.regions.update`, `network.clusterEgress.update`, `compute.fleet.*`, `compute.customerVPS.*`, `billing.customerAccounts.get`, `billing.credits.grant`, `support.queue.*`, `status.incidents.*`, `operator.agent.use`… Chacune porte un garde-fou (`Guard`), un accès aux données (`DataAccess`) et, le cas échéant, `Irreversible`. Les anciens `platform.*` restent des **alias dépréciés** : un rôle ou une clé qui les détient reçoit leurs remplaçantes, et inversement ; aucune route ni aucun rôle prédéfini ne les utilise plus. Une famille `<service>.<ressource>` appartient à un seul plan.
 
 - Le **catalogue** est un fichier Go unique (`internal/iam/permissions.go`), source de vérité, exporté pour la doc et l'UI.
 - **Chaque route déclare une permission** (`.Permission(iam.SitesDeploymentsCreate, resolver)`). Un test parcourt toutes les routes enregistrées et échoue si l'une n'en a pas (exceptions explicites et listées : login, health, edge…).
@@ -350,7 +352,7 @@ Les clés existantes (`km_…`, rattachées à des utilisateurs) restent valides
 Les rôles Keycloak `SUPER_ADMIN`/`ADMIN` ne donnent plus de contournement global :
 
 - Le staff a des **rôles plateforme** explicites sur la ressource `platform` (`roles/platform.support` : lecture de la flotte et tickets de support, `roles/platform.admin`), vérifiés par le même `iam.Check`. Ils sont attribués par la configuration (`iam.platform_admins`, `iam.platform_support` : listes d'e-mails), réconciliée toutes les 10 min ; un e-mail retiré perd son rôle.
-- `roles/platform.admin` porte les clés de cluster et `platform.projects.setLimits` : `PATCH /admin/projects/{id}/limits` (CPU, mémoire, stockage ; sensible). Un client ne choisit pas ses limites : un projet naît avec les valeurs par défaut, seul le staff les change.
+- `roles/platform.admin` porte les clés de cluster (`clusters.agentKeys.*`) et `resourcemanager.projectQuotas.update` (ancien `platform.projects.setLimits`) : `PATCH /admin/projects/{id}/limits` (CPU, mémoire, stockage ; sensible). Un client ne choisit pas ses limites : un projet naît avec les valeurs par défaut, seul le staff les change.
 - Accéder aux données d'un client exige une **justification** (ticket) et produit une entrée d'audit **visible par le client** (équivalent « Access Transparency » de Google).
 - **Accès d'assistance** (fait, [ADR 0017](../adr/0017-acces-assistance.md), [module](../modules/assistance.md)) : pour agir chez un client, une personne nommée reçoit une liaison temporaire `roles/support.assistant` sur l'organisation (rôle réservé, lecture et actions réversibles). Le client accorde depuis un ticket (4 h par défaut, 24 h au plus), refuse ou retire d'un clic. Ses politiques de refus s'appliquent.
 - Accès d'urgence (*break-glass*) : même mécanisme, sans l'accord du client, 1 h au plus ; administrateurs seulement, double authentification, propriétaires prévenus immédiatement.

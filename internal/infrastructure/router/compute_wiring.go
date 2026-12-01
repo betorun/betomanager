@@ -436,33 +436,35 @@ func addComputeRoutes(app *App) {
 		g.Perm(iam.BillingPaymentsCreate, security.OrganizationParam("id")), tonic.Handler(r.Order, http.StatusAccepted))
 
 	admin := RootGroup.NewGroup("/admin/compute", "Admin — VPS").Internal()
-	prices := g.Perm(iam.PlatformBillingCatalogsGet, security.PlatformResource)
-	setPrices := g.Perm(iam.PlatformBillingCatalogsUpdate, security.PlatformResource)
-	view := g.Perm(iam.PlatformComputeGet, security.PlatformResource)
-	manage := g.Perm(iam.PlatformComputeManage, security.PlatformResource)
-	// Gestes sur le VPS d'un client : motif exigé, accès visible dans son
-	// journal d'audit (iam.md §10) ; la permission est sensible (double
-	// authentification récente).
-	onStaffVPS := g.Perm(iam.PlatformComputeManage, security.PlatformResource).Staff(staffVPS(r))
+	prices := g.Perm(iam.BillingPriceCatalogsGet, security.PlatformResource)
+	setPrices := g.Perm(iam.BillingPriceCatalogsUpdate, security.PlatformResource)
+	view := g.Perm(iam.ComputeFleetGet, security.PlatformResource)
+	reconcile := g.Perm(iam.ComputeFleetReconcile, security.PlatformResource)
+	// Gestes sur le VPS d'un client : une permission par geste (ADR 0021),
+	// motif exigé, accès visible dans son journal d'audit (iam.md §10) ;
+	// chacune est sensible (double authentification récente).
+	onStaffVPS := func(p iam.Permission) Access {
+		return g.Perm(p, security.PlatformResource).Staff(staffVPS(r))
+	}
 	admin.AddRoute("/offers", http.MethodGet, "Offres de VPS (prix fournisseur, coefficient, emplacements, systèmes)", prices, tonic.Handler(r.AdminOffers, http.StatusOK))
 	admin.AddRoute("/offers/:code", http.MethodPut, "Régler une offre de VPS (prix fournisseur, coefficient, palier)", setPrices, tonic.Handler(r.SaveOffer, http.StatusOK))
 	admin.AddRoute("/vps", http.MethodGet, "VPS de tous les clients, relevé du fournisseur, écarts et dernières réconciliations", view, tonic.Handler(r.Fleet, http.StatusOK))
-	admin.AddRoute("/reconcile", http.MethodPost, "Lancer une réconciliation des VPS avec le fournisseur", manage, tonic.Handler(r.Reconcile, http.StatusAccepted))
-	admin.AddRoute("/vps/:vpsID/spam/unblock", http.MethodPost, "Lever le blocage anti-spam de l'adresse d'un VPS (après vérification)", onStaffVPS, tonic.Handler(r.UnblockSpam, http.StatusAccepted))
-	admin.AddRoute("/vps/:vpsID/smtp", http.MethodPut, "Ouvrir ou fermer le port 25 sortant d'un VPS (prochaine installation)", onStaffVPS, tonic.Handler(r.SetSMTP, http.StatusOK))
+	admin.AddRoute("/reconcile", http.MethodPost, "Lancer une réconciliation des VPS avec le fournisseur", reconcile, tonic.Handler(r.Reconcile, http.StatusAccepted))
+	admin.AddRoute("/vps/:vpsID/spam/unblock", http.MethodPost, "Lever le blocage anti-spam de l'adresse d'un VPS (après vérification)", onStaffVPS(iam.ComputeCustomerVPSUnblockSpam), tonic.Handler(r.UnblockSpam, http.StatusAccepted))
+	admin.AddRoute("/vps/:vpsID/smtp", http.MethodPut, "Ouvrir ou fermer le port 25 sortant d'un VPS (prochaine installation)", onStaffVPS(iam.ComputeCustomerVPSSetSMTP), tonic.Handler(r.SetSMTP, http.StatusOK))
 	// Lot 8 : quotas et anti-fraude, procédure abus, e-mails du fournisseur.
 	admin.AddRoute("/limits", http.MethodGet, "Quotas des VPS et limites des comptes récents", view, tonic.Handler(r.Limits, http.StatusOK))
-	admin.AddRoute("/limits", http.MethodPut, "Régler les quotas des VPS et les limites des comptes récents", manage, tonic.Handler(r.SaveLimits, http.StatusOK))
+	admin.AddRoute("/limits", http.MethodPut, "Régler les quotas des VPS et les limites des comptes récents", g.Perm(iam.ComputeQuotasUpdate, security.PlatformResource), tonic.Handler(r.SaveLimits, http.StatusOK))
 	admin.AddRoute("/organizations/:id/limits", http.MethodGet, "Quota de VPS d'une organisation", view, tonic.Handler(r.OrgLimits, http.StatusOK))
 	admin.AddRoute("/organizations/:id/limits", http.MethodPut, "Accorder un quota de VPS à une organisation, ou la dispenser des limites des comptes récents",
-		g.Perm(iam.PlatformComputeManage, security.PlatformResource).Staff(security.StaffOrganization("id")), tonic.Handler(r.SetOrgLimits, http.StatusOK))
-	admin.AddRoute("/vps/:vpsID/abuse/suspend", http.MethodPost, "Suspendre un VPS pour abus (arrêt immédiat, motif montré au client)", onStaffVPS, tonic.Handler(r.SuspendForAbuse, http.StatusAccepted))
-	admin.AddRoute("/vps/:vpsID/abuse/resume", http.MethodPost, "Lever la suspension pour abus d'un VPS", onStaffVPS, tonic.Handler(r.ResumeFromAbuse, http.StatusAccepted))
-	admin.AddRoute("/vps/:vpsID/terminate", http.MethodPost, "Résilier un VPS (équipe : récidive grave)", onStaffVPS, tonic.Handler(r.AdminTerminate, http.StatusAccepted))
-	admin.AddRoute("/vps/:vpsID/attach", http.MethodPost, "Rattacher un VPS livré à son identifiant chez le fournisseur", onStaffVPS, tonic.Handler(r.Attach, http.StatusOK))
+		g.Perm(iam.ComputeQuotasUpdate, security.PlatformResource).Staff(security.StaffOrganization("id")), tonic.Handler(r.SetOrgLimits, http.StatusOK))
+	admin.AddRoute("/vps/:vpsID/abuse/suspend", http.MethodPost, "Suspendre un VPS pour abus (arrêt immédiat, motif montré au client)", onStaffVPS(iam.ComputeCustomerVPSSuspend), tonic.Handler(r.SuspendForAbuse, http.StatusAccepted))
+	admin.AddRoute("/vps/:vpsID/abuse/resume", http.MethodPost, "Lever la suspension pour abus d'un VPS", onStaffVPS(iam.ComputeCustomerVPSResume), tonic.Handler(r.ResumeFromAbuse, http.StatusAccepted))
+	admin.AddRoute("/vps/:vpsID/terminate", http.MethodPost, "Résilier un VPS (équipe : récidive grave)", onStaffVPS(iam.ComputeCustomerVPSTerminate), tonic.Handler(r.AdminTerminate, http.StatusAccepted))
+	admin.AddRoute("/vps/:vpsID/attach", http.MethodPost, "Rattacher un VPS livré à son identifiant chez le fournisseur", onStaffVPS(iam.ComputeCustomerVPSAttach), tonic.Handler(r.Attach, http.StatusOK))
 	admin.AddRoute("/provider-mails", http.MethodGet, "E-mails du fournisseur reçus par la boîte technique (abus, incidents)", view, tonic.Handler(r.ProviderMails, http.StatusOK))
-	admin.AddRoute("/provider-mails/:mailID/handled", http.MethodPost, "Marquer un e-mail du fournisseur comme traité", manage, tonic.Handler(r.HandleProviderMail, http.StatusNoContent))
-	admin.AddRoute("/mailbox-check", http.MethodPost, "Diagnostic : la boîte e-mail technique répond (mode compute)", manage, tonic.Handler(r.MailboxCheck, http.StatusAccepted))
-	admin.AddRoute("/ping", http.MethodPost, "Diagnostic : une demande traverse outbox, relais, Temporal et mode compute", manage, tonic.Handler(r.Ping, http.StatusAccepted))
+	admin.AddRoute("/provider-mails/:mailID/handled", http.MethodPost, "Marquer un e-mail du fournisseur comme traité", g.Perm(iam.ComputeProviderMailsUpdate, security.PlatformResource), tonic.Handler(r.HandleProviderMail, http.StatusNoContent))
+	admin.AddRoute("/mailbox-check", http.MethodPost, "Diagnostic : la boîte e-mail technique répond (mode compute)", reconcile, tonic.Handler(r.MailboxCheck, http.StatusAccepted))
+	admin.AddRoute("/ping", http.MethodPost, "Diagnostic : une demande traverse outbox, relais, Temporal et mode compute", reconcile, tonic.Handler(r.Ping, http.StatusAccepted))
 	admin.AddRoute("/requests/:requestID", http.MethodGet, "État d'une demande", view, tonic.Handler(r.Request, http.StatusOK))
 }

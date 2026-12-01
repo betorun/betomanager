@@ -21,7 +21,7 @@ type Role struct {
 
 func (r Role) has(p Permission) bool {
 	for _, x := range r.Permissions {
-		if x == p {
+		if covers(x, p) {
 			return true
 		}
 	}
@@ -117,16 +117,21 @@ var (
 		VPSList, VPSGet, VPSStart, VPSStop, VPSReboot,
 	}
 
+	// platformAdminPerms : toutes les permissions de l'exploitant, sauf le
+	// compte rendu d'un watcher (comptes système seulement). Mêmes droits que
+	// l'ancien rôle, exprimés avec les permissions découpées (ADR 0021 §11).
 	platformAdminPerms = []Permission{
-		PlatformClustersList, PlatformClustersManage, PlatformClusterKeysList, PlatformClusterKeysCreate, PlatformClusterKeysRotate,
-		PlatformClusterKeysRevoke, PlatformProjectsSetLimits, PlatformBillingCatalogsGet, PlatformBillingCatalogsUpdate,
-		PlatformBillingAccountsGet, PlatformBillingAccountsUpdate,
-		PlatformMailSuppressionsManage,
-		PlatformComputeGet, PlatformComputeManage,
-		PlatformSupportManage,
-		PlatformLegalManage, PlatformStatusManage,
-		PlatformOperatorUse, PlatformSupportGet, PlatformStatusGet,
-		PlatformAssistanceRequest, PlatformAssistanceBreakglass,
+		ClustersList, ClustersGet, ClustersCreate, ClustersUpdate, ClustersDelete, ClustersSetCredentials, ClustersCheck,
+		ClusterAgentKeysList, ClusterAgentKeysCreate, ClusterAgentKeysRotate, ClusterAgentKeysRevoke,
+		LocationsRegionsUpdate, NetworkClusterEgressUpdate,
+		ComputeFleetGet, ComputeFleetReconcile, ComputeProviderMailsUpdate,
+		ComputeCustomerVPSSuspend, ComputeCustomerVPSResume, ComputeCustomerVPSSetSMTP, ComputeCustomerVPSUnblockSpam,
+		ComputeCustomerVPSAttach, ComputeCustomerVPSTerminate, ComputeQuotasUpdate,
+		ProjectQuotasUpdate, ProjectAddonsUpdate, OrganizationQuotasUpdate,
+		BillingCustomerAccountsGet, BillingCustomerPaymentsRecord, BillingCreditsGrant, BillingAdjustmentsCreate,
+		BillingPaymentTermsUpdate, BillingCustomerPlansUpdate, BillingPriceCatalogsGet, BillingPriceCatalogsUpdate,
+		SupportQueueGet, SupportQueueManage, SupportMacrosUpdate, SupportAssistanceRequest, SupportAssistanceBreakglass,
+		StatusIncidentsGet, StatusIncidentsManage, LegalDocumentsUpdate, MailSuppressionsUpdate, OperatorAgentUse,
 	}
 )
 
@@ -202,8 +207,10 @@ var predefinedRoles = []Role{
 		Permissions: platformAdminPerms, PlatformOnly: true},
 	{Name: RolePlatformSupport, Title: "Support plateforme",
 		Description: "Staff Bisorun : consulte la flotte et traite les tickets de support.",
-		Permissions: []Permission{PlatformClustersList, PlatformClusterKeysList, PlatformSupportManage, PlatformSupportGet, PlatformStatusGet, PlatformOperatorUse,
-			PlatformAssistanceRequest}, PlatformOnly: true},
+		// ClustersCheck : l'ancien clusters.list permettait de relancer un
+		// relevé de santé ; gardé pour que le découpage ne retire aucun droit.
+		Permissions: []Permission{ClustersList, ClustersGet, ClustersCheck, ClusterAgentKeysList, SupportQueueGet, SupportQueueManage, SupportMacrosUpdate,
+			StatusIncidentsGet, OperatorAgentUse, SupportAssistanceRequest}, PlatformOnly: true},
 	// Accès d'assistance d'une personne de l'équipe sur une organisation
 	// (ADR 0017) : posé et retiré par le service d'assistance seulement.
 	{Name: RoleSupportAssistant, Title: "Assistance Bisorun",
@@ -213,7 +220,7 @@ var predefinedRoles = []Role{
 	// jamais à une personne (iam.md §7.4).
 	{Name: RoleClusterAgent, Title: "Agent de cluster",
 		Description: "Compte système du watcher d'un cluster : rend compte de ce seul cluster.",
-		Permissions: []Permission{PlatformClustersReport}, PlatformOnly: true},
+		Permissions: []Permission{ClustersReport}, PlatformOnly: true},
 }
 
 // RoleSupportAssistant : rôle des accès d'assistance (ADR 0017).
