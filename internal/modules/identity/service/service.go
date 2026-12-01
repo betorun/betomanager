@@ -173,6 +173,9 @@ type Deps struct {
 	SSO *sso.Store
 	// Spawner : e-mails de sécurité suivis par l'arrêt (nil : goroutine simple).
 	Spawner background.Spawner
+	// HasOrganization : l'utilisateur a-t-il déjà son organisation personnelle
+	// (donc déjà eu un projet) ? nil : seule l'absence de profil local compte.
+	HasOrganization func(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
 type service struct {
@@ -198,6 +201,7 @@ type service struct {
 	devices           *auth.Devices
 	sso               *sso.Store
 	spawner           background.Spawner
+	hasOrganization   func(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
 func NewService(deps Deps) Service {
@@ -224,6 +228,7 @@ func NewService(deps Deps) Service {
 		devices:           deps.Devices,
 		sso:               deps.SSO,
 		spawner:           deps.Spawner,
+		hasOrganization:   deps.HasOrganization,
 	}
 }
 
@@ -286,7 +291,7 @@ func (s *service) Bootstrap(ctx context.Context, principal BootstrapPrincipal, r
 	return &identitytypes.BootstrapResponse{
 		Created: created, InternalUserID: user.ID.String(), KeycloakUserID: keycloakUserID,
 		Email: user.Email, FullName: user.FullName, PhoneNumber: derefString(user.PhoneNumber),
-		Country: user.Country, Role: roleName, MembershipStatus: membershipStatus, Project: project,
+		Country: strings.TrimSpace(user.Country), Role: roleName, MembershipStatus: membershipStatus, Project: project,
 	}, nil
 }
 
@@ -313,6 +318,7 @@ func (s *service) BootstrapStatus(ctx context.Context, principal BootstrapPrinci
 	}
 	// Pas encore de profil local (première visite) : le dépôt renvoie nil, nil.
 	if user == nil {
+		status.NeverBootstrapped = true
 		return status, nil
 	}
 	internalUserID := user.ID.String()
@@ -320,11 +326,20 @@ func (s *service) BootstrapStatus(ctx context.Context, principal BootstrapPrinci
 	status.Email = firstNonEmpty(user.Email, status.Email)
 	status.FullName = firstNonEmpty(strings.TrimSpace(user.FullName), status.FullName)
 	status.PhoneNumber = firstNonEmpty(derefString(user.PhoneNumber), status.PhoneNumber)
-	status.Country = user.Country
+	// CHAR(2) : un pays vide revient complété d'espaces.
+	status.Country = strings.TrimSpace(user.Country)
 	status.Role = user.Role.String()
 	member, err := s.projectMembers.FindFirstActiveByUser(ctx, user.ID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// Profil créé à la connexion, mais aucun projet jamais préparé ?
+			if s.hasOrganization != nil {
+				has, hErr := s.hasOrganization(ctx, user.ID)
+				if hErr != nil {
+					return nil, hErr
+				}
+				status.NeverBootstrapped = !has
+			}
 			return status, nil
 		}
 		return nil, err

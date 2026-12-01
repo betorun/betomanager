@@ -57,6 +57,17 @@ func EnsurePersonal(ctx context.Context, db *gorm.DB, userID uuid.UUID, displayN
 	return org.ID, nil
 }
 
+// HasPersonal : l'utilisateur a-t-il déjà une organisation personnelle ? Elle
+// naît avec son premier projet et survit à sa suppression : son absence veut
+// dire « n'a jamais eu de projet » (préparation silencieuse du compte).
+func HasPersonal(ctx context.Context, db *gorm.DB, userID uuid.UUID) (bool, error) {
+	_, err := findPersonal(ctx, db, userID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func findPersonal(ctx context.Context, db *gorm.DB, userID uuid.UUID) (uuid.UUID, error) {
 	var org domain.Organization
 	err := db.WithContext(ctx).
