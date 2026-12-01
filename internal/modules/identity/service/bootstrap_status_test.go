@@ -7,9 +7,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/thekrauss/kubemanager/internal/core/country"
 	authdomain "github.com/thekrauss/kubemanager/internal/modules/auth/domain"
 	authrepos "github.com/thekrauss/kubemanager/internal/modules/auth/repository"
 	keycloakadmin "github.com/thekrauss/kubemanager/internal/modules/identity/keycloak"
+	identitytypes "github.com/thekrauss/kubemanager/internal/modules/identity/types"
 )
 
 type kcProfile struct{ keycloakadmin.KeycloakClient }
@@ -34,4 +36,13 @@ func TestBootstrapStatus_FirstVisit(t *testing.T) {
 	assert.False(t, status.Bootstrapped)
 	assert.Equal(t, "awa@betorun.test", status.Email)
 	assert.Nil(t, status.InternalUserID)
+}
+
+// Pays saisi en clair (« Cameroun ») : refusé avant toute écriture (400), au
+// lieu d'atteindre la colonne CHAR(2) et de finir en 500.
+func TestBootstrap_RejectsCountryName(t *testing.T) {
+	s := NewService(Deps{Keycloak: kcProfile{}, Users: noLocalUser{}})
+	_, err := s.Bootstrap(context.Background(), BootstrapPrincipal{KeycloakUserID: "kc-1"},
+		identitytypes.BootstrapRequest{Country: "Cameroun"})
+	require.ErrorIs(t, err, country.ErrInvalid)
 }
