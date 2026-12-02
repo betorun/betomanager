@@ -53,13 +53,19 @@
 	# redirigées une fois pour toutes (/docs/vps/x → /vps/x, /en/docs/x → /en/x).
 	@docs path /docs /docs/*
 	handle @docs {
-		uri strip_prefix /docs
-		redir https://{$DOCS_HOST}{uri} 301
+		# route : garder l'ordre écrit (sinon redir passe avant uri).
+		route {
+			uri strip_prefix /docs
+			redir https://{$DOCS_HOST}{uri} 301
+		}
 	}
 	@docsEn path /en/docs /en/docs/*
 	handle @docsEn {
-		uri strip_prefix /en/docs
-		redir https://{$DOCS_HOST}/en{uri} 301
+		# route : garder l'ordre écrit (sinon redir passe avant uri).
+		route {
+			uri strip_prefix /en/docs
+			redir https://{$DOCS_HOST}/en{uri} 301
+		}
 	}
 	handle @public {
 		reverse_proxy console:3000
