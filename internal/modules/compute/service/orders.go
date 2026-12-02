@@ -37,7 +37,7 @@ type OrderRequest struct {
 
 // Order : débite le premier mois et dépose la demande de création, ensemble.
 func (s *Service) Order(ctx context.Context, req OrderRequest, by string) (*domain.VPS, error) {
-	if !s.Ordering || s.Wallet == nil {
+	if !s.OrderingOpen() {
 		return nil, domain.ErrUnavailable
 	}
 	org, err := uuid.Parse(req.OrganizationID)
