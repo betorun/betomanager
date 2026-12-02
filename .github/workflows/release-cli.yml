@@ -3,7 +3,9 @@ name: CLI release
 # Publie la CLI betorun : poussez une étiquette cli-vX.Y.Z
 #   git tag cli-v0.1.0 && git push origin cli-v0.1.0
 # Binaires Linux/macOS/Windows (amd64, arm64) + SHA256SUMS dans une GitHub
-# Release, que scripts/install.sh sait trouver.
+# Release (archive). Les clients installent depuis get.bisocloud.com, servi
+# par l'image betorun-get (docker/get.Dockerfile) : CLI_VERSION=vX.Y.Z
+# ./scripts/build-push.sh get, puis ./prod/release.sh --get <tag>.
 #
 # Variable de dépôt (Settings → Variables) : BETORUN_API_URL, l'API utilisée
 # par défaut (ex. https://api.example.com/kmanager/v1).
@@ -55,5 +57,5 @@ jobs:
           VERSION="${GITHUB_REF_NAME#cli-}"
           gh release create "$GITHUB_REF_NAME" dist/cli/* \
             --title "betorun CLI ${VERSION}" \
-            --notes "Installation : \`curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/scripts/install.sh | sh\`" \
+            --notes "Installation : \`curl -fsSL https://get.bisocloud.com | sh\`" \
             --generate-notes
