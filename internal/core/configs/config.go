@@ -583,6 +583,10 @@ type DBConfig struct {
 	// SkipMigrations : ce processus n'applique pas les migrations. En
 	// production, seule l'API les lance et le worker démarre après elle.
 	SkipMigrations bool `mapstructure:"skip_migrations"`
+	// LogLevel : journal SQL de GORM, distinct du journal de l'application.
+	// warn (défaut) : erreurs et requêtes lentes ; error ; silent ; info :
+	// toutes les requêtes (développement). Jamais les valeurs des paramètres.
+	LogLevel string `mapstructure:"log_level"`
 }
 
 type CentrifugoConfig struct {
