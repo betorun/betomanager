@@ -16,8 +16,25 @@ var (
 	_ service.Inbox         = (*Mailbox)(nil)
 )
 
-// platformLocations : codes de la plateforme, reconnus en tête du nom du datacenter.
+// platformLocations : codes de la plateforme, reconnus en tête d'un segment
+// du nom du datacenter (« GRA », « GRA7 », « EU-WEST-RBX », « eu-west-sbg »).
 var platformLocations = []string{domain.LocationGRA, domain.LocationRBX, domain.LocationSBG}
+
+// platformLocation : code de la plateforme d'un nom de datacenter du
+// fournisseur ; "" : emplacement que la plateforme ne vend pas.
+func platformLocation(name string) string {
+	parts := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	})
+	for _, part := range parts {
+		for _, l := range platformLocations {
+			if strings.HasPrefix(part, l) {
+				return l
+			}
+		}
+	}
+	return ""
+}
 
 // Stock : règles de commande du fournisseur (stock et délai par datacenter).
 func (p *Provider) Stock(ctx context.Context, planCode string) ([]service.ProviderStock, error) {
@@ -36,12 +53,9 @@ func (p *Provider) Stock(ctx context.Context, planCode string) ([]service.Provid
 	}
 	best := map[string]service.ProviderStock{}
 	for _, dc := range res.Datacenters {
-		loc := ""
-		name := strings.ToLower(dc.Datacenter + " " + dc.Code)
-		for _, l := range platformLocations {
-			if strings.HasPrefix(strings.ToLower(dc.Datacenter), l) || strings.HasPrefix(strings.ToLower(dc.Code), l) || strings.Contains(name, " "+l) {
-				loc = l
-			}
+		loc := platformLocation(dc.Datacenter)
+		if loc == "" {
+			loc = platformLocation(dc.Code)
 		}
 		if loc == "" {
 			continue // emplacement que la plateforme ne vend pas
