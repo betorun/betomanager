@@ -2,10 +2,12 @@ package router
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/loopfz/gadgeto/tonic"
 
@@ -28,7 +30,7 @@ func (a *App) newStaffController() *staffapi.Controller {
 		hooks.assistance = as.Service
 	}
 	return &staffapi.Controller{DB: a.DB, Staff: &iam.StaffService{DB: a.DB, Engine: a.IAM, Hooks: hooks},
-		Elevations: a.elevations(hooks)}
+		Elevations: a.elevations(hooks), Approvals: a.approvals(hooks)}
 }
 
 // staffAcceptPath : page de la console de l'équipe qui accepte une
@@ -115,6 +117,84 @@ func (a *App) elevations(hooks iam.ElevationHooks) *iam.ElevationService {
 	return svc
 }
 
+// approvalThresholds : seuils des gestes « 2> » (crédit, ajustement), en
+// unités de la monnaie du compte (ADR 0021 §7.2).
+var approvalThresholds = map[string]int64{"XAF": 50_000, "XOF": 50_000}
+
+// approvals : service de validation à deux, branché aussi sur le middleware.
+func (a *App) approvals(hooks iam.ApprovalHooks) *iam.ApprovalService {
+	svc := &iam.ApprovalService{DB: a.DB, Engine: a.IAM, Hooks: hooks, AllowSoloBreakglass: a.Config.IAM.AllowSoloBreakglass}
+	a.Security.Middleware.SetApproval(security.ApprovalConfig{Gate: svc, Mode: a.Config.IAM.OperatorApprovalMode(),
+		Amount: a.approvalAmount, Thresholds: approvalThresholds, APIPrefix: PathAPIRoot})
+	return svc
+}
+
+// approvalAmount : montant d'un crédit ou d'un ajustement (champ amount du
+// corps, en valeur absolue) et monnaie du compte de l'organisation (:id).
+func (a *App) approvalAmount(c *gin.Context, _ iam.Permission, body []byte) (int64, string, bool) {
+	var in struct {
+		Amount *int64 `json:"amount"`
+	}
+	if err := json.Unmarshal(body, &in); err != nil || in.Amount == nil {
+		return 0, "", false
+	}
+	org, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		return 0, "", false
+	}
+	var currency string
+	if err := a.DB.WithContext(c.Request.Context()).Raw(`SELECT currency FROM billing_accounts WHERE organization_id = ?`, org).
+		Row().Scan(&currency); err != nil {
+		return 0, "", false
+	}
+	amount := *in.Amount
+	if amount < 0 {
+		amount = -amount
+	}
+	return amount, currency, true
+}
+
+// ApprovalRequested : e-mail aux personnes qui peuvent approuver.
+func (h *staffHooks) ApprovalRequested(ctx context.Context, ap iam.Approval, approvers []uuid.UUID) {
+	n := h.app.alertNotifier()
+	if n == nil {
+		return
+	}
+	who := h.app.principalLabel(ctx, iam.UserPrincipal(ap.RequesterID))
+	link := h.approvalsLink()
+	for _, id := range approvers {
+		var email string
+		if err := h.app.DB.WithContext(ctx).Raw(`SELECT email FROM users WHERE id = ?`, id).Row().Scan(&email); err != nil || email == "" {
+			continue
+		}
+		n.StaffApprovalRequested(ctx, email, who, ap.Title, string(ap.Resource), ap.Reason, ap.Amount, ap.Currency, ap.ExpiresAt, link)
+	}
+}
+
+// ApprovalDecided : e-mail à la personne qui a demandé.
+func (h *staffHooks) ApprovalDecided(ctx context.Context, ap iam.Approval) {
+	n := h.app.alertNotifier()
+	if n == nil {
+		return
+	}
+	var email string
+	if err := h.app.DB.WithContext(ctx).Raw(`SELECT email FROM users WHERE id = ?`, ap.RequesterID).Row().Scan(&email); err != nil || email == "" {
+		return
+	}
+	by := ""
+	if ap.DecidedByID != nil {
+		by = h.app.principalLabel(ctx, iam.UserPrincipal(*ap.DecidedByID))
+	}
+	n.StaffApprovalDecided(ctx, email, ap.Title, ap.State == iam.ApprovalApproved, by, ap.DecisionNote, ap.ExpiresAt, h.approvalsLink())
+}
+
+func (h *staffHooks) approvalsLink() string {
+	if base := strings.TrimRight(h.app.staffConsoleURL(), "/"); base != "" {
+		return base + "/admin/approvals"
+	}
+	return ""
+}
+
 func addStaffRoutes(app *App) {
 	r := app.Controllers.Staff
 	if r == nil {
@@ -158,6 +238,21 @@ func addStaffRoutes(app *App) {
 		g.PersonWithRecentMFA(), tonic.Handler(r.Activate, http.StatusCreated))
 	elev.AddRoute("/:elevationID/release", http.MethodPost, "Rendre son élévation avant le terme",
 		Authenticated(), tonic.Handler(r.Release, http.StatusOK))
+
+	// Validation à deux (ADR 0021 §7.2) : décider exige le geste lui-même
+	// sur la même ressource (vérifié par le service) et un second facteur
+	// récent (permission sensible).
+	appr := RootGroup.NewGroup("/admin/approvals", "Admin — validation à deux de l'équipe").Internal()
+	appr.AddRoute("", http.MethodGet, "Demandes de validation à deux de l'équipe, avec ce que la personne qui lit peut décider",
+		g.Perm(iam.IAMApprovalsList, platform), tonic.Handler(r.ListApprovals, http.StatusOK))
+	appr.AddRoute("/mine", http.MethodGet, "Mes demandes de validation à deux",
+		Authenticated(), tonic.Handler(r.MyApprovals, http.StatusOK))
+	appr.AddRoute("/:approvalID/approve", http.MethodPost, "Approuver la demande d'une autre personne (geste détenu sur la même ressource, second facteur récent)",
+		g.Perm(iam.IAMApprovalsApprove, platform), tonic.Handler(r.ApproveApproval, http.StatusOK))
+	appr.AddRoute("/:approvalID/reject", http.MethodPost, "Refuser la demande d'une autre personne",
+		g.Perm(iam.IAMApprovalsApprove, platform), tonic.Handler(r.RejectApproval, http.StatusOK))
+	appr.AddRoute("/:approvalID/cancel", http.MethodPost, "Retirer sa propre demande (en attente ou approuvée, pas encore exécutée)",
+		Authenticated(), tonic.Handler(r.CancelApproval, http.StatusOK))
 
 	logs := RootGroup.NewGroup("/admin/auditLogs", "Admin — journal d'audit de la plateforme").Internal()
 	logs.AddRoute("", http.MethodGet, "Journal d'audit d'une ressource et de ses descendantes : platform pour les actions de l'équipe, ou une ressource d'un client",

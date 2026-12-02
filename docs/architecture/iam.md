@@ -311,6 +311,7 @@ Les clés existantes (`km_…`, rattachées à des utilisateurs) restent valides
 - **Console** : `GET /iam/session` indique l'état MFA de la session, la validité du step-up et le lien vers la page Sécurité du compte Keycloak (gestion TOTP/passkeys).
 - **Plan exploitant** (ADR 0021 §7.3) : toute permission `PlatformOnly` demandée par une personne exige une session MFA, sans contrainte de fraîcheur. `iam.operator_mfa` : `warn` (journal `mfa_warning`) puis `enforce` (refus, `requirement: "operator"`). Obligatoire en production avec `iam.mfa_acr_values`.
 - **Élévation de l'exploitant** (ADR 0021 §7.1) : une permission `GuardElevation` exige en plus une élévation en cours de la personne (`platform_elevations`), activée depuis Mon accès avec un motif et un MFA récent. `iam.operator_elevation` : `warn` puis `enforce` (403 `ELEVATION_REQUIRED`).
+- **Validation à deux de l'exploitant** (ADR 0021 §7.2) : un geste `GuardApproval` (ou `GuardApprovalAbove` au-delà du seuil) d'une personne crée une demande (`platform_approvals`, empreinte et résumé sans secret) ; une autre personne qui détient le geste l'approuve ; le même geste refait passe une fois. `iam.operator_approval` : `warn` puis `enforce`.
 - **Limite connue** : le login direct email/mot de passe (`POST /identity/login`, ROPC) ne produit pas de session MFA. Ces sessions ne passent ni le step-up ni `iam.requireMfa`. À retirer (OAuth 2.1).
 
 **Configuration du realm Keycloak (prod)**, à faire avant d'activer `mfaAcrValues` :

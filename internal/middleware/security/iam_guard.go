@@ -356,6 +356,9 @@ func (m *MiddlewareManager) RequireFor(permFor func(iam.ResourceName) (iam.Permi
 		if !m.checkElevation(c, principal, perm, resource) {
 			return
 		}
+		if !m.checkApproval(c, principal, perm, resource) {
+			return
+		}
 		if !m.checkProjectState(c, perm, resource) {
 			return
 		}
@@ -391,6 +394,7 @@ func (m *MiddlewareManager) AuditMiddleware(w audit.Writer) gin.HandlerFunc {
 		ctx, rec := audit.WithRecorder(c.Request.Context())
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
+		m.finishApproval(c)
 
 		denied := c.GetString(ctxIAMDecision) == audit.DecisionDeny
 		staffTarget := c.GetString(ctxStaffTarget)

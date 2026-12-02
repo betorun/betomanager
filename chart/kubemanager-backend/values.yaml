@@ -110,6 +110,9 @@ config:
     operatorMfa: "warn"
     # Élévation temporaire de l'équipe (ADR 0021 §7.1) : warn ou enforce.
     operatorElevation: "warn"
+    # Validation à deux de l'équipe (ADR 0021 §7.2) : warn ou enforce.
+    operatorApproval: "warn"
+    allowSoloBreakglass: false
   centrifugo:
     enabled: true
     url: "https://realtime.example.com"

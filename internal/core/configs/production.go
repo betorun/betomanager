@@ -359,6 +359,9 @@ func (c *GlobalConfig) checkIdentity(v *configCheck) {
 	if m := c.IAM.OperatorElevationMode(); m != OperatorMFAWarn && m != OperatorMFAEnforce {
 		v.fail("iam.operator_elevation", "warn ou enforce attendu")
 	}
+	if m := c.IAM.OperatorApprovalMode(); m != OperatorMFAWarn && m != OperatorMFAEnforce {
+		v.fail("iam.operator_approval", "warn ou enforce attendu")
+	}
 
 	if !c.Mail.Enabled {
 		v.fail("mail.enabled", "doit être true : inscription, vérification d'email et mot de passe oublié en dépendent")

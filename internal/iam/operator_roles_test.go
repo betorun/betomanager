@@ -36,9 +36,10 @@ func TestBusinessRoles_Exact(t *testing.T) {
 			"support.macros.update", "support.queue.get", "support.queue.manage"},
 		RolePlatformBilling: {"billing.adjustments.create", "billing.credits.grant", "billing.customerAccounts.get",
 			"billing.customerPayments.record", "billing.customerPlans.update", "billing.paymentTerms.update",
-			"billing.priceCatalogs.get", "operator.agent.use"},
-		RolePlatformPricing: {"billing.priceCatalogs.get", "billing.priceCatalogs.update", "operator.agent.use"},
-		RolePlatformLegal:   {"legal.documents.update", "mail.suppressions.update"},
+			"billing.priceCatalogs.get", "iam.approvals.approve", "iam.approvals.list", "operator.agent.use"},
+		RolePlatformPricing: {"billing.priceCatalogs.get", "billing.priceCatalogs.update", "iam.approvals.approve",
+			"iam.approvals.list", "operator.agent.use"},
+		RolePlatformLegal: {"legal.documents.update", "mail.suppressions.update"},
 		RolePlatformOncall: {"clusters.agentKeys.list", "clusters.clusters.check", "clusters.clusters.get",
 			"clusters.clusters.list", "compute.customerVps.resume", "compute.customerVps.suspend", "compute.fleet.get",
 			"compute.fleet.reconcile", "operator.agent.use", "status.incidents.get", "status.incidents.manage"},
@@ -48,7 +49,7 @@ func TestBusinessRoles_Exact(t *testing.T) {
 			"compute.customerVps.attach", "compute.customerVps.resume", "compute.customerVps.setSmtp",
 			"compute.customerVps.suspend", "compute.customerVps.terminate", "compute.customerVps.unblockSpam",
 			"compute.fleet.get", "compute.fleet.reconcile", "compute.providerMails.update", "compute.quotas.update",
-			"locations.regions.update", "network.clusterEgress.update", "operator.agent.use",
+			"iam.approvals.approve", "iam.approvals.list", "locations.regions.update", "network.clusterEgress.update", "operator.agent.use",
 			"status.incidents.get", "status.incidents.manage"},
 	}
 	for role, perms := range want {

@@ -16,10 +16,11 @@ import (
 )
 
 // Controller : routes /admin/staff, /admin/operator-roles, /admin/auditLogs,
-// /admin/elevations.
+// /admin/elevations, /admin/approvals.
 type Controller struct {
 	Staff      *iam.StaffService
 	Elevations *iam.ElevationService
+	Approvals  *iam.ApprovalService
 	DB         *gorm.DB
 }
 

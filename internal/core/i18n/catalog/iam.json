@@ -434,5 +434,41 @@
  {
   "fr": "le lien du ticket doit être une adresse http(s) de 500 caractères au plus",
   "en": "the ticket link must be an http(s) address of at most 500 characters"
+ },
+ {
+  "fr": "donnez un motif de 10 à 500 caractères pour la demande de validation",
+  "en": "give a reason of 10 to 500 characters for the approval request"
+ },
+ {
+  "fr": "la note est limitée à 500 caractères",
+  "en": "the note is limited to 500 characters"
+ },
+ {
+  "fr": "demande de validation introuvable",
+  "en": "approval request not found"
+ },
+ {
+  "fr": "cette demande n'est plus ouverte",
+  "en": "this request is no longer open"
+ },
+ {
+  "fr": "vous ne pouvez pas approuver votre propre demande : une autre personne de l'équipe doit le faire",
+  "en": "you cannot approve your own request: another person of the team must"
+ },
+ {
+  "fr": "pour décider, il faut iam.approvals.approve et le geste demandé lui-même sur la même ressource",
+  "en": "to decide, you need iam.approvals.approve and the requested action itself on the same resource"
+ },
+ {
+  "fr": "personne d'autre dans l'équipe ne peut approuver ce geste : donnez d'abord le rôle d'approbateur à une deuxième personne",
+  "en": "nobody else in the team can approve this action: give the approver role to a second person first"
+ },
+ {
+  "fr": "ce geste est déjà en cours d'exécution",
+  "en": "this action is already being executed"
+ },
+ {
+  "fr": "corps de la requête illisible",
+  "en": "unreadable request body"
  }
 ]

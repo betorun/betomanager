@@ -128,7 +128,7 @@ func registerOperatorRoles() {
 		{Name: RolePlatformSRE, Title: "Exploitation (N2)",
 			Description: "Exploite les clusters, les régions, le réseau, les VPS et la page de statut.",
 			Permissions: concat(servicePerms(byService, "clusters", "locations", "network", "compute", "status"),
-				[]Permission{OperatorAgentUse})},
+				append([]Permission{OperatorAgentUse}, approverPerms()...))},
 		{Name: RolePlatformOncall, Title: "Astreinte (N1)",
 			Description: "Lit toute l'infrastructure ; relance un relevé de santé ou un rapprochement, suspend ou reprend un VPS pour abus, annonce un incident.",
 			Permissions: concat(readPerms(byService, "clusters", "locations", "network", "compute", "status"),
@@ -145,10 +145,11 @@ func registerOperatorRoles() {
 			Description: "Paiements, crédits, ajustements, conditions et plans des clients ; tarifs en lecture.",
 			Permissions: []Permission{BillingCustomerAccountsGet, BillingCustomerPaymentsRecord, BillingCreditsGrant,
 				BillingAdjustmentsCreate, BillingPaymentTermsUpdate, BillingCustomerPlansUpdate, BillingPriceCatalogsGet,
-				OperatorAgentUse}},
+				OperatorAgentUse, IAMApprovalsList, IAMApprovalsApprove}},
 		{Name: RolePlatformPricing, Title: "Tarifs",
 			Description: "Grilles de prix, plans et offres VPS. Ne crédite aucun client.",
-			Permissions: []Permission{BillingPriceCatalogsGet, BillingPriceCatalogsUpdate, OperatorAgentUse}},
+			Permissions: []Permission{BillingPriceCatalogsGet, BillingPriceCatalogsUpdate, OperatorAgentUse,
+				IAMApprovalsList, IAMApprovalsApprove}},
 		{Name: RolePlatformLegal, Title: "Juridique",
 			Description: "Documents légaux et adresses e-mail mises de côté.",
 			Permissions: []Permission{LegalDocumentsUpdate, MailSuppressionsUpdate}},
@@ -215,6 +216,12 @@ func readPerms(byService map[string][]Permission, services ...string) []Permissi
 		}
 	}
 	return out
+}
+
+// approverPerms : un rôle qui porte des gestes à validation à deux peut
+// approuver ceux des autres (il doit aussi détenir le geste approuvé).
+func approverPerms() []Permission {
+	return []Permission{IAMApprovalsList, IAMApprovalsApprove}
 }
 
 func supportN1Perms() []Permission {

@@ -350,6 +350,13 @@ type IAMConfig struct {
 	// "warn" (défaut : le geste passe, le journal note l'élévation absente)
 	// ou "enforce". Env KUBEMANAGER_IAM_OPERATOR_ELEVATION.
 	OperatorElevation string `mapstructure:"operator_elevation"`
+	// OperatorApproval : validation à deux de l'équipe (ADR 0021 §7.2) :
+	// "warn" (défaut : le geste passe, le journal note la validation
+	// absente) ou "enforce". Env KUBEMANAGER_IAM_OPERATOR_APPROVAL.
+	OperatorApproval string `mapstructure:"operator_approval"`
+	// AllowSoloBreakglass : un accès de secours sans autre approbateur
+	// possible passe, marqué « sans validation » (faux par défaut).
+	AllowSoloBreakglass bool `mapstructure:"allow_solo_breakglass"`
 }
 
 // Modes du second facteur de l'équipe (IAMConfig.OperatorMFA).
@@ -373,6 +380,14 @@ func (c IAMConfig) OperatorElevationMode() string {
 		return OperatorMFAWarn
 	}
 	return c.OperatorElevation
+}
+
+// OperatorApprovalMode : mode retenu ("warn" si vide).
+func (c IAMConfig) OperatorApprovalMode() string {
+	if c.OperatorApproval == "" {
+		return OperatorMFAWarn
+	}
+	return c.OperatorApproval
 }
 
 // ObjectStoreConfig : stockage S3-compatible (SeaweedFS en dev) des sites statiques.

@@ -97,6 +97,7 @@ type MiddlewareManager struct {
 	sts            TokenVerifier
 	mfa            *MFAConfig
 	elevation      *ElevationConfig
+	approval       *ApprovalConfig
 	dataAccess     DataAccessPolicy
 	projectState   ProjectStateChecker
 }

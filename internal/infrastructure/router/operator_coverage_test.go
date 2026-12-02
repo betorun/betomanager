@@ -80,7 +80,15 @@ func TestOperatorCatalogBuilds(t *testing.T) {
 		if strings.Contains(key, " /admin/elevations") {
 			require.Nil(t, d.tool, "élévation hors Opérateur : %s", key)
 		}
+		// Validation à deux (ADR 0021 §7.2) : l'agent lit les demandes,
+		// n'approuve, ne refuse ni ne retire jamais.
+		if strings.HasPrefix(key, "POST /admin/approvals") {
+			require.Nil(t, d.tool, "décision hors Opérateur : %s", key)
+		}
 	}
+	listApprovals := operatorDecisions["GET /admin/approvals"]
+	require.NotNil(t, listApprovals.tool)
+	require.False(t, listApprovals.tool.Write)
 	for _, r := range routes {
 		if strings.HasPrefix(r.Path, "/admin/staff") {
 			require.Equal(t, http.MethodGet, r.Method, "aucune écriture du personnel par l'Opérateur : %s %s", r.Method, r.Path)

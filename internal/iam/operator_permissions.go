@@ -87,6 +87,10 @@ const (
 	IAMStaffSuspend      Permission = "iam.staff.suspend"
 	IAMStaffSetIamPolicy Permission = "iam.staff.setIamPolicy"
 	IAMOperatorRolesList Permission = "iam.operatorRoles.list"
+	// Validation à deux (lot 6) : voir les demandes, approuver celle d'une
+	// autre personne.
+	IAMApprovalsList    Permission = "iam.approvals.list"
+	IAMApprovalsApprove Permission = "iam.approvals.approve"
 	// logging : journal d'audit de toute la plateforme.
 	LoggingPlatformAuditLogsRead Permission = "logging.platformAuditLogs.read"
 )
@@ -187,6 +191,8 @@ var operatorCatalog = map[Permission]PermissionInfo{
 	IAMStaffSuspend:              {Title: "Suspendre une personne de l'équipe (tous ses accès retirés)", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
 	IAMStaffSetIamPolicy:         {Title: "Donner ou retirer des rôles à une personne de l'équipe", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
 	IAMOperatorRolesList:         {Title: "Voir les rôles de l'équipe et ce que chacun permet", Guard: GuardNone, DataAccess: DataAccessNone},
+	IAMApprovalsList:             {Title: "Voir les demandes de validation à deux de l'équipe", Guard: GuardNone, DataAccess: DataAccessMetadata},
+	IAMApprovalsApprove:          {Title: "Approuver ou refuser la demande d'une autre personne (elle doit aussi détenir le geste)", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
 	LoggingPlatformAuditLogsRead: {Title: "Lire le journal d'audit de toute la plateforme", Guard: GuardNone, DataAccess: DataAccessMetadata},
 }
 

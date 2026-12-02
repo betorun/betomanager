@@ -287,6 +287,23 @@ Un geste `2` crée une **demande** (`platform_approvals`) qui fige le geste exac
 - **Mode solo** : un propriétaire seul ne peut exécuter l'accès de secours que si `iam.staff.allow_solo_breakglass` est vrai (faux par défaut). Le geste est alors marqué « sans validation » chez le client et dans les alertes.
 - **Seuils** des gestes `2>` : `iam.staff.approval_thresholds`, par monnaie. Proposition : 50 000 XAF et 50 000 XOF.
 
+*Fait le 2026-12-02 (lot 6)* :
+- **Permissions** : `iam.approvals.list` et `iam.approvals.approve` (sensible). Données par les rôles qui portent des gestes `2` : SRE, Facturation, Tarifs (et les propriétaires).
+- **Données** (migration 000089) : `platform_approvals`. Le corps de la requête **n'est jamais gardé** : il peut porter un kubeconfig. La demande garde l'empreinte du geste (méthode, adresse, corps JSON canonique), un résumé où les champs secrets sont masqués, le montant et la monnaie d'un geste `2>`, le motif, l'état, l'auteur de la décision et sa note.
+- **Déroulé** (contrôle du middleware, après la décision IAM, le MFA et l'élévation) :
+  1. Le geste sans demande répond 428 `APPROVAL_REQUIRED`. La console demande un motif et renvoie le même geste avec l'en-tête `X-Approval-Reason`.
+  2. La demande est créée : 202 `APPROVAL_PENDING`. Le geste n'est pas exécuté. Les personnes qui peuvent approuver reçoivent un e-mail.
+  3. Une autre personne approuve ou refuse (`POST /admin/approvals/{id}/approve|reject`), en MFA récent. Elle doit détenir `iam.approvals.approve` sur `platform` **et** le geste sur la même ressource. Personne ne s'approuve soi-même. La personne qui a demandé reçoit la décision par e-mail.
+  4. La personne refait **le même geste**. Il passe une seule fois, avec tous les contrôles habituels. La demande est alors close : `executed`, ou `failed` si le geste échoue (l'état a changé). Un autre corps, même proche, demande une nouvelle validation.
+- **Écart avec la décision** : le serveur n'exécute pas le geste lui-même ; la personne le refait. Il faudrait sinon garder le corps, donc parfois un secret. Quand rien n'est masqué, la console rejoue le geste depuis la page Demandes.
+- **Échéance** : 24 h ; 15 min pour l'accès de secours. **Approbateurs** : il en faut au moins un autre que la personne (409 `APPROVAL_NO_APPROVER` sinon) ; le seuil de deux de la décision ferait bloquer l'équipe actuelle. Le back-office signale une demande que personne ne peut traiter.
+- **Mode solo** : `iam.allow_solo_breakglass` (faux par défaut).
+- **Seuils** : 50 000 XAF et 50 000 XOF, dans le code. Monnaie du compte de l'organisation ; montant illisible ou monnaie inconnue : validation exigée.
+- **Mode** : `iam.operator_approval` (`OPERATOR_APPROVAL`), `warn` puis `enforce`. En `warn`, rien n'est créé : l'audit note `approval_warning: approval_missing`. Automates : jamais de validation, donc refus en `enforce`.
+- **Gestes `2`** : dépôt du kubeconfig d'un cluster et démarrage de son agent, résiliation d'un VPS, conditions de paiement et activation de la facturation, grilles de prix, plans et offres, accès de secours ; au-delà du seuil, crédit et ajustement. Ils ne demandent pas d'élévation en plus : la validation, geste par geste, est plus stricte.
+- **Agent** : lit les demandes (`list_approvals`), n'approuve, ne refuse ni ne retire jamais.
+- **Application mobile** : les routes sont prêtes ; l'écran viendra avec l'application (maquettes d'abord).
+
 #### 7.3 MFA obligatoire
 
 - Toute action d'une personne sur le plan exploitant exige une session MFA. Sans MFA, la personne voit seulement la page d'enregistrement d'un second facteur.
@@ -372,6 +389,7 @@ Une condition illisible fait toujours **refuser** (échec fermé, comme aujourd'
 4. **Garde-fous**, dans l'ordre : MFA, puis élévation, puis validation à deux. Chacun passe d'abord une semaine en mode « avertir seulement » : le journal note ce qui aurait été refusé.
    - *MFA livré le 2026-12-02 en `warn`* ; passage à `OPERATOR_MFA=enforce` après une semaine sans `operator_mfa_missing` dans le journal.
    - *Élévation livrée le 2026-12-02 en `warn`* ; passage à `OPERATOR_ELEVATION=enforce` après une semaine sans `elevation_missing`.
+   - *Validation à deux livrée le 2026-12-02 en `warn`* ; passage à `OPERATOR_APPROVAL=enforce` après une semaine sans `approval_missing`.
 5. **Nettoyage.** Les alias `platform.*` et `roles/platform.admin` disparaissent. Les noms de §5 sont alors **figés**.
    - *Fait le 2026-12-02 pour les alias* : la console n'utilise plus que les noms par service, un geste par permission ; la migration 000087 réécrit les clés restreintes à un ancien nom (chaque ancien nom → toutes ses remplaçantes, les droits ne changent pas). `roles/platform.admin` reste jusqu'à ce que l'annuaire n'en ait plus besoin.
 
@@ -395,7 +413,7 @@ Une action impossible est **grisée avec sa raison** (`testIamPermissions`).
 - `GET/POST /admin/teams` ;
 - `GET/POST/PATCH/DELETE /admin/operator-roles` ;
 - `GET/POST /admin/elevations`, `POST /admin/elevations/{id}/release` (lot 5) ;
-- `GET /admin/approvals`, `POST /admin/approvals/{id}:approve|:reject` ;
+- `GET /admin/approvals`, `GET /admin/approvals/mine`, `POST /admin/approvals/{id}/approve|reject|cancel` (lot 6) ;
 - `GET/POST /admin/access-reviews`.
 
 **Agent IA** : il lit l'annuaire et les demandes. Il n'invite pas, ne change pas de rôle, n'élève pas et n'approuve pas (`opOut`).
