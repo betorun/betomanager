@@ -70,7 +70,7 @@ type Template struct {
 	// Logo : clé du logo côté console, celui du logiciel RÉELLEMENT installé.
 	Title string `json:"title"`
 	Logo  string `json:"logo"`
-	// Category : rangement du catalogue (databases, cache, search, apps).
+	// Category : rangement du catalogue (databases, cache, search, apps, messaging).
 	Category string `json:"category"`
 	// Compatible : protocole repris (« MySQL »), vide sinon.
 	Compatible string `json:"compatible,omitempty"`
@@ -247,6 +247,11 @@ type Upcoming struct {
 var Announced = []Upcoming{
 	{ID: "mysql", Title: "MySQL", Logo: "mysql", Category: "databases"},
 	{ID: "wordpress", Title: "WordPress", Logo: "wordpress", Category: "apps"},
+	{ID: "odoo", Title: "Odoo", Logo: "odoo", Category: "apps"},
+	{ID: "dolibarr", Title: "Dolibarr", Logo: "dolibarr", Category: "apps"},
+	{ID: "chatwoot", Title: "Chatwoot", Logo: "chatwoot", Category: "apps"},
+	{ID: "sms", Title: "SMS", Logo: "sms", Category: "messaging"},
+	{ID: "whatsapp", Title: "WhatsApp", Logo: "whatsapp", Category: "messaging"},
 }
 
 // UpcomingByID : service annoncé (pas encore ouvert).
