@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
@@ -17,6 +18,12 @@ type Phase4 interface {
 	SetGrace(ctx context.Context, org uuid.UUID, at *time.Time) error
 	SetSuspended(ctx context.Context, org uuid.UUID, at *time.Time) error
 	SetProfile(ctx context.Context, org uuid.UUID, p domain.Profile) error
+	// HasMovements : le wallet a déjà une recharge, un crédit, une
+	// transaction ou un document : sa monnaie est figée.
+	HasMovements(ctx context.Context, org uuid.UUID) (bool, error)
+	// SetCurrency : change la monnaie du compte s'il n'a aucun mouvement
+	// (vérifié dans la même requête) ; false : figée, rien n'a changé.
+	SetCurrency(ctx context.Context, org uuid.UUID, currency string) (bool, error)
 
 	// RecordStopped : conteneurs arrêtés par la facturation (à relancer à la reprise).
 	RecordStopped(ctx context.Context, org, project, workload uuid.UUID, reason string, at time.Time) error
@@ -91,6 +98,41 @@ func (s *phase4Store) SetProfile(ctx context.Context, org uuid.UUID, p domain.Pr
 		ON CONFLICT (organization_id) DO UPDATE SET legal_name = excluded.legal_name, tax_id = excluded.tax_id,
 			address = excluded.address, country = excluded.country, updated_at = NOW()`,
 		org, p.LegalName, p.TaxID, p.Address, p.Country).Error
+}
+
+// movementsSQL : vrai si l'organisation (premier paramètre) a un mouvement.
+const movementsSQL = `(EXISTS (SELECT 1 FROM billing_transactions WHERE organization_id = @org)
+	OR EXISTS (SELECT 1 FROM billing_topups WHERE organization_id = @org)
+	OR EXISTS (SELECT 1 FROM billing_credit_grants WHERE organization_id = @org)
+	OR EXISTS (SELECT 1 FROM billing_documents WHERE organization_id = @org))`
+
+func (s *phase4Store) HasMovements(ctx context.Context, org uuid.UUID) (bool, error) {
+	var has bool
+	err := s.db.WithContext(ctx).Raw(`SELECT `+movementsSQL, sql.Named("org", org)).Row().Scan(&has)
+	return has, err
+}
+
+func (s *phase4Store) SetCurrency(ctx context.Context, org uuid.UUID, currency string) (bool, error) {
+	res := s.db.WithContext(ctx).Exec(`
+		INSERT INTO billing_accounts (organization_id, currency) SELECT @org, @cur WHERE NOT `+movementsSQL+`
+		ON CONFLICT (organization_id) DO UPDATE SET currency = excluded.currency, updated_at = NOW()
+		WHERE billing_accounts.currency <> excluded.currency`,
+		sql.Named("org", org), sql.Named("cur", currency))
+	if res.Error != nil {
+		return false, res.Error
+	}
+	if res.RowsAffected > 0 {
+		return true, nil
+	}
+	// Rien d'écrit : déjà dans cette monnaie, ou figée.
+	var cur string
+	err := s.db.WithContext(ctx).Raw(`SELECT currency FROM billing_accounts WHERE organization_id = ?`, org).Row().Scan(&cur)
+	if errors.Is(err, sql.ErrNoRows) {
+		cur = domain.DefaultCurrency // pas de compte : monnaie par défaut
+	} else if err != nil {
+		return false, err
+	}
+	return cur == currency, nil
 }
 
 func (s *phase4Store) RecordStopped(ctx context.Context, org, project, workload uuid.UUID, reason string, at time.Time) error {

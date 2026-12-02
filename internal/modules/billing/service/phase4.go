@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -398,17 +399,26 @@ func (s *Service) checkBudgets(ctx context.Context) {
 
 // ── Profil de facturation ───────────────────────────────────────────────
 
-// Profile : informations portées sur les factures.
+// Profile : informations portées sur les factures, avec la monnaie du
+// compte et son verrou.
 func (s *Service) Profile(ctx context.Context, org uuid.UUID) (*domain.Profile, error) {
 	acc, err := s.Ledger.Account(ctx, org)
 	if err != nil {
 		return nil, err
 	}
-	return &acc.Profile, nil
+	locked, err := s.Phase4.HasMovements(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	p := acc.Profile
+	p.Currency, p.CurrencyLocked = acc.Currency, locked
+	return &p, nil
 }
 
 // SetProfile : modifie le profil (s'applique aux prochaines factures ; les
-// factures émises ne changent pas).
+// factures émises ne changent pas). Un pays de la zone CEMAC ou UEMOA fixe
+// la monnaie (XAF ou XOF) tant que le wallet n'a aucun mouvement ; après,
+// elle reste celle du compte.
 func (s *Service) SetProfile(ctx context.Context, org uuid.UUID, req domain.ProfileRequest) (*domain.Profile, error) {
 	p, err := domain.NormalizeProfile(req)
 	if err != nil {
@@ -417,7 +427,37 @@ func (s *Service) SetProfile(ctx context.Context, org uuid.UUID, req domain.Prof
 	if err := s.Phase4.SetProfile(ctx, org, p); err != nil {
 		return nil, err
 	}
-	return &p, nil
+	if cur := domain.CurrencyForCountry(p.Country); cur != "" {
+		changed, err := s.Phase4.SetCurrency(ctx, org, cur)
+		if err != nil {
+			return nil, err
+		}
+		if changed {
+			s.log().Infow("billing: currency from country", "organization", org, "country", p.Country, "currency", cur)
+		}
+	}
+	return s.Profile(ctx, org)
+}
+
+// AdminSetCurrency : l'équipe corrige la monnaie d'un compte sans mouvement
+// (motif au journal d'audit par la route).
+func (s *Service) AdminSetCurrency(ctx context.Context, org uuid.UUID, req domain.CurrencyRequest, by string) (*domain.Wallet, error) {
+	cur := strings.ToUpper(strings.TrimSpace(req.Currency))
+	if !domain.SupportedCurrency(cur) || strings.TrimSpace(req.Reason) == "" {
+		return nil, domain.ErrInvalidCurrency
+	}
+	if err := s.requireOrg(ctx, org); err != nil {
+		return nil, err
+	}
+	ok, err := s.Phase4.SetCurrency(ctx, org, cur)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, domain.ErrCurrencyLocked
+	}
+	s.log().Infow("billing: currency set by staff", "organization", org, "currency", cur, "by", by)
+	return s.Wallet(ctx, org)
 }
 
 // ── Factures et reçus ───────────────────────────────────────────────────

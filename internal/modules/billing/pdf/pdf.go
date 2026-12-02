@@ -38,7 +38,8 @@ var (
 	line   = [3]int{220, 214, 216}
 )
 
-// money : "12 500 FCFA" (XAF et XOF en FCFA), arrondi à l'unité.
+// money : "12 500 XAF" : le code de la monnaie, jamais « FCFA » (XAF et XOF
+// sont deux monnaies distinctes), arrondi à l'unité.
 func money(m domain.Milli, currency string) string {
 	v := m.Units()
 	neg := v < 0
@@ -54,9 +55,6 @@ func money(m domain.Milli, currency string) string {
 		b.WriteRune(r)
 	}
 	unit := strings.ToUpper(currency)
-	if unit == "XAF" || unit == "XOF" {
-		unit = "FCFA"
-	}
 	out := b.String() + " " + unit
 	if neg {
 		out = "- " + out
