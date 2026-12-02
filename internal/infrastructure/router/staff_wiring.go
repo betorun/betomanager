@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -13,8 +14,10 @@ import (
 
 	"github.com/thekrauss/kubemanager/internal/audit"
 	"github.com/thekrauss/kubemanager/internal/auth"
+	"github.com/thekrauss/kubemanager/internal/core/configs"
 	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
+	alertsSvc "github.com/thekrauss/kubemanager/internal/modules/alerts/service"
 	"github.com/thekrauss/kubemanager/internal/modules/assistance"
 	"github.com/thekrauss/kubemanager/internal/modules/staffapi"
 )
@@ -30,7 +33,24 @@ func (a *App) newStaffController() *staffapi.Controller {
 		hooks.assistance = as.Service
 	}
 	return &staffapi.Controller{DB: a.DB, Staff: &iam.StaffService{DB: a.DB, Engine: a.IAM, Hooks: hooks},
-		Elevations: a.elevations(hooks), Approvals: a.approvals(hooks)}
+		Elevations: a.elevations(hooks), Approvals: a.approvals(hooks),
+		Teams: &iam.TeamService{DB: a.DB, Engine: a.IAM, Hooks: hooks},
+		Reviews: &iam.AccessReviewService{DB: a.DB, Engine: a.IAM, Hooks: hooks,
+			Enforce: a.Config.IAM.OperatorAccessReviewMode() == configs.OperatorMFAEnforce}}
+}
+
+// startAccessReviews : rappels et échéances de la revue des accès (ADR 0021
+// §7.4), toutes les heures, dans le processus API (une seule instance).
+func (a *App) startAccessReviews(ctx context.Context) {
+	if a.Controllers == nil || a.Controllers.Staff == nil || a.Controllers.Staff.Reviews == nil {
+		return
+	}
+	svc := a.Controllers.Staff.Reviews
+	a.goWith(ctx, "access-reviews", func(ctx context.Context) {
+		svc.Run(ctx, iam.AccessReviewSweepEvery, func(err error) {
+			a.Logger.Errorw("access review sweep failed", "error", err)
+		})
+	})
 }
 
 // staffAcceptPath : page de la console de l'équipe qui accepte une
@@ -188,6 +208,90 @@ func (h *staffHooks) ApprovalDecided(ctx context.Context, ap iam.Approval) {
 	n.StaffApprovalDecided(ctx, email, ap.Title, ap.State == iam.ApprovalApproved, by, ap.DecisionNote, ap.ExpiresAt, h.approvalsLink())
 }
 
+// ── Revue des accès ──────────────────────────────────────────────────────
+
+func (h *staffHooks) reviewItem(ctx context.Context, v iam.AccessReview) alertsSvc.StaffReviewItem {
+	who := v.Label
+	if who == "" {
+		who = h.app.principalLabel(ctx, v.Principal)
+	}
+	return alertsSvc.StaffReviewItem{Who: who, Role: v.RoleTitle, Resource: string(v.Resource), Due: v.DueAt, Dormant: v.Dormant}
+}
+
+func (h *staffHooks) emailOf(ctx context.Context, id uuid.UUID) string {
+	var email string
+	if err := h.app.DB.WithContext(ctx).Raw(`SELECT email FROM users WHERE id = ?`, id).Row().Scan(&email); err != nil {
+		return ""
+	}
+	return email
+}
+
+// ReviewsDue : la liste, à chaque responsable de la revue, sans ses propres
+// accès (il ne peut pas les confirmer).
+func (h *staffHooks) ReviewsDue(ctx context.Context, reviewers []uuid.UUID, items []iam.AccessReview) {
+	n := h.app.alertNotifier()
+	if n == nil {
+		return
+	}
+	link := h.staffLink("/admin/access-reviews")
+	for _, id := range reviewers {
+		email := h.emailOf(ctx, id)
+		if email == "" {
+			continue
+		}
+		var list []alertsSvc.StaffReviewItem
+		for _, v := range items {
+			if slices.Contains(v.Members, id) {
+				continue
+			}
+			list = append(list, h.reviewItem(ctx, v))
+		}
+		n.StaffReviewsDue(ctx, email, list, link)
+	}
+}
+
+// AccessLapsed : aux responsables de la revue et aux personnes concernées.
+func (h *staffHooks) AccessLapsed(ctx context.Context, v iam.AccessReview, reviewers []uuid.UUID, removed bool) {
+	n := h.app.alertNotifier()
+	if n == nil {
+		return
+	}
+	item := h.reviewItem(ctx, v)
+	link := h.staffLink("/admin/access-reviews")
+	seen := map[uuid.UUID]bool{}
+	for _, id := range append(append([]uuid.UUID{}, reviewers...), v.Members...) {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if email := h.emailOf(ctx, id); email != "" {
+			n.StaffAccessLapsed(ctx, email, item, removed, link)
+		}
+	}
+}
+
+// AccessRevoked : aux personnes qui perdent l'accès.
+func (h *staffHooks) AccessRevoked(ctx context.Context, v iam.AccessReview, by iam.Principal, note string) {
+	n := h.app.alertNotifier()
+	if n == nil {
+		return
+	}
+	who := h.app.principalLabel(ctx, by)
+	link := h.staffLink("/admin/access")
+	for _, id := range v.Members {
+		if email := h.emailOf(ctx, id); email != "" {
+			n.StaffAccessRevoked(ctx, email, v.RoleTitle, string(v.Resource), who, note, link)
+		}
+	}
+}
+
+func (h *staffHooks) staffLink(path string) string {
+	if base := strings.TrimRight(h.app.staffConsoleURL(), "/"); base != "" {
+		return base + path
+	}
+	return ""
+}
+
 func (h *staffHooks) approvalsLink() string {
 	if base := strings.TrimRight(h.app.staffConsoleURL(), "/"); base != "" {
 		return base + "/admin/approvals"
@@ -253,6 +357,36 @@ func addStaffRoutes(app *App) {
 		g.Perm(iam.IAMApprovalsApprove, platform), tonic.Handler(r.RejectApproval, http.StatusOK))
 	appr.AddRoute("/:approvalID/cancel", http.MethodPost, "Retirer sa propre demande (en attente ou approuvée, pas encore exécutée)",
 		Authenticated(), tonic.Handler(r.CancelApproval, http.StatusOK))
+
+	// Équipes (ADR 0021 §8) : lire avec l'annuaire ; composer exige
+	// iam.staff.setIamPolicy, sur platform pour la route, et sur chaque
+	// ressource des rôles concernés pour le service.
+	teams := RootGroup.NewGroup("/admin/teams", "Admin — équipes de l'équipe Bisorun").Internal()
+	teams.AddRoute("", http.MethodGet, "Équipes, leurs membres et leurs rôles",
+		g.Perm(iam.IAMStaffList, platform), tonic.Handler(r.ListTeams, http.StatusOK))
+	teams.AddRoute("", http.MethodPost, "Créer une équipe vide (sans rôle, elle ne donne rien)",
+		g.Perm(iam.IAMStaffSetIamPolicy, platform), tonic.Handler(r.CreateTeam, http.StatusCreated))
+	teams.AddRoute("/:teamID", http.MethodGet, "Une équipe, ses membres et ses rôles",
+		g.Perm(iam.IAMStaffGet, platform), tonic.Handler(r.GetTeam, http.StatusOK))
+	teams.AddRoute("/:teamID", http.MethodPatch, "Renommer une équipe ou changer sa description",
+		g.Perm(iam.IAMStaffSetIamPolicy, platform), tonic.Handler(r.UpdateTeam, http.StatusOK))
+	teams.AddRoute("/:teamID", http.MethodDelete, "Supprimer une équipe : ses rôles et ses membres sont retirés (jamais une équipe dont on est membre)",
+		g.Perm(iam.IAMStaffSetIamPolicy, platform), tonic.Handler(r.DeleteTeam, http.StatusNoContent))
+	teams.AddRoute("/:teamID/members", http.MethodPut, "Remplacer les membres (personnes actives ; jamais soi-même)",
+		g.Perm(iam.IAMStaffSetIamPolicy, platform), tonic.Handler(r.SetTeamMembers, http.StatusOK))
+	teams.AddRoute("/:teamID/bindings", http.MethodPut, "Remplacer les rôles de l'équipe (jamais ceux d'une équipe dont on est membre)",
+		g.Perm(iam.IAMStaffSetIamPolicy, platform), tonic.Handler(r.SetTeamBindings, http.StatusOK))
+
+	// Revue des accès (ADR 0021 §7.4) : décider exige le geste sur la
+	// ressource de l'accès (vérifié par le service) et un second facteur
+	// récent (permission sensible) ; jamais ses propres accès.
+	reviews := RootGroup.NewGroup("/admin/access-reviews", "Admin — revue des accès de l'équipe").Internal()
+	reviews.AddRoute("", http.MethodGet, "Accès soumis à la revue (90 jours) : échéance, dernière utilisation, élévations, accès dormants",
+		g.Perm(iam.IAMAccessReviewsList, platform), tonic.Handler(r.ListAccessReviews, http.StatusOK))
+	reviews.AddRoute("/:bindingID/confirm", http.MethodPost, "Confirmer un accès : nouvelle période de 90 jours",
+		g.Perm(iam.IAMAccessReviewsManage, platform), tonic.Handler(r.ConfirmAccess, http.StatusOK))
+	reviews.AddRoute("/:bindingID/revoke", http.MethodPost, "Retirer un accès aussitôt",
+		g.Perm(iam.IAMAccessReviewsManage, platform), tonic.Handler(r.RevokeAccess, http.StatusNoContent))
 
 	logs := RootGroup.NewGroup("/admin/auditLogs", "Admin — journal d'audit de la plateforme").Internal()
 	logs.AddRoute("", http.MethodGet, "Journal d'audit d'une ressource et de ses descendantes : platform pour les actions de l'équipe, ou une ressource d'un client",

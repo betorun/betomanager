@@ -44,6 +44,7 @@ data:
   KUBEMANAGER_IAM_OPERATOR_ELEVATION: {{ .Values.config.iam.operatorElevation | default "warn" | quote }}
   KUBEMANAGER_IAM_OPERATOR_APPROVAL: {{ .Values.config.iam.operatorApproval | default "warn" | quote }}
   KUBEMANAGER_IAM_ALLOW_SOLO_BREAKGLASS: {{ .Values.config.iam.allowSoloBreakglass | default false | quote }}
+  KUBEMANAGER_IAM_OPERATOR_ACCESS_REVIEW: {{ .Values.config.iam.operatorAccessReview | default "warn" | quote }}
 
   KUBEMANAGER_CENTRIFUGO_ENABLED: {{ .Values.config.centrifugo.enabled | quote }}
   KUBEMANAGER_CENTRIFUGO_URL: {{ .Values.config.centrifugo.url | quote }}

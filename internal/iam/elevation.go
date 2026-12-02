@@ -220,10 +220,10 @@ func (s *ElevationService) Mine(ctx context.Context, userID uuid.UUID) (MyAccess
 	return out, nil
 }
 
-// eligibility : pour chaque ressource où la personne a un rôle de
+// eligibility : pour chaque ressource où la personne a un rôle (le sien ou celui d'une équipe) de
 // l'exploitant, les permissions à élévation que ses rôles y accordent.
 func (s *ElevationService) eligibility(ctx context.Context, userID uuid.UUID) ([]Eligibility, error) {
-	bindings, err := operatorBindingsOf(ctx, s.DB, UserPrincipal(userID))
+	bindings, err := operatorBindingsWithTeams(ctx, s.DB, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +301,7 @@ func (s *ElevationService) Activate(ctx context.Context, userID uuid.UUID, in Ac
 	}
 	// Seulement sur une ressource où la personne a un rôle : la page Mon
 	// accès propose exactement ces ressources.
-	bindings, err := operatorBindingsOf(ctx, s.DB, UserPrincipal(userID))
+	bindings, err := operatorBindingsWithTeams(ctx, s.DB, userID)
 	if err != nil {
 		return Elevation{}, err
 	}

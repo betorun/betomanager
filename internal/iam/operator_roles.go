@@ -122,9 +122,9 @@ func registerOperatorRoles() {
 	// Métier.
 	business := []Role{
 		{Name: RolePlatformSecurityAdmin, Title: "Responsable des accès",
-			Description: "Invite et suspend le personnel, donne et retire les rôles, lit le journal d'audit. Aucune opération sur la plateforme.",
+			Description: "Invite et suspend le personnel, compose les équipes, donne et retire les rôles, mène la revue des accès, lit le journal d'audit. Aucune opération sur la plateforme.",
 			Permissions: []Permission{IAMStaffList, IAMStaffGet, IAMStaffInvite, IAMStaffSuspend, IAMStaffSetIamPolicy,
-				IAMOperatorRolesList, LoggingPlatformAuditLogsRead}},
+				IAMOperatorRolesList, IAMAccessReviewsList, IAMAccessReviewsManage, LoggingPlatformAuditLogsRead}},
 		{Name: RolePlatformSRE, Title: "Exploitation (N2)",
 			Description: "Exploite les clusters, les régions, le réseau, les VPS et la page de statut.",
 			Permissions: concat(servicePerms(byService, "clusters", "locations", "network", "compute", "status"),

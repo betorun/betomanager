@@ -98,6 +98,7 @@ func TestValidateProduction_Rejects(t *testing.T) {
 		{"mode MFA inconnu", func(c *GlobalConfig) { c.IAM.OperatorMFA = "off" }, "iam.operator_mfa"},
 		{"mode d'élévation inconnu", func(c *GlobalConfig) { c.IAM.OperatorElevation = "off" }, "iam.operator_elevation"},
 		{"mode de validation inconnu", func(c *GlobalConfig) { c.IAM.OperatorApproval = "off" }, "iam.operator_approval"},
+		{"mode de revue inconnu", func(c *GlobalConfig) { c.IAM.OperatorAccessReview = "off" }, "iam.operator_access_review"},
 		{"sites.localhost", func(c *GlobalConfig) { c.Sites.BaseDomain = "sites.localhost" }, "sites.base_domain"},
 		{"registry_host local", func(c *GlobalConfig) { c.Builds.RegistryHost = "127.0.0.1:5000" }, "builds.registry_host"},
 		{"registre http", func(c *GlobalConfig) { c.Builds.RegistryInsecure = true }, "builds.registry_insecure"},

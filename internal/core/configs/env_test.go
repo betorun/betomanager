@@ -43,6 +43,7 @@ func TestLoad_MFAFromEnv(t *testing.T) {
 	t.Setenv("KUBEMANAGER_IAM_OPERATOR_ELEVATION", "enforce")
 	t.Setenv("KUBEMANAGER_IAM_OPERATOR_APPROVAL", "enforce")
 	t.Setenv("KUBEMANAGER_IAM_ALLOW_SOLO_BREAKGLASS", "true")
+	t.Setenv("KUBEMANAGER_IAM_OPERATOR_ACCESS_REVIEW", "enforce")
 	cfg, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
@@ -58,5 +59,8 @@ func TestLoad_MFAFromEnv(t *testing.T) {
 	}
 	if cfg.IAM.OperatorApprovalMode() != "enforce" || !cfg.IAM.AllowSoloBreakglass {
 		t.Fatalf("operator approval = %q, solo = %v", cfg.IAM.OperatorApproval, cfg.IAM.AllowSoloBreakglass)
+	}
+	if cfg.IAM.OperatorAccessReviewMode() != "enforce" {
+		t.Fatalf("operator access review = %q", cfg.IAM.OperatorAccessReview)
 	}
 }

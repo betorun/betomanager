@@ -470,5 +470,45 @@
  {
   "fr": "corps de la requête illisible",
   "en": "unreadable request body"
+ },
+ {
+  "fr": "une équipe porte déjà cet identifiant",
+  "en": "a team with this identifier already exists"
+ },
+ {
+  "fr": "200 personnes au plus par équipe",
+  "en": "at most 200 people per team"
+ },
+ {
+  "fr": "donnez à l'équipe un nom de 100 caractères au plus",
+  "en": "give the team a name of at most 100 characters"
+ },
+ {
+  "fr": "seules les personnes actives de l'équipe Bisorun peuvent entrer dans une équipe",
+  "en": "only active people of the team can join a team"
+ },
+ {
+  "fr": "l'identifiant de l'équipe fait 3 à 63 caractères : minuscules, chiffres et tirets, en commençant par une lettre",
+  "en": "team identifier must be 3-63 chars: lowercase letters, digits and hyphens, starting with a letter"
+ },
+ {
+  "fr": "équipe introuvable",
+  "en": "team not found"
+ },
+ {
+  "fr": "la description est limitée à 500 caractères",
+  "en": "the description is limited to 500 characters"
+ },
+ {
+  "fr": "cet accès n'est pas soumis à la revue (retiré, ou déclaré dans la configuration)",
+  "en": "this access is not subject to review (removed, or declared in the configuration)"
+ },
+ {
+  "fr": "vous ne pouvez pas revoir vos propres accès, ni ceux d'une équipe dont vous êtes membre : demandez à une autre personne",
+  "en": "you cannot review your own access, nor that of a team you belong to: ask another person"
+ },
+ {
+  "fr": "il faut iam.accessReviews.manage sur la ressource de cet accès",
+  "en": "you need iam.accessReviews.manage on the resource of this access"
  }
 ]

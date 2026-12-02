@@ -91,6 +91,10 @@ const (
 	// autre personne.
 	IAMApprovalsList    Permission = "iam.approvals.list"
 	IAMApprovalsApprove Permission = "iam.approvals.approve"
+	// Revue périodique des accès (lot 7) : voir les échéances, confirmer ou
+	// retirer un accès d'une autre personne.
+	IAMAccessReviewsList   Permission = "iam.accessReviews.list"
+	IAMAccessReviewsManage Permission = "iam.accessReviews.manage"
 	// logging : journal d'audit de toute la plateforme.
 	LoggingPlatformAuditLogsRead Permission = "logging.platformAuditLogs.read"
 )
@@ -189,10 +193,12 @@ var operatorCatalog = map[Permission]PermissionInfo{
 	IAMStaffGet:                  {Title: "Voir une personne de l'équipe et ses accès", Guard: GuardNone, DataAccess: DataAccessNone},
 	IAMStaffInvite:               {Title: "Inviter une personne dans l'équipe, retirer une invitation", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
 	IAMStaffSuspend:              {Title: "Suspendre une personne de l'équipe (tous ses accès retirés)", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
-	IAMStaffSetIamPolicy:         {Title: "Donner ou retirer des rôles à une personne de l'équipe", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
+	IAMStaffSetIamPolicy:         {Title: "Donner ou retirer des rôles à une personne ou une équipe, changer les membres d'une équipe", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
 	IAMOperatorRolesList:         {Title: "Voir les rôles de l'équipe et ce que chacun permet", Guard: GuardNone, DataAccess: DataAccessNone},
 	IAMApprovalsList:             {Title: "Voir les demandes de validation à deux de l'équipe", Guard: GuardNone, DataAccess: DataAccessMetadata},
 	IAMApprovalsApprove:          {Title: "Approuver ou refuser la demande d'une autre personne (elle doit aussi détenir le geste)", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+	IAMAccessReviewsList:         {Title: "Voir la revue des accès de l'équipe : échéances, dernière utilisation, élévations", Guard: GuardNone, DataAccess: DataAccessNone},
+	IAMAccessReviewsManage:       {Title: "Confirmer ou retirer l'accès d'une autre personne ou d'une équipe lors de la revue", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
 	LoggingPlatformAuditLogsRead: {Title: "Lire le journal d'audit de toute la plateforme", Guard: GuardNone, DataAccess: DataAccessMetadata},
 }
 

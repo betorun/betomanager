@@ -357,6 +357,11 @@ type IAMConfig struct {
 	// AllowSoloBreakglass : un accès de secours sans autre approbateur
 	// possible passe, marqué « sans validation » (faux par défaut).
 	AllowSoloBreakglass bool `mapstructure:"allow_solo_breakglass"`
+	// OperatorAccessReview : revue périodique des accès de l'équipe (ADR
+	// 0021 §7.4) : "warn" (défaut : rappels, une liaison échue est signalée
+	// mais gardée) ou "enforce" (retirée à l'échéance). Env
+	// KUBEMANAGER_IAM_OPERATOR_ACCESS_REVIEW.
+	OperatorAccessReview string `mapstructure:"operator_access_review"`
 }
 
 // Modes du second facteur de l'équipe (IAMConfig.OperatorMFA).
@@ -388,6 +393,14 @@ func (c IAMConfig) OperatorApprovalMode() string {
 		return OperatorMFAWarn
 	}
 	return c.OperatorApproval
+}
+
+// OperatorAccessReviewMode : mode retenu ("warn" si vide).
+func (c IAMConfig) OperatorAccessReviewMode() string {
+	if c.OperatorAccessReview == "" {
+		return OperatorMFAWarn
+	}
+	return c.OperatorAccessReview
 }
 
 // ObjectStoreConfig : stockage S3-compatible (SeaweedFS en dev) des sites statiques.

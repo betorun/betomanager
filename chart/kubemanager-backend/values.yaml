@@ -113,6 +113,8 @@ config:
     # Validation à deux de l'équipe (ADR 0021 §7.2) : warn ou enforce.
     operatorApproval: "warn"
     allowSoloBreakglass: false
+    # Revue des accès de l'équipe tous les 90 jours (ADR 0021 §7.4) : warn ou enforce.
+    operatorAccessReview: "warn"
   centrifugo:
     enabled: true
     url: "https://realtime.example.com"

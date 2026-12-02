@@ -108,6 +108,8 @@ type StaffMember struct {
 	SuspendedBy   string             `json:"suspended_by,omitempty"`
 	SuspendReason string             `json:"suspend_reason,omitempty"`
 	Bindings      []StaffBindingView `json:"bindings"`
+	// Teams : équipes de la personne et les rôles qu'elles lui apportent.
+	Teams []TeamRef `json:"teams"`
 }
 
 // StaffInvitation : invitation en attente (le jeton n'est jamais rendu).
@@ -259,19 +261,13 @@ func (s *StaffService) member(ctx context.Context, db *gorm.DB, r staffRow) (Sta
 		return m, err
 	}
 	for _, b := range rows {
-		src := StaffFromInvite
-		if b.CreatedBy == ConfigActor {
-			src = StaffFromConfig
-		}
-		title := b.Role
-		if role, ok := LookupRole(b.Role); ok {
-			title = role.Title
-		}
-		m.Bindings = append(m.Bindings, StaffBindingView{StaffBinding: StaffBinding{Role: b.Role, Resource: ResourceName(b.ResourceName)},
-			Title: title, Source: src, GrantedBy: b.CreatedBy, GrantedAt: b.CreatedAt})
+		m.Bindings = append(m.Bindings, bindingView(b))
 		if b.Role == RolePlatformOwner && ResourceName(b.ResourceName) == Platform {
 			m.Owner = true
 		}
+	}
+	if m.Teams, err = teamsOf(ctx, db, r.UserID); err != nil {
+		return m, err
 	}
 	return m, nil
 }
@@ -539,6 +535,7 @@ func (s *StaffService) Suspend(ctx context.Context, caller Principal, userID uui
 		return StaffMember{}, ErrStaffReason
 	}
 	var removed []StaffBinding
+	var teams []uuid.UUID
 	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		row, err := lockStaff(tx, userID)
 		if err != nil {
@@ -565,6 +562,10 @@ func (s *StaffService) Suspend(ctx context.Context, caller Principal, userID uui
 				return err
 			}
 		}
+		// Équipes : la personne en sort (leurs rôles ne lui viennent plus).
+		if teams, err = leaveAllTeams(tx, userID); err != nil {
+			return err
+		}
 		now := s.now()
 		// Élévations en cours : closes avec l'accès (ADR 0021 §7.1).
 		if err := endAllElevations(tx, userID, caller, now); err != nil {
@@ -577,9 +578,10 @@ func (s *StaffService) Suspend(ctx context.Context, caller Principal, userID uui
 	if err != nil {
 		return StaffMember{}, err
 	}
+	notifyChanged(target)
 	if s.Hooks != nil {
 		s.Hooks.Record(ctx, StaffEvent{Action: "iam.staff.suspend", Actor: caller, Resource: Platform,
-			Target: userID.String(), Metadata: map[string]any{"reason": reason, "removed": removed}})
+			Target: userID.String(), Metadata: map[string]any{"reason": reason, "removed": removed, "teams": teams}})
 		if err := s.Hooks.StaffSuspended(ctx, userID, caller); err != nil {
 			// Les accès sont déjà retirés ; la suite (sessions, assistance) est
 			// rejouable : on la signale sans annuler la suspension.

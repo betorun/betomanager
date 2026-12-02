@@ -26,7 +26,7 @@ func roleSet(t *testing.T, name string) []string {
 
 func TestBusinessRoles_Exact(t *testing.T) {
 	want := map[string][]string{
-		RolePlatformSecurityAdmin: {"iam.operatorRoles.list", "iam.staff.get", "iam.staff.invite", "iam.staff.list",
+		RolePlatformSecurityAdmin: {"iam.accessReviews.list", "iam.accessReviews.manage", "iam.operatorRoles.list", "iam.staff.get", "iam.staff.invite", "iam.staff.list",
 			"iam.staff.setIamPolicy", "iam.staff.suspend", "logging.platformAuditLogs.read"},
 		RolePlatformSupport: {"billing.customerAccounts.get", "clusters.clusters.get", "clusters.clusters.list",
 			"operator.agent.use", "status.incidents.get", "support.assistance.request", "support.queue.get", "support.queue.manage"},

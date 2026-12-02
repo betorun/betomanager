@@ -326,6 +326,17 @@ Un geste `2` crée une **demande** (`platform_approvals`) qui fige le geste exac
 - **Indépendance** : personne ne confirme ses propres accès.
 - **Accès dormants** : une permission inutilisée depuis 90 jours est proposée au retrait.
 
+*Fait le 2026-12-02 (lot 7)* :
+- **Permissions** : `iam.accessReviews.list` (lecture, donc aussi le Contrôle) et `iam.accessReviews.manage` (sensible), données au Responsable des accès (et aux propriétaires).
+- **Champ** : chaque liaison d'exploitant **donnée depuis le back-office**, à une personne ou à une équipe, avec un rôle attribuable. Les liaisons de la configuration, propriétaires compris, n'y sont pas soumises : la configuration est leur revue.
+- **Données** (migration 000090) : `platform_access_reviews`, une ligne par liaison (début de la période, dernière confirmation et sa note, rappel envoyé, échéance signalée) ; elle disparaît avec la liaison. Les liaisons déjà en place au déploiement commencent une première période ce jour-là : aucune n'échoit d'un coup.
+- **Passage** toutes les heures, dans le processus API :
+  - 14 jours avant l'échéance, une fois par période : e-mail à chaque responsable de la revue (`iam.accessReviews.manage` sur `platform`), sans ses propres accès ;
+  - à l'échéance sans décision : en `enforce`, la liaison est retirée (auteur `system:access-review`, audit `iam.accessReviews.expire`) ; en `warn`, elle est signalée une fois (audit `iam.accessReviews.lapse`) et gardée. Les responsables et les personnes concernées reçoivent un e-mail.
+- **Décision** (`POST /admin/access-reviews/{bindingID}/confirm|revoke`, MFA récent) : la personne détient `iam.accessReviews.manage` sur la ressource de la liaison. Elle ne revoit ni ses propres accès ni ceux d'une équipe dont elle est membre. Confirmer ouvre 90 jours ; retirer enlève l'accès aussitôt et prévient les personnes concernées.
+- **Usage** : pour chaque liaison, les permissions du rôle utilisées depuis 90 jours d'après le journal d'audit (décisions `ALLOW` des personnes concernées, toutes ressources confondues), leur dernière date et les élévations sur la ressource. Une liaison de plus de 90 jours sans aucune utilisation est marquée **dormante**. **Écart** : l'usage se lit par liaison (rôle), pas permission par permission dans le rappel ; le détail par permission est dans la page Revues.
+- **Mode** : `iam.operator_access_review` (`OPERATOR_ACCESS_REVIEW`), `warn` puis `enforce`, comme les autres garde-fous.
+
 ### 8. Les personnes, les équipes, les automates
 
 **Annuaire** (`platform_staff`). Une ligne par personne :
@@ -341,6 +352,17 @@ Chaque personne porte aussi des **attributs** : `location` (pays de résidence) 
 - **Suspension** : elle retire immédiatement toutes les liaisons, ferme les accès d'assistance en cours et révoque les sessions et les jetons délégués (agent IA, application mobile). Le compte client de la personne n'est pas touché.
 
 **Équipes.** À grande échelle, on n'attribue plus de rôles à des personnes mais à des **équipes** : des groupes d'exploitant, qui réutilisent `iam.groups`. Par exemple : « SRE Dakar » reçoit `roles/platform.sre` sur `platform/regions/dkr`. Entrer dans une équipe ou en sortir est un changement d'accès, soumis aux mêmes règles : audit, validation si l'équipe porte un rôle `2`, revue.
+
+*Équipes, fait le 2026-12-02 (lot 7)* :
+- **Données** (migration 000090) : `platform_teams` et `platform_team_members`. Les groupes des clients (`iam_groups`) dépendent d'une organisation ; une équipe de l'exploitant a ses propres tables mais **le même principal** `group:{id}` et la même résolution par le moteur (`GroupsOf`) : ses rôles sont des liaisons ordinaires sous `platform`, valables pour chaque membre. Une politique de client ne peut pas nommer une équipe (groupe hors de son organisation).
+- **Règles** (`iam.TeamService`) :
+  - membres : des personnes **actives** de l'annuaire, 200 au plus ; la suspension les retire de toutes leurs équipes ;
+  - changer les membres exige `iam.staff.setIamPolicy` sur chaque ressource où l'équipe a un rôle ; changer ses rôles, sur chaque ressource d'un rôle donné ou retiré ; mêmes rôles attribuables qu'à une personne ;
+  - personne ne s'ajoute ni ne se retire, ni ne change les rôles ou ne supprime une équipe dont il est membre ;
+  - supprimer une équipe retire ses rôles, puis ses membres.
+- **Effets** : la fiche d'une personne montre ses équipes et les rôles qu'elles lui apportent ; Mon accès propose aussi les élévations permises par les rôles de ses équipes ; les approbateurs d'une demande comptent les rôles d'équipe.
+- **Journal** : `iam.teams.create`, `.update`, `.setMembers`, `.setIamPolicy`, `.delete`.
+- **Pas encore** : la validation à deux d'un changement d'accès (inviter, donner un rôle, changer une équipe) quand le rôle porte des gestes `2` ; elle viendra avec les rôles sur mesure (lot 8).
 
 **Automates.** Les tâches internes (rapprochements, facturation, robots d'exploitation) ont des **comptes de service d'exploitant**, avec des rôles exploitant ordinaires. Ils n'ont jamais d'élévation, jamais d'approbation, jamais de permission `D: c`.
 
@@ -390,6 +412,7 @@ Une condition illisible fait toujours **refuser** (échec fermé, comme aujourd'
    - *MFA livré le 2026-12-02 en `warn`* ; passage à `OPERATOR_MFA=enforce` après une semaine sans `operator_mfa_missing` dans le journal.
    - *Élévation livrée le 2026-12-02 en `warn`* ; passage à `OPERATOR_ELEVATION=enforce` après une semaine sans `elevation_missing`.
    - *Validation à deux livrée le 2026-12-02 en `warn`* ; passage à `OPERATOR_APPROVAL=enforce` après une semaine sans `approval_missing`.
+   - *Revue périodique livrée le 2026-12-02 en `warn`* ; les premières échéances tombent 90 jours après le déploiement : passer `OPERATOR_ACCESS_REVIEW=enforce` avant.
 5. **Nettoyage.** Les alias `platform.*` et `roles/platform.admin` disparaissent. Les noms de §5 sont alors **figés**.
    - *Fait le 2026-12-02 pour les alias* : la console n'utilise plus que les noms par service, un geste par permission ; la migration 000087 réécrit les clés restreintes à un ancien nom (chaque ancien nom → toutes ses remplaçantes, les droits ne changent pas). `roles/platform.admin` reste jusqu'à ce que l'annuaire n'en ait plus besoin.
 
@@ -410,13 +433,13 @@ Une action impossible est **grisée avec sa raison** (`testIamPermissions`).
 **API** :
 - `GET/POST /admin/staff`, `GET /admin/staff/{id}`, `PUT /admin/staff/{id}/bindings` (remplace les rôles donnés depuis le back-office), `POST /admin/staff/{id}/suspend`, `DELETE /admin/staff/invitations/{id}`, `POST /admin/staff/invitations/accept` (lot 3) ;
 - `GET /admin/operator-roles` (catalogue en clair, garde-fous compris) et `GET /admin/auditLogs` (lot 3) ;
-- `GET/POST /admin/teams` ;
+- `GET/POST /admin/teams`, `GET/PATCH/DELETE /admin/teams/{id}`, `PUT /admin/teams/{id}/members`, `PUT /admin/teams/{id}/bindings` (lot 7) ;
 - `GET/POST/PATCH/DELETE /admin/operator-roles` ;
 - `GET/POST /admin/elevations`, `POST /admin/elevations/{id}/release` (lot 5) ;
 - `GET /admin/approvals`, `GET /admin/approvals/mine`, `POST /admin/approvals/{id}/approve|reject|cancel` (lot 6) ;
-- `GET/POST /admin/access-reviews`.
+- `GET /admin/access-reviews`, `POST /admin/access-reviews/{bindingID}/confirm|revoke` (lot 7).
 
-**Agent IA** : il lit l'annuaire et les demandes. Il n'invite pas, ne change pas de rôle, n'élève pas et n'approuve pas (`opOut`).
+**Agent IA** : il lit l'annuaire, les équipes, les demandes et la revue des accès. Il n'invite pas, ne change pas de rôle ni d'équipe, n'élève pas, n'approuve pas et ne décide d'aucune revue (`opOut`).
 
 ### 13. Lots
 

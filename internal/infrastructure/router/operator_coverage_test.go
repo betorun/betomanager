@@ -69,7 +69,8 @@ func TestOperatorCatalogBuilds(t *testing.T) {
 
 	// Personnel (ADR 0021 §12) : l'agent lit l'annuaire, les rôles et le
 	// journal ; il n'invite pas, ne change aucun rôle, ne suspend personne.
-	for _, name := range []string{"list_staff", "get_staff", "list_operator_roles", "list_platform_audit_logs"} {
+	for _, name := range []string{"list_staff", "get_staff", "list_operator_roles", "list_platform_audit_logs",
+		"list_teams", "get_team", "list_access_reviews"} {
 		tl, ok := cat.Lookup(name)
 		require.True(t, ok, name)
 		require.False(t, tl.Write, name)
@@ -90,7 +91,9 @@ func TestOperatorCatalogBuilds(t *testing.T) {
 	require.NotNil(t, listApprovals.tool)
 	require.False(t, listApprovals.tool.Write)
 	for _, r := range routes {
-		if strings.HasPrefix(r.Path, "/admin/staff") {
+		// Équipes et revue des accès (ADR 0021 §7.4, §8) : lecture seule.
+		if strings.HasPrefix(r.Path, "/admin/staff") || strings.HasPrefix(r.Path, "/admin/teams") ||
+			strings.HasPrefix(r.Path, "/admin/access-reviews") {
 			require.Equal(t, http.MethodGet, r.Method, "aucune écriture du personnel par l'Opérateur : %s %s", r.Method, r.Path)
 		}
 	}
