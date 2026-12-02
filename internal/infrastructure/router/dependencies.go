@@ -225,7 +225,7 @@ func (a *App) initTracing(ctx context.Context) error {
 
 func (a *App) initDatabase() error {
 	a.Logger.Info("initializing Database Provider...")
-	provider, err := database.NewDBProvider(a.Config.Database, a.Config.Logger.Level)
+	provider, err := database.NewDBProvider(a.Config.Database)
 	if err != nil {
 		return err
 	}
