@@ -34,7 +34,15 @@ const (
 	// ConstraintDataAccessLogs : les lectures de données (logs, variables…)
 	// entrent au journal d'audit.
 	ConstraintDataAccessLogs = "logging.dataAccessLogs"
+	// ConstraintOperatorLocations : pays de résidence (ISO 3166-1 alpha-2)
+	// des personnes de l'équipe Bisorun qui peuvent agir chez le client
+	// (ADR 0021 §9). Hors liste, ou sans pays connu : aucun accès
+	// d'assistance, même de secours. Liste vide : pas de contrainte.
+	ConstraintOperatorLocations = "constraints/operatorLocations"
 )
+
+// MaxOperatorLocations : nombre maximal de pays autorisés.
+const MaxOperatorLocations = 50
 
 // MaxAllowedDomains : nombre maximal de domaines autorisés.
 const MaxAllowedDomains = 20
@@ -49,6 +57,7 @@ var (
 	ErrMemberDomainNotAllowed = errors.New("the organization only allows members from its own domains")
 	ErrPublicMemberNotAllowed = errors.New("the organization only allows members from its own domains: public access is refused")
 	ErrKeyCreationDisabled    = errors.New("the organization does not allow new service account keys: use workload identity federation instead")
+	ErrInvalidLocations       = errors.New("countries are two-letter ISO codes (for example SN), 50 at most")
 )
 
 var domainRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
@@ -71,10 +80,12 @@ type OrgSecurityPolicy struct {
 	// MFAAvailable : la plateforme sait vérifier la double authentification.
 	MFAAvailable bool `json:"mfa_available"`
 	// AllowedMemberDomains : vide = tout le monde peut être invité.
-	AllowedMemberDomains []string   `json:"allowed_member_domains"`
-	DisableKeyCreation   bool       `json:"disable_key_creation"`
-	DataAccessLogs       bool       `json:"data_access_logs"`
-	UpdatedAt            *time.Time `json:"updated_at,omitempty"`
+	AllowedMemberDomains []string `json:"allowed_member_domains"`
+	DisableKeyCreation   bool     `json:"disable_key_creation"`
+	DataAccessLogs       bool     `json:"data_access_logs"`
+	// OperatorLocations : vide = toute l'équipe Bisorun, quel que soit son pays.
+	OperatorLocations []string   `json:"operator_locations"`
+	UpdatedAt         *time.Time `json:"updated_at,omitempty"`
 }
 
 // OrgPolicyUpdate : champs à changer (nil : inchangé).
@@ -83,6 +94,7 @@ type OrgPolicyUpdate struct {
 	AllowedMemberDomains *[]string
 	DisableKeyCreation   *bool
 	DataAccessLogs       *bool
+	OperatorLocations    *[]string
 }
 
 // OrgPolicyService : lecture (avec cache court) et écriture des contraintes.
@@ -243,7 +255,8 @@ func (s *OrgPolicyService) Get(ctx context.Context, org uuid.UUID) (*OrgSecurity
 	if err := s.DB.WithContext(ctx).Where("resource_name = ?", string(OrganizationName(org))).Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	out := &OrgSecurityPolicy{Organization: OrganizationName(org), MFAAvailable: s.MFAAvailable, AllowedMemberDomains: []string{}}
+	out := &OrgSecurityPolicy{Organization: OrganizationName(org), MFAAvailable: s.MFAAvailable, AllowedMemberDomains: []string{},
+		OperatorLocations: []string{}}
 	for _, r := range rows {
 		switch r.ConstraintName {
 		case ConstraintRequireMFA:
@@ -256,6 +269,10 @@ func (s *OrgPolicyService) Get(ctx context.Context, org uuid.UUID) (*OrgSecurity
 			out.DisableKeyCreation = r.Enforced
 		case ConstraintDataAccessLogs:
 			out.DataAccessLogs = r.Enforced
+		case ConstraintOperatorLocations:
+			if r.Enforced && len(r.ListValues) > 0 {
+				out.OperatorLocations = r.ListValues
+			}
 		}
 		if at := r.UpdatedAt; out.UpdatedAt == nil || at.After(*out.UpdatedAt) {
 			out.UpdatedAt = &at
@@ -301,6 +318,13 @@ func (s *OrgPolicyService) Update(ctx context.Context, caller Principal, org uui
 	if in.DataAccessLogs != nil {
 		row(ConstraintDataAccessLogs, *in.DataAccessLogs, nil)
 	}
+	if in.OperatorLocations != nil {
+		locs, err := NormalizeLocations(*in.OperatorLocations)
+		if err != nil {
+			return nil, err
+		}
+		row(ConstraintOperatorLocations, len(locs) > 0, locs)
+	}
 	if len(rows) > 0 {
 		if err := s.DB.WithContext(ctx).Clauses(clause.OnConflict{UpdateAll: true}).Create(&rows).Error; err != nil {
 			return nil, err
@@ -317,4 +341,43 @@ func enforcedOrValues(enforced bool, values []string) any {
 		return values
 	}
 	return enforced
+}
+
+// NormalizeLocations : codes pays en majuscules, triés, sans doublon.
+func NormalizeLocations(in []string) ([]string, error) {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, raw := range in {
+		loc, err := NormalizeLocation(raw)
+		if err != nil || loc == "" {
+			return nil, ErrInvalidLocations
+		}
+		if !seen[loc] {
+			seen[loc] = true
+			out = append(out, loc)
+		}
+	}
+	if len(out) > MaxOperatorLocations {
+		return nil, ErrInvalidLocations
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// OperatorLocationAllowed : la personne de l'équipe peut agir chez
+// l'organisation au regard de constraints/operatorLocations (ADR 0021 §9).
+// Lu sans cache : la décision ouvre un accès.
+func (s *OrgPolicyService) OperatorLocationAllowed(ctx context.Context, org, staffUserID uuid.UUID) (bool, error) {
+	p, err := s.Get(ctx, org)
+	if err != nil {
+		return false, err
+	}
+	if len(p.OperatorLocations) == 0 {
+		return true, nil
+	}
+	loc, err := StaffLocation(ctx, s.DB, staffUserID)
+	if err != nil {
+		return false, err
+	}
+	return loc != "" && slices.Contains(p.OperatorLocations, loc), nil
 }

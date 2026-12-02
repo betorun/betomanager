@@ -10,7 +10,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/thekrauss/kubemanager/internal/auth"
 	"github.com/thekrauss/kubemanager/internal/iam"
+	"github.com/thekrauss/kubemanager/internal/modules/assistance"
 )
 
 // iamInvalidateChannel : changements de bindings diffusés entre process
@@ -98,6 +100,11 @@ func (a *App) startPlatformRolesReconciler(ctx context.Context) {
 				}
 			}
 		}
+		// Retirés de la configuration : suspendus avec leurs accès ; restent
+		// leurs sessions (jetons délégués compris) et leurs accès d'assistance.
+		for _, sus := range res.Suspended {
+			a.afterConfigSuspension(rctx, w, sus)
+		}
 		if len(res.UnknownEmails) > 0 {
 			a.Logger.Warnw("platform staff without account yet (first login pending)", "emails", res.UnknownEmails)
 		}
@@ -115,4 +122,27 @@ func (a *App) startPlatformRolesReconciler(ctx context.Context) {
 			}
 		}
 	})
+}
+
+// afterConfigSuspension : suite d'une suspension par la réconciliation, comme
+// celle du back-office (StaffHooks.StaffSuspended), et trace au journal.
+func (a *App) afterConfigSuspension(ctx context.Context, w audit.Writer, sus iam.SuspendedFromConfig) {
+	const actor = "system:config"
+	var as *assistance.Service
+	if a.Controllers.Assistance != nil {
+		as = a.Controllers.Assistance.Service
+	} else {
+		as = &assistance.Service{DB: a.DB, Audit: &audit.GormWriter{DB: a.DB}}
+	}
+	if _, err := as.CloseAllForStaff(ctx, sus.UserID, actor, "retrait de la configuration"); err != nil {
+		a.Logger.Errorw("close assistance after config suspension failed", "user", sus.UserID, "error", err)
+	}
+	if err := (&auth.Sessions{DB: a.DB}).RevokeAll(ctx, sus.UserID, uuid.Nil, "staff_suspended"); err != nil {
+		a.Logger.Errorw("revoke sessions after config suspension failed", "user", sus.UserID, "error", err)
+	}
+	if err := w.Write(ctx, &audit.Entry{Principal: actor, Action: "iam.staff.suspend", Resource: string(iam.Platform),
+		Decision: audit.DecisionAllow, Metadata: map[string]any{"target": sus.UserID.String(),
+			"reason": iam.StaffReasonRemovedFromConfig, "removed": sus.Removed, "teams": sus.Teams}}); err != nil {
+		a.Logger.Errorw("audit write failed", "error", err)
+	}
 }

@@ -39,19 +39,20 @@ var (
 // personne, ses équipes de l'exploitant (ADR 0021 §8).
 func (s *GormStore) GroupsOf(ctx context.Context, p Principal) ([]Principal, error) {
 	var ids []uuid.UUID
-	err := s.DB.WithContext(ctx).Raw(`SELECT g.id FROM iam_group_members m
-		JOIN iam_groups g ON g.id = m.group_id
-		WHERE m.principal = ? AND g.deleted_at IS NULL`, string(p)).Scan(&ids).Error
+	var err error
+	if kind, id, perr := p.Parse(); perr == nil && kind == KindUser {
+		// Un seul aller-retour : groupes d'organisation et équipes.
+		err = s.DB.WithContext(ctx).Raw(`SELECT g.id FROM iam_group_members m
+			JOIN iam_groups g ON g.id = m.group_id
+			WHERE m.principal = ? AND g.deleted_at IS NULL
+			UNION ALL SELECT team_id FROM platform_team_members WHERE user_id = ?`, string(p), id).Scan(&ids).Error
+	} else {
+		err = s.DB.WithContext(ctx).Raw(`SELECT g.id FROM iam_group_members m
+			JOIN iam_groups g ON g.id = m.group_id
+			WHERE m.principal = ? AND g.deleted_at IS NULL`, string(p)).Scan(&ids).Error
+	}
 	if err != nil {
 		return nil, err
-	}
-	if kind, id, err := p.Parse(); err == nil && kind == KindUser {
-		var teams []uuid.UUID
-		if err := s.DB.WithContext(ctx).Raw(`SELECT team_id FROM platform_team_members WHERE user_id = ?`, id).
-			Scan(&teams).Error; err != nil {
-			return nil, err
-		}
-		ids = append(ids, teams...)
 	}
 	out := make([]Principal, len(ids))
 	for i, id := range ids {

@@ -118,8 +118,16 @@ func ValidateBinding(b Binding) error {
 	if err := b.Principal.Validate(); err != nil {
 		return err
 	}
+	if IsOperatorCustomRoleName(b.Role) {
+		// Rôle sur mesure de l'exploitant (ADR 0021 §6) : sous platform
+		// seulement ; existence vérifiée par StaffService.checkGrantable.
+		if !b.Resource.IsOperator() {
+			return fmt.Errorf("%w: custom role %q cannot be granted on %s", ErrInvalidBinding, b.Role, b.Resource)
+		}
+		return ValidateCondition(b.Condition)
+	}
 	if IsCustomRoleName(b.Role) {
-		// Les rôles sur mesure de l'exploitant viendront au lot 8 (ADR 0021).
+		// Un rôle personnalisé d'un client ne vaut jamais sur l'exploitant.
 		if b.Resource.IsOperator() {
 			return fmt.Errorf("%w: custom role %q cannot be granted on %s", ErrInvalidBinding, b.Role, b.Resource)
 		}

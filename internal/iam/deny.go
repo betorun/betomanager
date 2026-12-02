@@ -175,6 +175,7 @@ func (e *Engine) denyPolicies(ctx context.Context, ancestry []ResourceName, forc
 	}
 	if e.cacheTTL > 0 {
 		e.mu.Lock()
+		e.sweepLocked(now)
 		for _, r := range missing {
 			e.denies[r] = cachedDenies{list: byRes[r], expires: now.Add(e.cacheTTL)}
 		}

@@ -1,9 +1,11 @@
 package router
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -34,7 +36,8 @@ func (a *App) newStaffController() *staffapi.Controller {
 	}
 	return &staffapi.Controller{DB: a.DB, Staff: &iam.StaffService{DB: a.DB, Engine: a.IAM, Hooks: hooks},
 		Elevations: a.elevations(hooks), Approvals: a.approvals(hooks),
-		Teams: &iam.TeamService{DB: a.DB, Engine: a.IAM, Hooks: hooks},
+		Teams:       &iam.TeamService{DB: a.DB, Engine: a.IAM, Hooks: hooks},
+		CustomRoles: &iam.CustomOperatorRoleService{DB: a.DB, Engine: a.IAM, Hooks: hooks},
 		Reviews: &iam.AccessReviewService{DB: a.DB, Engine: a.IAM, Hooks: hooks,
 			Enforce: a.Config.IAM.OperatorAccessReviewMode() == configs.OperatorMFAEnforce}}
 }
@@ -145,8 +148,80 @@ var approvalThresholds = map[string]int64{"XAF": 50_000, "XOF": 50_000}
 func (a *App) approvals(hooks iam.ApprovalHooks) *iam.ApprovalService {
 	svc := &iam.ApprovalService{DB: a.DB, Engine: a.IAM, Hooks: hooks, AllowSoloBreakglass: a.Config.IAM.AllowSoloBreakglass}
 	a.Security.Middleware.SetApproval(security.ApprovalConfig{Gate: svc, Mode: a.Config.IAM.OperatorApprovalMode(),
-		Amount: a.approvalAmount, Thresholds: approvalThresholds, APIPrefix: PathAPIRoot})
+		Amount: a.approvalAmount, Thresholds: approvalThresholds, APIPrefix: PathAPIRoot,
+		Conditional: a.approvalConditional})
 	return svc
+}
+
+// approvalConditional : un geste « 2? » n'exige la validation à deux que
+// s'il donne un rôle qui porte lui-même un geste à validation (inviter,
+// changer les rôles ou les membres d'une équipe, ADR 0021 §5), ou s'il
+// change le pays de résidence d'une personne (§9). Retirer ne l'exige pas.
+// Chaque route ne lit que son champ, décodé comme le handler ; un corps
+// illisible exige la validation (échec fermé : jamais « non » faute de lire).
+func (a *App) approvalConditional(c *gin.Context, _ iam.Permission, body []byte) (bool, error) {
+	ctx := c.Request.Context()
+	path, method := c.FullPath(), c.Request.Method
+	param := func(name string) (uuid.UUID, bool) {
+		id, err := uuid.Parse(c.Param(name))
+		return id, err == nil
+	}
+	switch {
+	case method == http.MethodPost && strings.HasSuffix(path, "/admin/staff"):
+		var in struct {
+			Bindings []iam.StaffBinding `json:"bindings"`
+		}
+		if !decodeLikeHandler(body, &in) {
+			return true, nil
+		}
+		return iam.GrantNeedsApproval(ctx, a.DB, "", in.Bindings)
+	case method == http.MethodPut && strings.HasSuffix(path, "/admin/staff/:userID/bindings"),
+		method == http.MethodPut && strings.HasSuffix(path, "/admin/teams/:teamID/bindings"):
+		var in struct {
+			Bindings []iam.StaffBinding `json:"bindings"`
+		}
+		if !decodeLikeHandler(body, &in) {
+			return true, nil
+		}
+		if id, ok := param("userID"); ok {
+			return iam.GrantNeedsApproval(ctx, a.DB, iam.UserPrincipal(id), in.Bindings)
+		}
+		if id, ok := param("teamID"); ok {
+			return iam.GrantNeedsApproval(ctx, a.DB, iam.GroupPrincipal(id), in.Bindings)
+		}
+		return true, nil
+	case method == http.MethodPut && strings.HasSuffix(path, "/admin/teams/:teamID/members"):
+		var in struct {
+			Members []uuid.UUID `json:"members"`
+		}
+		id, ok := param("teamID")
+		if !ok || !decodeLikeHandler(body, &in) {
+			return true, nil
+		}
+		return iam.TeamMembersNeedApproval(ctx, a.DB, id, in.Members)
+	case method == http.MethodPut && strings.HasSuffix(path, "/admin/staff/:userID/attributes"):
+		var in struct {
+			Location string `json:"location"`
+		}
+		id, ok := param("userID")
+		if !ok || !decodeLikeHandler(body, &in) {
+			return true, nil
+		}
+		return iam.LocationChangeNeedsApproval(ctx, a.DB, id, in.Location)
+	}
+	return false, nil
+}
+
+// decodeLikeHandler : décodage du corps comme gin (encoding/json, première
+// valeur) ; faux si le corps est illisible, ou s'il porte autre chose après
+// la première valeur (le handler l'ignorerait).
+func decodeLikeHandler(body []byte, v any) bool {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if err := dec.Decode(v); err != nil {
+		return false
+	}
+	var extra any
+	return dec.Decode(&extra) == io.EOF
 }
 
 // approvalAmount : montant d'un crédit ou d'un ajustement (champ amount du
@@ -319,6 +394,10 @@ func addStaffRoutes(app *App) {
 		g.Perm(iam.IAMStaffGet, platform), tonic.Handler(r.Get, http.StatusOK))
 	staff.AddRoute("/:userID/bindings", http.MethodPut, "Remplacer les rôles donnés depuis le back-office (jamais les siens, jamais un propriétaire)",
 		g.Perm(iam.IAMStaffSetIamPolicy, platform), tonic.Handler(r.SetBindings, http.StatusOK))
+	// Attributs (ADR 0021 §9) : pays de résidence, contrôlé par les
+	// organisations qui limitent les pays de l'équipe, et habilitations.
+	staff.AddRoute("/:userID/attributes", http.MethodPut, "Pays de résidence et habilitations d'une personne (jamais les siens)",
+		g.Perm(iam.IAMStaffSetIamPolicy, platform), tonic.Handler(r.SetAttributes, http.StatusOK))
 	staff.AddRoute("/:userID/suspend", http.MethodPost, "Suspendre : tous les accès de l'équipe retirés, accès d'assistance clos, sessions fermées (motif exigé)",
 		g.Perm(iam.IAMStaffSuspend, platform), tonic.Handler(r.Suspend, http.StatusOK))
 	staff.AddRoute("/invitations/:invitationID", http.MethodDelete, "Retirer une invitation en attente",
@@ -331,6 +410,14 @@ func addStaffRoutes(app *App) {
 	roles := RootGroup.NewGroup("/admin/operator-roles", "Admin — rôles de l'équipe").Internal()
 	roles.AddRoute("", http.MethodGet, "Rôles de l'équipe (métier, par service, système) et ce que chacun permet, avec ses garde-fous",
 		g.Perm(iam.IAMOperatorRolesList, platform), tonic.Handler(r.Roles, http.StatusOK))
+	// Rôles sur mesure (ADR 0021 §6) : validation à deux (garde des
+	// permissions) ; le service exige de détenir chaque permission ajoutée.
+	roles.AddRoute("", http.MethodPost, "Créer un rôle sur mesure platform/roles/{id} (permissions de l'exploitant, jamais celles qui gèrent les accès)",
+		g.Perm(iam.IAMOperatorRolesCreate, platform), tonic.Handler(r.CreateOperatorRole, http.StatusCreated))
+	roles.AddRoute("/:roleID", http.MethodPatch, "Modifier un rôle sur mesure (etag exigé) : vaut aussitôt pour tous ses titulaires",
+		g.Perm(iam.IAMOperatorRolesUpdate, platform), tonic.Handler(r.UpdateOperatorRole, http.StatusOK))
+	roles.AddRoute("/:roleID", http.MethodDelete, "Supprimer un rôle sur mesure : retiré à tous ses titulaires",
+		g.Perm(iam.IAMOperatorRolesDelete, platform), tonic.Handler(r.DeleteOperatorRole, http.StatusNoContent))
 
 	// Élévation (ADR 0021 §7.1) : la personne elle-même, jamais l'agent
 	// (Authenticated refuse les jetons délégués) ; activer exige un second

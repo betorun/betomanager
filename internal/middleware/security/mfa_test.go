@@ -106,6 +106,9 @@ func TestCheckMFA_Operator(t *testing.T) {
 		{"mode vide = avertir", "", "bearer", "silver", iam.ClustersList, 200},
 		{"appliqué, permission client non concernée", OperatorMFAEnforce, "bearer", "silver", iam.ProjectsGet, 200},
 		{"appliqué, clé de watcher exemptée", OperatorMFAEnforce, "apikey_v2", "", iam.ClustersReport, 200},
+		{"appliqué, ancienne clé personnelle : refus", OperatorMFAEnforce, "apikey", "", iam.ClustersList, 403},
+		{"avertir, ancienne clé personnelle : passe", OperatorMFAWarn, "apikey", "", iam.ClustersList, 200},
+		{"ancienne clé personnelle, permission client", OperatorMFAEnforce, "apikey", "", iam.ProjectsGet, 200},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

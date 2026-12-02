@@ -510,5 +510,41 @@
  {
   "fr": "il faut iam.accessReviews.manage sur la ressource de cet accès",
   "en": "you need iam.accessReviews.manage on the resource of this access"
+ },
+ {
+  "fr": "un rôle sur mesure de l'équipe ne contient que des permissions de l'exploitant, jamais celles qui gèrent les accès (iam.staff.*, iam.operatorRoles.*, iam.approvals.approve, iam.accessReviews.manage)",
+  "en": "a custom team role only holds operator permissions, never those that manage access (iam.staff.*, iam.operatorRoles.*, iam.approvals.approve, iam.accessReviews.manage)"
+ },
+ {
+  "fr": "un rôle sur mesure de l'équipe porte déjà cet identifiant",
+  "en": "a custom team role with this identifier already exists"
+ },
+ {
+  "fr": "20 habilitations au plus, chacune de 1 à 64 caractères : minuscules, chiffres, « . », « _ » ou « - »",
+  "en": "at most 20 clearances, each 1 to 64 characters: lowercase letters, digits, '.', '_' or '-'"
+ },
+ {
+  "fr": "pays de résidence non autorisé par l'organisation (constraints/operatorLocations)",
+  "en": "country of residence not allowed by the organization (constraints/operatorLocations)"
+ },
+ {
+  "fr": "les pays sont des codes ISO à deux lettres (par exemple SN), 50 au plus",
+  "en": "countries are two-letter ISO codes (for example SN), 50 at most"
+ },
+ {
+  "fr": "rôle sur mesure de l'équipe introuvable",
+  "en": "custom team role not found"
+ },
+ {
+  "fr": "l'identifiant du rôle fait 3 à 63 caractères : minuscules, chiffres et tirets, en commençant par une lettre",
+  "en": "role identifier must be 3-63 chars: lowercase letters, digits and hyphens, starting with a letter"
+ },
+ {
+  "fr": "le pays de résidence est un code ISO à deux lettres (par exemple SN), ou vide",
+  "en": "the country of residence is a two-letter ISO code (for example SN), or empty"
+ },
+ {
+  "fr": "cette organisation n'autorise que les membres de l'équipe Bisorun résidant dans certains pays : cette personne ne peut pas y accéder",
+  "en": "this organization only allows Bisorun team members residing in certain countries: this person cannot access it"
  }
 ]

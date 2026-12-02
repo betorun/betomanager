@@ -159,7 +159,7 @@ func (s *AccessReviewService) rows(ctx context.Context, db *gorm.DB, bindingID *
 	}
 	out := rows[:0]
 	for _, r := range rows {
-		if StaffAssignable(r.Role) {
+		if StaffAssignable(r.Role) || IsOperatorCustomRoleName(r.Role) {
 			out = append(out, r)
 		}
 	}
@@ -178,14 +178,16 @@ func (s *AccessReviewService) one(ctx context.Context, db *gorm.DB, id uuid.UUID
 }
 
 // describe : vue d'une ligne sans l'usage (libellé, membres, état).
-func (s *AccessReviewService) describe(ctx context.Context, r reviewRow, now time.Time) (AccessReview, error) {
+func (s *AccessReviewService) describe(ctx context.Context, r reviewRow, now time.Time, c *reviewCache) (AccessReview, error) {
 	due := r.PeriodStart.Add(AccessReviewPeriod)
 	v := AccessReview{BindingID: r.BindingID, Role: r.Role, RoleTitle: r.Role, Resource: ResourceName(r.ResourceName),
 		Principal: Principal(r.Principal), GrantedBy: r.CreatedBy, GrantedAt: r.CreatedAt, PeriodStart: r.PeriodStart,
 		DueAt: due, ConfirmedBy: r.ConfirmedBy, ConfirmedAt: r.ConfirmedAt, Note: r.Note, LapsedAt: r.LapsedAt,
 		Members: []uuid.UUID{}, Used: []PermissionUse{}}
-	if role, ok := LookupRole(r.Role); ok {
-		v.RoleTitle = role.Title
+	if c != nil {
+		v.RoleTitle = c.title(ctx, s.DB, r.Role)
+	} else {
+		v.RoleTitle = RoleTitle(ctx, s.DB, r.Role)
 	}
 	switch {
 	case !now.Before(due):
@@ -199,7 +201,12 @@ func (s *AccessReviewService) describe(ctx context.Context, r reviewRow, now tim
 	if err != nil {
 		return v, err
 	}
-	if kind == KindGroup {
+	switch {
+	case kind == KindGroup && c != nil:
+		v.Kind, v.Label = "team", c.teamLabels[id]
+		v.Members = append([]uuid.UUID{}, c.teamMembers[id]...)
+		sortUUIDs(v.Members)
+	case kind == KindGroup:
 		v.Kind = "team"
 		v.Label = teamLabel(ctx, s.DB, id)
 		if err := s.DB.WithContext(ctx).Model(&teamMemberRow{}).Where("team_id = ?", id).
@@ -207,7 +214,10 @@ func (s *AccessReviewService) describe(ctx context.Context, r reviewRow, now tim
 			return v, err
 		}
 		sortUUIDs(v.Members)
-	} else {
+	case c != nil:
+		v.Kind, v.Label = "person", c.emails[id]
+		v.Members = []uuid.UUID{id}
+	default:
 		v.Kind = "person"
 		v.Members = []uuid.UUID{id}
 		_ = s.DB.WithContext(ctx).Raw(`SELECT email FROM users WHERE id = ?`, id).Row().Scan(&v.Label)
@@ -217,8 +227,18 @@ func (s *AccessReviewService) describe(ctx context.Context, r reviewRow, now tim
 
 // usage : dernière utilisation des permissions du rôle et élévations, sur
 // 90 jours, par les personnes concernées.
-func (s *AccessReviewService) usage(ctx context.Context, v *AccessReview, now time.Time) error {
-	role, ok := LookupRole(v.Role)
+func (s *AccessReviewService) usage(ctx context.Context, v *AccessReview, now time.Time, c *reviewCache) error {
+	var role Role
+	var ok bool
+	var err error
+	if c != nil {
+		role, ok, err = c.role(ctx, s.DB, v.Role)
+	} else {
+		role, ok, err = resolveRole(ctx, s.DB, v.Role)
+	}
+	if err != nil {
+		return err
+	}
 	if !ok || len(v.Members) == 0 {
 		return nil
 	}
@@ -235,8 +255,10 @@ func (s *AccessReviewService) usage(ctx context.Context, v *AccessReview, now ti
 		Permission string
 		Last       time.Time
 	}
-	if err := s.DB.WithContext(ctx).Raw(`SELECT permission, max(at) AS last FROM audit_log
-		WHERE principal IN ? AND permission IN ? AND decision = 'ALLOW' AND at > ?
+	if c != nil {
+		used = c.usedBy(principals, perms)
+	} else if err := s.DB.WithContext(ctx).Raw(`SELECT permission, max(at) AS last FROM audit_log
+		WHERE principal IN ? AND permission IN ? AND decision = 'ALLOW' AND permission <> '' AND at > ?
 		GROUP BY permission`, principals, perms, since).Scan(&used).Error; err != nil {
 		return err
 	}
@@ -251,6 +273,12 @@ func (s *AccessReviewService) usage(ctx context.Context, v *AccessReview, now ti
 	sort.Slice(v.Used, func(i, j int) bool { return v.Used[i].LastUsedAt.After(v.Used[j].LastUsedAt) })
 	v.UnusedCount = len(perms) - len(v.Used)
 	v.Dormant = len(v.Used) == 0 && v.GrantedAt.Before(since)
+	if c != nil {
+		for _, m := range v.Members {
+			v.Elevations += c.elevations[elevKey{m, string(v.Resource)}]
+		}
+		return nil
+	}
 	var n int64
 	if err := s.DB.WithContext(ctx).Model(&elevationRow{}).
 		Where("user_id IN ? AND resource = ? AND created_at > ?", v.Members, string(v.Resource), since).Count(&n).Error; err != nil {
@@ -262,7 +290,7 @@ func (s *AccessReviewService) usage(ctx context.Context, v *AccessReview, now ti
 
 // decidable : la personne qui lit peut décider (pas son accès, geste détenu
 // sur la ressource).
-func (s *AccessReviewService) decidable(ctx context.Context, viewer Principal, v *AccessReview) error {
+func (s *AccessReviewService) decidable(ctx context.Context, viewer Principal, v *AccessReview, c *reviewCache) error {
 	if viewer == v.Principal {
 		v.Self = true
 	} else if _, id, err := viewer.Parse(); err == nil {
@@ -275,6 +303,12 @@ func (s *AccessReviewService) decidable(ctx context.Context, viewer Principal, v
 	if v.Self {
 		return nil
 	}
+	if c != nil {
+		if can, ok := c.canDecide[v.Resource]; ok {
+			v.CanDecide = can
+			return nil
+		}
+	}
 	d, err := s.Engine.Check(ctx, viewer, IAMAccessReviewsManage, v.Resource)
 	if errors.Is(err, ErrResourceNotFound) {
 		return nil
@@ -283,6 +317,9 @@ func (s *AccessReviewService) decidable(ctx context.Context, viewer Principal, v
 		return err
 	}
 	v.CanDecide = d.Allowed
+	if c != nil {
+		c.canDecide[v.Resource] = d.Allowed
+	}
 	return nil
 }
 
@@ -294,16 +331,21 @@ func (s *AccessReviewService) List(ctx context.Context, viewer Principal) ([]Acc
 		return nil, err
 	}
 	now := s.now()
+	// Une requête par sorte de donnée pour toute la liste, pas par ligne.
+	c, err := s.prefetch(ctx, rows, now)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]AccessReview, 0, len(rows))
 	for _, r := range rows {
-		v, err := s.describe(ctx, r, now)
+		v, err := s.describe(ctx, r, now, c)
 		if err != nil {
 			return nil, err
 		}
-		if err := s.usage(ctx, &v, now); err != nil {
+		if err := s.usage(ctx, &v, now, c); err != nil {
 			return nil, err
 		}
-		if err := s.decidable(ctx, viewer, &v); err != nil {
+		if err := s.decidable(ctx, viewer, &v, c); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
@@ -331,11 +373,11 @@ func (s *AccessReviewService) decision(ctx context.Context, caller Principal, bi
 	if err != nil {
 		return AccessReview{}, err
 	}
-	v, err := s.describe(ctx, r, s.now())
+	v, err := s.describe(ctx, r, s.now(), nil)
 	if err != nil {
 		return AccessReview{}, err
 	}
-	if err := s.decidable(ctx, caller, &v); err != nil {
+	if err := s.decidable(ctx, caller, &v, nil); err != nil {
 		return AccessReview{}, err
 	}
 	if v.Self {
@@ -371,14 +413,14 @@ func (s *AccessReviewService) Confirm(ctx context.Context, caller Principal, bin
 	if err != nil {
 		return AccessReview{}, err
 	}
-	out, err := s.describe(ctx, r, now)
+	out, err := s.describe(ctx, r, now, nil)
 	if err != nil {
 		return AccessReview{}, err
 	}
-	if err := s.usage(ctx, &out, now); err != nil {
+	if err := s.usage(ctx, &out, now, nil); err != nil {
 		return AccessReview{}, err
 	}
-	return out, s.decidable(ctx, caller, &out)
+	return out, s.decidable(ctx, caller, &out, nil)
 }
 
 // Revoke : l'accès est retiré aussitôt.
@@ -464,7 +506,7 @@ func (s *AccessReviewService) Sweep(ctx context.Context) (SweepResult, error) {
 		dueAt := r.PeriodStart.Add(AccessReviewPeriod)
 		switch {
 		case !now.Before(dueAt) && (s.Enforce || r.LapsedAt == nil):
-			v, err := s.describe(ctx, r, now)
+			v, err := s.describe(ctx, r, now, nil)
 			if err != nil {
 				return res, err
 			}
@@ -492,11 +534,11 @@ func (s *AccessReviewService) Sweep(ctx context.Context) (SweepResult, error) {
 			}
 		case !now.Before(dueAt.Add(-AccessReviewNotice)) && now.Before(dueAt) &&
 			(r.RemindedAt == nil || r.RemindedAt.Before(r.PeriodStart)):
-			v, err := s.describe(ctx, r, now)
+			v, err := s.describe(ctx, r, now, nil)
 			if err != nil {
 				return res, err
 			}
-			if err := s.usage(ctx, &v, now); err != nil {
+			if err := s.usage(ctx, &v, now, nil); err != nil {
 				return res, err
 			}
 			if err := s.DB.WithContext(ctx).Exec(`INSERT INTO platform_access_reviews (binding_id, period_start, reminded_at)
@@ -536,4 +578,153 @@ func (s *AccessReviewService) Run(ctx context.Context, every time.Duration, onEr
 		case <-t.C:
 		}
 	}
+}
+
+// reviewCache : données d'une liste entière, lues une fois (List).
+type reviewCache struct {
+	titles      map[string]string
+	roles       map[string]Role
+	teamMembers map[uuid.UUID][]uuid.UUID
+	teamLabels  map[uuid.UUID]string
+	emails      map[uuid.UUID]string
+	// used : dernière utilisation (principal → permission → date).
+	used       map[string]map[string]time.Time
+	elevations map[elevKey]int
+	canDecide  map[ResourceName]bool
+}
+
+type elevKey struct {
+	user     uuid.UUID
+	resource string
+}
+
+func (c *reviewCache) title(ctx context.Context, db *gorm.DB, role string) string {
+	if t, ok := c.titles[role]; ok {
+		return t
+	}
+	t := RoleTitle(ctx, db, role)
+	c.titles[role] = t
+	return t
+}
+
+func (c *reviewCache) role(ctx context.Context, db *gorm.DB, name string) (Role, bool, error) {
+	if r, ok := c.roles[name]; ok {
+		return r, true, nil
+	}
+	r, ok, err := resolveRole(ctx, db, name)
+	if ok {
+		c.roles[name] = r
+	}
+	return r, ok, err
+}
+
+// usedBy : dernière utilisation de chaque permission par l'une des personnes.
+func (c *reviewCache) usedBy(principals, perms []string) []struct {
+	Permission string
+	Last       time.Time
+} {
+	last := map[string]time.Time{}
+	for _, p := range principals {
+		for _, perm := range perms {
+			if at, ok := c.used[p][perm]; ok && at.After(last[perm]) {
+				last[perm] = at
+			}
+		}
+	}
+	out := make([]struct {
+		Permission string
+		Last       time.Time
+	}, 0, len(last))
+	for perm, at := range last {
+		out = append(out, struct {
+			Permission string
+			Last       time.Time
+		}{perm, at})
+	}
+	return out
+}
+
+// prefetch : membres et libellés des équipes, adresses, usage (journal
+// d'audit, une requête groupée) et élévations de toutes les lignes.
+func (s *AccessReviewService) prefetch(ctx context.Context, rows []reviewRow, now time.Time) (*reviewCache, error) {
+	c := &reviewCache{titles: map[string]string{}, roles: map[string]Role{}, teamMembers: map[uuid.UUID][]uuid.UUID{},
+		teamLabels: map[uuid.UUID]string{}, emails: map[uuid.UUID]string{}, used: map[string]map[string]time.Time{},
+		elevations: map[elevKey]int{}, canDecide: map[ResourceName]bool{}}
+	db := s.DB.WithContext(ctx)
+	var teams, users []uuid.UUID
+	for _, r := range rows {
+		kind, id, err := Principal(r.Principal).Parse()
+		if err != nil {
+			continue
+		}
+		if kind == KindGroup {
+			teams = append(teams, id)
+		} else {
+			users = append(users, id)
+		}
+	}
+	if len(teams) > 0 {
+		var members []teamMemberRow
+		if err := db.Where("team_id IN ?", teams).Find(&members).Error; err != nil {
+			return nil, err
+		}
+		for _, m := range members {
+			c.teamMembers[m.TeamID] = append(c.teamMembers[m.TeamID], m.UserID)
+			users = append(users, m.UserID)
+		}
+		var labels []teamRow
+		if err := db.Where("id IN ?", teams).Find(&labels).Error; err != nil {
+			return nil, err
+		}
+		for _, t := range labels {
+			c.teamLabels[t.ID] = t.DisplayName
+		}
+	}
+	if len(users) == 0 {
+		return c, nil
+	}
+	var emails []struct {
+		ID    uuid.UUID
+		Email string
+	}
+	if err := db.Raw(`SELECT id, email FROM users WHERE id IN ?`, users).Scan(&emails).Error; err != nil {
+		return nil, err
+	}
+	for _, e := range emails {
+		c.emails[e.ID] = e.Email
+	}
+	principals := make([]string, len(users))
+	for i, u := range users {
+		principals[i] = string(UserPrincipal(u))
+	}
+	since := now.Add(-AccessReviewPeriod)
+	var used []struct {
+		Principal  string
+		Permission string
+		Last       time.Time
+	}
+	if err := db.Raw(`SELECT principal, permission, max(at) AS last FROM audit_log
+		WHERE principal IN ? AND decision = 'ALLOW' AND permission <> '' AND at > ?
+		GROUP BY principal, permission`, principals, since).Scan(&used).Error; err != nil {
+		return nil, err
+	}
+	for _, u := range used {
+		if c.used[u.Principal] == nil {
+			c.used[u.Principal] = map[string]time.Time{}
+		}
+		c.used[u.Principal][u.Permission] = u.Last
+	}
+	var elev []struct {
+		UserID   uuid.UUID
+		Resource string
+		N        int
+	}
+	if err := db.Raw(`SELECT user_id, resource, count(*) AS n FROM platform_elevations
+		WHERE user_id IN ? AND created_at > ? GROUP BY user_id, resource`, users, since).Scan(&elev).Error; err != nil {
+		return nil, err
+	}
+	for _, e := range elev {
+		c.elevations[elevKey{e.UserID, e.Resource}] = e.N
+	}
+	return c, nil
 }

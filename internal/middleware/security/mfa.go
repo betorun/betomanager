@@ -78,10 +78,27 @@ func (m *MiddlewareManager) SetMFA(cfg MFAConfig) {
 
 // checkMFA : true si la requête peut continuer ; sinon la réponse est écrite.
 func (m *MiddlewareManager) checkMFA(c *gin.Context, perm iam.Permission, r iam.ResourceName) bool {
-	if m.mfa == nil || len(m.mfa.ACRValues) == 0 || c.GetString("authMethod") != "bearer" {
+	if m.mfa == nil || len(m.mfa.ACRValues) == 0 {
 		return true
 	}
 	info, _ := iam.Info(perm)
+	if c.GetString("authMethod") != "bearer" {
+		// Une ancienne clé API rattachée à une personne ne porte aucun second
+		// facteur : le plan exploitant exige la session de la personne. Les
+		// comptes de service (automates) ne sont pas concernés.
+		kind, _, err := iam.Principal(c.GetString(ctxPrincipal)).Parse()
+		if err == nil && kind == iam.KindUser && info.PlatformOnly && c.GetString("authMethod") == "apikey" {
+			if m.mfa.OperatorMode == OperatorMFAEnforce {
+				c.Set(ctxIAMDecision, audit.DecisionDeny)
+				audit.Annotate(c.Request.Context(), "reason", "operator_requires_session")
+				msg := "the Bisorun team acts through a person's session with two-factor authentication, never with a personal API key"
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": "PERMISSION_DENIED", "error": msg, "message": msg})
+				return false
+			}
+			audit.Annotate(c.Request.Context(), "mfa_warning", "operator_api_key")
+		}
+		return true
+	}
 	mfa := slices.Contains(m.mfa.ACRValues, c.GetString(ctxAuthAcr))
 	authTime := time.Unix(c.GetInt64(ctxAuthTime), 0)
 

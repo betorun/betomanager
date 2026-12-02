@@ -81,7 +81,10 @@ func (r customRoleRow) role() Role {
 	for i, p := range r.Permissions {
 		perms[i] = Permission(p)
 	}
-	return Role{Name: r.Name, Title: r.Title, Description: r.Description, Permissions: perms}
+	// Un rôle sur mesure de l'exploitant appartient au plan exploitant : le
+	// moteur ne l'applique que sur ses ressources (et inversement).
+	return Role{Name: r.Name, Title: r.Title, Description: r.Description, Permissions: perms,
+		PlatformOnly: IsOperatorCustomRoleName(r.Name)}
 }
 
 // CustomRole : vue API d'un rôle personnalisé.
@@ -128,7 +131,7 @@ func resolveRole(ctx context.Context, db *gorm.DB, name string) (Role, bool, err
 	if r, ok := LookupRole(name); ok {
 		return r, true, nil
 	}
-	if !IsCustomRoleName(name) {
+	if !IsCustomRoleName(name) && !IsOperatorCustomRoleName(name) {
 		return Role{}, false, nil
 	}
 	roles, err := loadCustomRoles(ctx, db, []string{name})

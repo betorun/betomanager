@@ -26,7 +26,8 @@ func roleSet(t *testing.T, name string) []string {
 
 func TestBusinessRoles_Exact(t *testing.T) {
 	want := map[string][]string{
-		RolePlatformSecurityAdmin: {"iam.accessReviews.list", "iam.accessReviews.manage", "iam.operatorRoles.list", "iam.staff.get", "iam.staff.invite", "iam.staff.list",
+		RolePlatformSecurityAdmin: {"iam.accessReviews.list", "iam.accessReviews.manage", "iam.approvals.approve", "iam.approvals.list",
+			"iam.operatorRoles.create", "iam.operatorRoles.delete", "iam.operatorRoles.list", "iam.operatorRoles.update", "iam.staff.get", "iam.staff.invite", "iam.staff.list",
 			"iam.staff.setIamPolicy", "iam.staff.suspend", "logging.platformAuditLogs.read"},
 		RolePlatformSupport: {"billing.customerAccounts.get", "clusters.clusters.get", "clusters.clusters.list",
 			"operator.agent.use", "status.incidents.get", "support.assistance.request", "support.queue.get", "support.queue.manage"},
@@ -73,7 +74,8 @@ func TestBusinessRoles_Separation(t *testing.T) {
 		}
 		for _, p := range []Permission{IAMStaffSetIamPolicy, IAMStaffInvite, IAMStaffSuspend} {
 			if r.has(p) {
-				assert.Contains(t, []string{RolePlatformSecurityAdmin, "roles/iam.operatorAdmin"}, r.Name,
+				// roles/iam.operator : gestes de l'IAM sans validation à deux (suspendre).
+				assert.Contains(t, []string{RolePlatformSecurityAdmin, "roles/iam.operatorAdmin", "roles/iam.operator"}, r.Name,
 					"%s ne doit pas gérer le personnel", r.Name)
 			}
 		}

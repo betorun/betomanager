@@ -23,6 +23,9 @@ func (a *App) newAssistanceController() *assistance.Controller {
 		return nil
 	}
 	s := &assistance.Service{DB: a.DB, Audit: &audit.GormWriter{DB: a.DB}}
+	if a.OrgPolicies != nil { // pas d'interface non nulle autour d'un nil
+		s.Locations = a.OrgPolicies
+	}
 	if n := a.alertNotifier(); n != nil { // pas d'interface non nulle autour d'un nil
 		s.Notify = n
 	}

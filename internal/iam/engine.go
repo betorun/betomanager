@@ -75,6 +75,40 @@ type Engine struct {
 	orgs     map[uuid.UUID]cachedOrg
 	clusters map[string]cachedParent
 	denies   map[ResourceName]cachedDenies
+	// lastSweep : dernier nettoyage des entrées expirées (sweepLocked).
+	lastSweep time.Time
+}
+
+// cacheSweepEvery : les entrées expirées des caches sont retirées au plus
+// tard après ce délai (sinon la mémoire croît avec chaque ressource vue).
+const cacheSweepEvery = time.Minute
+
+// sweepLocked : retire les entrées expirées ; e.mu tenu par l'appelant.
+func (e *Engine) sweepLocked(now time.Time) {
+	if now.Sub(e.lastSweep) < cacheSweepEvery {
+		return
+	}
+	e.lastSweep = now
+	for k, v := range e.bindings {
+		if !now.Before(v.expires) {
+			delete(e.bindings, k)
+		}
+	}
+	for k, v := range e.orgs {
+		if !now.Before(v.expires) {
+			delete(e.orgs, k)
+		}
+	}
+	for k, v := range e.clusters {
+		if !now.Before(v.expires) {
+			delete(e.clusters, k)
+		}
+	}
+	for k, v := range e.denies {
+		if !now.Before(v.expires) {
+			delete(e.denies, k)
+		}
+	}
 }
 
 type cachedParent struct {
@@ -199,10 +233,13 @@ func (e *Engine) check(ctx context.Context, p Principal, perms []Permission, r R
 		denied = denied || !out[i].Allowed
 	}
 	// Règle de fraîcheur : un refus n'est jamais prononcé sur le cache, ni
-	// celui des bindings, ni celui des politiques de refus.
+	// celui des bindings, ni celui des politiques de refus. Des bindings lus
+	// à l'instant (pas depuis le cache) ne sont pas relus.
 	if denied && (fromCache || deniesCached) {
-		if cached, _, err = e.principalBindings(ctx, p, true); err != nil {
-			return nil, err
+		if fromCache {
+			if cached, _, err = e.principalBindings(ctx, p, true); err != nil {
+				return nil, err
+			}
 		}
 		if denies, _, err = e.denyPolicies(ctx, ancestry, true); err != nil {
 			return nil, err
@@ -284,11 +321,12 @@ func (e *Engine) principalBindings(ctx context.Context, p Principal, force bool)
 	if err != nil {
 		return cachedBindings{}, false, fmt.Errorf("iam: load bindings: %w", err)
 	}
-	c := cachedBindings{byResource: make(map[ResourceName][]Binding, len(list)), principals: principals, expires: now.Add(e.cacheTTL)}
+	c := cachedBindings{byResource: make(map[ResourceName][]Binding, len(list)), principals: principals,
+		expires: now.Add(e.cacheTTL)}
 	var customNames []string
 	for _, b := range list {
 		c.byResource[b.Resource] = append(c.byResource[b.Resource], b)
-		if IsCustomRoleName(b.Role) {
+		if IsCustomRoleName(b.Role) || IsOperatorCustomRoleName(b.Role) {
 			customNames = append(customNames, b.Role)
 		}
 	}
@@ -299,6 +337,7 @@ func (e *Engine) principalBindings(ctx context.Context, p Principal, force bool)
 	}
 	if e.cacheTTL > 0 {
 		e.mu.Lock()
+		e.sweepLocked(now)
 		e.bindings[p] = c
 		e.mu.Unlock()
 	}
@@ -355,6 +394,7 @@ func (e *Engine) clusterParent(ctx context.Context, clusterID string) (ResourceN
 	// Un cluster peut changer de région : même durée que les décisions.
 	if e.cacheTTL > 0 {
 		e.mu.Lock()
+		e.sweepLocked(now)
 		e.clusters[clusterID] = cachedParent{parent: parent, expires: now.Add(e.cacheTTL)}
 		e.mu.Unlock()
 	}
@@ -383,6 +423,7 @@ func (e *Engine) projectOrganization(ctx context.Context, projectID uuid.UUID) (
 	// Un projet ne change (presque) jamais d'organisation : cache plus long.
 	if e.cacheTTL > 0 {
 		e.mu.Lock()
+		e.sweepLocked(now)
 		e.orgs[projectID] = cachedOrg{org: org, expires: now.Add(orgCacheTTLFactor * e.cacheTTL)}
 		e.mu.Unlock()
 	}

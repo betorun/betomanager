@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -72,6 +73,13 @@ func NeedsApproval(p Permission) (always, aboveThreshold bool) {
 	return info.Guard == GuardApproval, info.Guard == GuardApprovalAbove
 }
 
+// NeedsApprovalIf : la validation à deux dépend de ce que le geste donne
+// (GuardApprovalIf : inviter, donner un rôle, changer une équipe).
+func NeedsApprovalIf(p Permission) bool {
+	info, ok := Info(p)
+	return ok && info.Guard == GuardApprovalIf
+}
+
 // Approval : une demande de validation.
 type Approval struct {
 	ID           uuid.UUID      `json:"id"`
@@ -126,6 +134,24 @@ type approvalRow struct {
 }
 
 func (approvalRow) TableName() string { return "platform_approvals" }
+
+// ApprovalExecutingTimeout : au-delà, une exécution sans fin connue est close en échec.
+const ApprovalExecutingTimeout = 10 * time.Minute
+
+// benefits : la personne est visée par le geste (rôles ou pays qui lui sont
+// donnés, ajout dans une équipe) : elle ne l'approuve pas elle-même.
+func (r approvalRow) benefits(user uuid.UUID) bool {
+	if r.Target == UserPrincipal(user).String() {
+		return true
+	}
+	var sum struct {
+		Members []string `json:"members"`
+	}
+	if json.Unmarshal(r.Summary, &sum) != nil {
+		return false
+	}
+	return slices.Contains(sum.Members, user.String())
+}
 
 func (r approvalRow) view() Approval {
 	a := Approval{ID: r.ID, RequesterID: r.RequesterID, Permission: Permission(r.Permission),
@@ -194,7 +220,10 @@ func GestureFingerprint(method, path string, body []byte) (fingerprint string, s
 		dec.UseNumber()
 		var v any
 		if err := dec.Decode(&v); err == nil {
-			if b, err := json.Marshal(v); err == nil {
+			// Clés qui ne diffèrent que par la casse : encoding/json garde la
+			// dernière, l'ordre compte donc ; l'empreinte porte alors sur les
+			// octets tels quels (deux ordres différents = deux gestes).
+			if b, err := json.Marshal(v); err == nil && !ambiguousKeys(canonical) {
 				canonical = b
 			}
 			r, masked := redact(v)
@@ -287,10 +316,18 @@ func (s *ApprovalService) Gate(ctx context.Context, g Gesture, reason string) (G
 		Update("state", ApprovalExpired).Error; err != nil {
 		return 0, Approval{}, err
 	}
+	// Exécution sans fin connue (processus arrêté pendant le geste) : close
+	// en échec après ApprovalExecutingTimeout, pour ne pas bloquer le geste.
+	if err := db.Model(&approvalRow{}).
+		Where("requester_id = ? AND fingerprint = ? AND state = ? AND COALESCE(executed_at, decided_at) <= ?", g.Requester, fp,
+			ApprovalExecuting, now.Add(-ApprovalExecutingTimeout)).
+		Updates(map[string]any{"state": ApprovalFailed, "executed_at": now}).Error; err != nil {
+		return 0, Approval{}, err
+	}
 	// Approuvée : passe en exécution, une seule fois (verrou par l'état).
 	var claimed []approvalRow
-	if err := db.Raw(`UPDATE platform_approvals SET state = ? WHERE requester_id = ? AND fingerprint = ? AND state = ? AND expires_at > ? RETURNING *`,
-		ApprovalExecuting, g.Requester, fp, ApprovalApproved, now).Scan(&claimed).Error; err != nil {
+	if err := db.Raw(`UPDATE platform_approvals SET state = ?, executed_at = ? WHERE requester_id = ? AND fingerprint = ? AND state = ? AND expires_at > ? RETURNING *`,
+		ApprovalExecuting, now, g.Requester, fp, ApprovalApproved, now).Scan(&claimed).Error; err != nil {
 		return 0, Approval{}, err
 	}
 	if len(claimed) > 0 {
@@ -419,7 +456,7 @@ func (s *ApprovalService) Decide(ctx context.Context, decider, id uuid.UUID, app
 		if row.State != ApprovalPending || !now.Before(row.ExpiresAt) {
 			return ErrApprovalClosed
 		}
-		if row.RequesterID == decider {
+		if row.RequesterID == decider || row.benefits(decider) {
 			return ErrApprovalSelf
 		}
 		ok, err := s.canDecide(ctx, decider, Permission(row.Permission), ResourceName(row.Resource))
@@ -536,4 +573,53 @@ func (s *ApprovalService) List(ctx context.Context, viewer uuid.UUID, f Approval
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// ambiguousKeys : un objet du corps, à n'importe quelle profondeur, porte
+// deux clés égales sans tenir compte de la casse.
+func ambiguousKeys(body []byte) bool {
+	type frame struct {
+		keys  map[string]bool // nil : tableau
+		isKey bool            // la prochaine chaîne est une clé
+	}
+	var stack []*frame
+	valueDone := func() {
+		if n := len(stack); n > 0 && stack[n-1].keys != nil {
+			stack[n-1].isKey = true
+		}
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		if n := len(stack); n > 0 && stack[n-1].keys != nil && stack[n-1].isKey {
+			if k, ok := tok.(string); ok {
+				k = strings.ToLower(k)
+				if stack[n-1].keys[k] {
+					return true
+				}
+				stack[n-1].keys[k] = true
+				stack[n-1].isKey = false
+				continue
+			}
+		}
+		switch tok {
+		case json.Delim('{'):
+			stack = append(stack, &frame{keys: map[string]bool{}, isKey: true})
+		case json.Delim('['):
+			stack = append(stack, &frame{})
+		case json.Delim('}'), json.Delim(']'):
+			stack = stack[:len(stack)-1]
+			valueDone()
+		default:
+			valueDone()
+		}
+		if len(stack) == 0 && tok != nil {
+			if _, ok := tok.(json.Delim); ok {
+				return false
+			}
+		}
+	}
 }

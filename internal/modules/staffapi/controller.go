@@ -5,6 +5,7 @@ package staffapi
 
 import (
 	"sort"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -23,7 +24,9 @@ type Controller struct {
 	Approvals  *iam.ApprovalService
 	Teams      *iam.TeamService
 	Reviews    *iam.AccessReviewService
-	DB         *gorm.DB
+	// CustomRoles : rôles sur mesure (lot 8) ; nil : catalogue prédéfini seul.
+	CustomRoles *iam.CustomOperatorRoleService
+	DB          *gorm.DB
 }
 
 func caller(c *gin.Context) (iam.Principal, error) {
@@ -154,10 +157,16 @@ type RoleView struct {
 	Name        string           `json:"name"`
 	Title       string           `json:"title"`
 	Description string           `json:"description"`
-	Kind        string           `json:"kind" description:"business, service ou system"`
+	Kind        string           `json:"kind" description:"business, service, system ou custom (sur mesure)"`
 	Service     string           `json:"service,omitempty" description:"Service d'un rôle par service"`
 	Assignable  bool             `json:"assignable" description:"Peut être donné depuis le back-office"`
 	Permissions []PermissionView `json:"permissions"`
+	// Champs d'un rôle sur mesure (kind custom).
+	RoleID    string     `json:"role_id,omitempty"`
+	Etag      string     `json:"etag,omitempty" description:"À renvoyer pour modifier (PATCH)"`
+	Holders   *int       `json:"holders,omitempty" description:"Personnes et équipes qui portent ce rôle"`
+	CreatedBy string     `json:"created_by,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 }
 
 // ServiceView : un service du plan exploitant.
@@ -169,10 +178,19 @@ type ServiceView struct {
 type RolesCatalog struct {
 	Roles    []RoleView    `json:"roles"`
 	Services []ServiceView `json:"services"`
+	// CustomPermissions : permissions qu'un rôle sur mesure peut contenir.
+	CustomPermissions []PermissionView `json:"custom_permissions"`
+}
+
+func permissionView(p iam.Permission) PermissionView {
+	info, _ := iam.Info(p)
+	return PermissionView{Name: string(p), Title: info.Title, Service: p.Service(),
+		Sensitive: info.Sensitive, Irreversible: info.Irreversible, Guard: guardNames[info.Guard],
+		DataAccess: dataNames[info.DataAccess]}
 }
 
 var guardNames = map[iam.Guard]string{iam.GuardNone: "none", iam.GuardElevation: "elevation",
-	iam.GuardApproval: "approval", iam.GuardApprovalAbove: "approval_above"}
+	iam.GuardApproval: "approval", iam.GuardApprovalAbove: "approval_above", iam.GuardApprovalIf: "approval_if"}
 var dataNames = map[iam.DataAccess]string{iam.DataAccessNone: "none", iam.DataAccessMetadata: "metadata",
 	iam.DataAccessContent: "content"}
 
@@ -184,16 +202,29 @@ func (ctrl *Controller) Roles(c *gin.Context) (*RolesCatalog, error) {
 		v := RoleView{Name: r.Name, Title: r.Title, Description: r.Description, Kind: string(kind),
 			Assignable: iam.StaffAssignable(r.Name), Permissions: make([]PermissionView, 0, len(r.Permissions))}
 		for _, p := range r.Permissions {
-			info, _ := iam.Info(p)
-			v.Permissions = append(v.Permissions, PermissionView{Name: string(p), Title: info.Title, Service: p.Service(),
-				Sensitive: info.Sensitive, Irreversible: info.Irreversible, Guard: guardNames[info.Guard],
-				DataAccess: dataNames[info.DataAccess]})
+			v.Permissions = append(v.Permissions, permissionView(p))
 			services[p.Service()] = true
 		}
 		if kind == iam.OperatorRoleService && len(r.Permissions) > 0 {
 			v.Service = r.Permissions[0].Service()
 		}
 		out.Roles = append(out.Roles, v)
+	}
+	if ctrl.CustomRoles != nil {
+		custom, err := ctrl.CustomRoles.List(c.Request.Context())
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range custom {
+			out.Roles = append(out.Roles, customRoleView(r))
+		}
+	}
+	out.CustomPermissions = []PermissionView{}
+	for _, p := range iam.AllPermissions() {
+		if iam.OperatorCustomRoleAllowed(p) {
+			out.CustomPermissions = append(out.CustomPermissions, permissionView(p))
+			services[p.Service()] = true
+		}
 	}
 	for svc := range services {
 		out.Services = append(out.Services, ServiceView{Name: svc, Title: iam.OperatorServiceTitle(svc)})

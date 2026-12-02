@@ -48,6 +48,10 @@ type ApprovalConfig struct {
 	Thresholds map[string]int64
 	// APIPrefix : préfixe retiré de l'adresse gardée (ex. /kmanager/v1).
 	APIPrefix string
+	// Conditional : pour un geste « 2? » (GuardApprovalIf), dit si cette
+	// requête précise exige la validation (ex. elle donne un rôle sensible).
+	// Absent : validation toujours exigée.
+	Conditional func(c *gin.Context, perm iam.Permission, body []byte) (bool, error)
 }
 
 // SetApproval active le contrôle ; sans service, rien n'est exigé.
@@ -75,7 +79,8 @@ func (m *MiddlewareManager) checkApproval(c *gin.Context, p iam.Principal, perm 
 		return true
 	}
 	always, above := iam.NeedsApproval(perm)
-	if !always && !above {
+	cond := iam.NeedsApprovalIf(perm)
+	if !always && !above && !cond {
 		return true
 	}
 	body, err := io.ReadAll(io.LimitReader(c.Request.Body, approvalBodyMax+1))
@@ -88,6 +93,18 @@ func (m *MiddlewareManager) checkApproval(c *gin.Context, p iam.Principal, perm 
 		return false
 	}
 	c.Request.Body = io.NopCloser(bytes.NewReader(body))
+
+	if cond && m.approval.Conditional != nil {
+		needed, err := m.approval.Conditional(c, perm, body)
+		if err != nil {
+			m.logger.Errorw("approval condition failed", "principal", p, "permission", perm, "error", err)
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "authorization unavailable"})
+			return false
+		}
+		if !needed {
+			return true
+		}
+	}
 
 	var amount *int64
 	var currency string
@@ -122,7 +139,12 @@ func (m *MiddlewareManager) checkApproval(c *gin.Context, p iam.Principal, perm 
 
 	reason, _ := url.QueryUnescape(c.GetHeader(ApprovalReasonHeader))
 	path := strings.TrimPrefix(c.Request.URL.RequestURI(), m.approval.APIPrefix)
-	outcome, a, err := m.approval.Gate.Gate(c.Request.Context(), iam.Gesture{Requester: userID, Permission: perm,
+	// Personne visée (ex. /admin/staff/:userID/…) : elle n'approuvera pas.
+	var target string
+	if id, err := uuid.Parse(c.Param("userID")); err == nil {
+		target = iam.UserPrincipal(id).String()
+	}
+	outcome, a, err := m.approval.Gate.Gate(c.Request.Context(), iam.Gesture{Requester: userID, Permission: perm, Target: target,
 		Resource: r, Method: c.Request.Method, Path: path, Body: body, Amount: amount, Currency: currency}, reason)
 	switch {
 	case errors.Is(err, iam.ErrApprovalReason):

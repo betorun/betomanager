@@ -2,6 +2,7 @@ package security
 
 import (
 	"context"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -67,6 +68,9 @@ func TestCheckApproval(t *testing.T) {
 		{"crédit sous le seuil : passe", OperatorMFAEnforce, person, "bearer", iam.BillingCreditsGrant, `{"amount":1000}`, "", iam.GateNeedReason, 200, 200, 0, nil},
 		{"crédit au seuil : validation", OperatorMFAEnforce, person, "bearer", iam.BillingCreditsGrant, `{"amount":-50000}`, "", iam.GateNeedReason, 200, 428, 1, nil},
 		{"montant illisible : validation", OperatorMFAEnforce, person, "bearer", iam.BillingCreditsGrant, `{}`, "", iam.GateNeedReason, 200, 428, 1, nil},
+		{"rôle ordinaire donné : passe", OperatorMFAEnforce, person, "bearer", iam.IAMStaffSetIamPolicy, `{"bindings":[]}`, "", iam.GateNeedReason, 200, 200, 0, nil},
+		{"rôle à validation donné : validation", OperatorMFAEnforce, person, "bearer", iam.IAMStaffSetIamPolicy, `{"sensitive":true}`, "", iam.GateNeedReason, 200, 428, 1, nil},
+		{"condition en panne : 503", OperatorMFAEnforce, person, "bearer", iam.IAMStaffInvite, `{"fail":true}`, "", iam.GateNeedReason, 200, 503, 0, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -84,6 +88,15 @@ func TestCheckApproval(t *testing.T) {
 						return 1000, "XAF", true
 					}
 					return 0, "", false
+				},
+				Conditional: func(_ *gin.Context, perm iam.Permission, body []byte) (bool, error) {
+					if !iam.NeedsApprovalIf(perm) {
+						t.Errorf("condition demandée pour %s", perm)
+					}
+					if strings.Contains(string(body), "fail") {
+						return false, errors.New("panne")
+					}
+					return strings.Contains(string(body), "sensitive"), nil
 				}})
 			r := gin.New()
 			r.Use(func(c *gin.Context) {

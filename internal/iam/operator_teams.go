@@ -183,20 +183,17 @@ func teamBindings(ctx context.Context, db *gorm.DB, id uuid.UUID) ([]StaffBindin
 	}
 	out := make([]StaffBindingView, 0, len(rows))
 	for _, b := range rows {
-		out = append(out, bindingView(b))
+		out = append(out, bindingView(ctx, db, b))
 	}
 	return out, nil
 }
 
-func bindingView(b bindingRow) StaffBindingView {
+func bindingView(ctx context.Context, db *gorm.DB, b bindingRow) StaffBindingView {
 	src := StaffFromInvite
 	if b.CreatedBy == ConfigActor {
 		src = StaffFromConfig
 	}
-	title := b.Role
-	if role, ok := LookupRole(b.Role); ok {
-		title = role.Title
-	}
+	title := RoleTitle(ctx, db, b.Role)
 	return StaffBindingView{StaffBinding: StaffBinding{Role: b.Role, Resource: ResourceName(b.ResourceName)},
 		Title: title, Source: src, GrantedBy: b.CreatedBy, GrantedAt: b.CreatedAt}
 }

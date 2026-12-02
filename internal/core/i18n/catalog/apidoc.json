@@ -3306,5 +3306,9 @@
  {
   "fr": "Rattacher le VPS au réseau privé (VPC) de son projet dès son premier démarrage",
   "en": "Attach the VPS to its project's private network (VPC) from its first boot"
+ },
+ {
+  "fr": "Pays de résidence (codes ISO à deux lettres, ex. SN) des membres de l'équipe Bisorun qui peuvent accéder à l'organisation pour l'assistance ; liste vide : sans restriction. Les accès en cours hors liste sont fermés.",
+  "en": "Countries of residence (two-letter ISO codes, e.g. SN) of the Bisorun team members who may access the organization for support; empty list: no restriction. Open accesses outside the list are closed."
  }
 ]

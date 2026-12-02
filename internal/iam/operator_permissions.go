@@ -87,6 +87,10 @@ const (
 	IAMStaffSuspend      Permission = "iam.staff.suspend"
 	IAMStaffSetIamPolicy Permission = "iam.staff.setIamPolicy"
 	IAMOperatorRolesList Permission = "iam.operatorRoles.list"
+	// Rôles sur mesure de l'exploitant (lot 8) : validation à deux.
+	IAMOperatorRolesCreate Permission = "iam.operatorRoles.create"
+	IAMOperatorRolesUpdate Permission = "iam.operatorRoles.update"
+	IAMOperatorRolesDelete Permission = "iam.operatorRoles.delete"
 	// Validation à deux (lot 6) : voir les demandes, approuver celle d'une
 	// autre personne.
 	IAMApprovalsList    Permission = "iam.approvals.list"
@@ -116,6 +120,10 @@ const (
 	GuardApproval
 	// GuardApprovalAbove : validation à deux au-delà d'un seuil (montant).
 	GuardApprovalAbove
+	// GuardApprovalIf : validation à deux quand le geste donne un accès
+	// soumis à validation (un rôle qui porte un geste « 2 ») ; jugé sur la
+	// requête (ADR 0021 §5, lot 8).
+	GuardApprovalIf
 )
 
 // DataAccess : accès d'une permission de l'exploitant aux données d'un client.
@@ -191,10 +199,13 @@ var operatorCatalog = map[Permission]PermissionInfo{
 	// porte un rôle soumis à validation viendra au lot 6 (ADR 0021 §7.2).
 	IAMStaffList:                 {Title: "Voir l'annuaire du personnel et les invitations en attente", Guard: GuardNone, DataAccess: DataAccessNone},
 	IAMStaffGet:                  {Title: "Voir une personne de l'équipe et ses accès", Guard: GuardNone, DataAccess: DataAccessNone},
-	IAMStaffInvite:               {Title: "Inviter une personne dans l'équipe, retirer une invitation", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
+	IAMStaffInvite:               {Title: "Inviter une personne dans l'équipe, retirer une invitation", Sensitive: true, Guard: GuardApprovalIf, DataAccess: DataAccessNone},
 	IAMStaffSuspend:              {Title: "Suspendre une personne de l'équipe (tous ses accès retirés)", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
-	IAMStaffSetIamPolicy:         {Title: "Donner ou retirer des rôles à une personne ou une équipe, changer les membres d'une équipe", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
+	IAMStaffSetIamPolicy:         {Title: "Donner ou retirer des rôles à une personne ou une équipe, changer les membres d'une équipe", Sensitive: true, Guard: GuardApprovalIf, DataAccess: DataAccessNone},
 	IAMOperatorRolesList:         {Title: "Voir les rôles de l'équipe et ce que chacun permet", Guard: GuardNone, DataAccess: DataAccessNone},
+	IAMOperatorRolesCreate:       {Title: "Créer un rôle sur mesure de l'équipe", Sensitive: true, Guard: GuardApproval, DataAccess: DataAccessNone},
+	IAMOperatorRolesUpdate:       {Title: "Modifier un rôle sur mesure de l'équipe (vaut pour tous ses titulaires)", Sensitive: true, Guard: GuardApproval, DataAccess: DataAccessNone},
+	IAMOperatorRolesDelete:       {Title: "Supprimer un rôle sur mesure de l'équipe (ses titulaires le perdent)", Sensitive: true, Guard: GuardApproval, DataAccess: DataAccessNone},
 	IAMApprovalsList:             {Title: "Voir les demandes de validation à deux de l'équipe", Guard: GuardNone, DataAccess: DataAccessMetadata},
 	IAMApprovalsApprove:          {Title: "Approuver ou refuser la demande d'une autre personne (elle doit aussi détenir le geste)", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
 	IAMAccessReviewsList:         {Title: "Voir la revue des accès de l'équipe : échéances, dernière utilisation, élévations", Guard: GuardNone, DataAccess: DataAccessNone},

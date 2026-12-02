@@ -252,6 +252,12 @@ Lire un ticket est un accès au contenu, mais la règle de données (§4) s'y ap
 - jamais `iam.staff.*`, `iam.operatorRoles.*` ni `iam.approvals.approve` ;
 - leur création et leur modification demandent une validation à deux. Le journal garde l'avant et l'après, et une modification s'applique à tous les titulaires.
 
+*Rôles sur mesure, fait le 2026-12-02 (lot 8)* :
+- **Données** : `iam_custom_roles`, comme ceux des clients, avec le parent `platform` ; nom `platform/roles/{id}` (3 à 63 caractères). Le moteur les résout comme un rôle personnalisé, dans le **plan exploitant** seulement ; un rôle sur mesure de client reste refusé sur une ressource de l'exploitant, et inversement. Les routes des rôles personnalisés des clients ne voient pas ces noms.
+- **Contenu** : uniquement des permissions `PlatformOnly`, jamais `iam.staff.*`, `iam.operatorRoles.*`, `iam.approvals.approve` ni `iam.accessReviews.manage` (**écart** : cette dernière s'ajoute à la liste, un rôle sur mesure ne gère aucun accès). Qui crée ou modifie détient chaque permission **ajoutée** sur `platform`. Une permission `É` ou `2` y garde son garde-fou : le middleware l'exige comme pour un rôle prédéfini.
+- **Gestes** : `iam.operatorRoles.create`, `.update`, `.delete` (sensibles, validation à deux), donnés au Responsable des accès avec les approbations. Modifier exige l'etag lu ; supprimer retire le rôle à toutes les personnes et équipes. Journal : `iam.operatorRoles.create|update|delete`, avec l'avant et l'après.
+- **Attribution** : un rôle sur mesure existant se donne à une personne ou à une équipe, sur `platform`, une région ou un cluster, comme un rôle métier ; la revue des accès (§7.4) le couvre.
+
 ### 7. Les garde-fous
 
 #### 7.1 Élévation temporaire
@@ -347,6 +353,8 @@ Un geste `2` crée une **demande** (`platform_approvals`) qui fige le geste exac
 
 Chaque personne porte aussi des **attributs** : `location` (pays de résidence) et `clearances` (habilitations, par exemple « ressortissant sénégalais » pour un cloud souverain). Seul `iam.staff.setIamPolicy` les modifie, et le journal en garde la trace.
 
+*Attributs, fait le 2026-12-02 (lot 8)* : migration 000091, colonnes `location` (code ISO à deux lettres, ou vide) et `clearances` (20 au plus, minuscules, chiffres, `.`, `_`, `-`) de `platform_staff`. `PUT /admin/staff/{id}/attributes` (`iam.staff.setIamPolicy`) ; jamais les siens ; journal `iam.staff.setAttributes` avec l'avant et l'après. **Écart** : les habilitations sont gardées pour les clouds privés à venir ; rien ne les lit encore.
+
 **Invitation et suspension** :
 - **Invitation** : un e-mail du backend porte un lien valable 72 h. Les liaisons ne sont posées qu'après la connexion de la personne et l'enregistrement de son second facteur.
 - **Suspension** : elle retire immédiatement toutes les liaisons, ferme les accès d'assistance en cours et révoque les sessions et les jetons délégués (agent IA, application mobile). Le compte client de la personne n'est pas touché.
@@ -362,7 +370,7 @@ Chaque personne porte aussi des **attributs** : `location` (pays de résidence) 
   - supprimer une équipe retire ses rôles, puis ses membres.
 - **Effets** : la fiche d'une personne montre ses équipes et les rôles qu'elles lui apportent ; Mon accès propose aussi les élévations permises par les rôles de ses équipes ; les approbateurs d'une demande comptent les rôles d'équipe.
 - **Journal** : `iam.teams.create`, `.update`, `.setMembers`, `.setIamPolicy`, `.delete`.
-- **Pas encore** : la validation à deux d'un changement d'accès (inviter, donner un rôle, changer une équipe) quand le rôle porte des gestes `2` ; elle viendra avec les rôles sur mesure (lot 8).
+- *Validation des changements d'accès, fait le 2026-12-02 (lot 8)* : `iam.staff.invite` et `iam.staff.setIamPolicy` portent le garde-fou `2?` (`approval_if`) : la validation à deux n'est exigée que si la requête **donne** un rôle qui porte lui-même un geste `2` ou `2>` (invitation ; rôles ajoutés à une personne ou à une équipe ; membre ajouté à une équipe qui porte un tel rôle). Retirer un rôle ou un membre, changer les attributs, renommer une équipe : jamais.
 
 **Automates.** Les tâches internes (rapprochements, facturation, robots d'exploitation) ont des **comptes de service d'exploitant**, avec des rôles exploitant ordinaires. Ils n'ont jamais d'élévation, jamais d'approbation, jamais de permission `D: c`.
 
@@ -392,6 +400,11 @@ Le client garde la main sur ce que l'exploitant fait chez lui :
 - **Approbation** (existant, ADR 0017) : pour agir chez lui, l'équipe lui demande un accès d'assistance.
 - **Politique d'organisation `constraints/operatorLocations`** (nouvelle) : le client limite les pays de résidence des personnes qui peuvent accéder à ses données (attribut `location`, §8). Les personnes hors liste ne peuvent pas agir chez lui, même par accès de secours.
 - **Clouds privés** : la frontière de §2, plus les habilitations exigées par le contrat (`clearances`).
+
+*`constraints/operatorLocations`, fait le 2026-12-02 (lot 8)* :
+- **Politique** : liste de pays (codes ISO, 50 au plus) dans `PUT /organizations/{id}/securityPolicy` (`operator_locations`) ; liste vide : aucune restriction.
+- **Effet** : une personne dont le pays n'est pas dans la liste, ou n'est pas renseigné, ne peut ni demander un accès d'assistance, ni ouvrir un accès de secours, ni recevoir un accès par ticket ; le client ne peut pas non plus accepter sa demande (`ASSISTANCE_LOCATION_NOT_ALLOWED`). Le balayage de l'assistance ferme les demandes et accès ouverts qui ne respectent plus la liste (pays changé, ou contrainte posée après coup), au nom de `system:assistance`.
+- **Écart** : la contrainte s'applique aux accès d'assistance, seule voie du personnel vers les données d'un client ; elle ne passe pas par des conditions `principal.location` (§10), qui restent à faire au besoin.
 
 ### 10. Conditions
 
@@ -434,12 +447,12 @@ Une action impossible est **grisée avec sa raison** (`testIamPermissions`).
 - `GET/POST /admin/staff`, `GET /admin/staff/{id}`, `PUT /admin/staff/{id}/bindings` (remplace les rôles donnés depuis le back-office), `POST /admin/staff/{id}/suspend`, `DELETE /admin/staff/invitations/{id}`, `POST /admin/staff/invitations/accept` (lot 3) ;
 - `GET /admin/operator-roles` (catalogue en clair, garde-fous compris) et `GET /admin/auditLogs` (lot 3) ;
 - `GET/POST /admin/teams`, `GET/PATCH/DELETE /admin/teams/{id}`, `PUT /admin/teams/{id}/members`, `PUT /admin/teams/{id}/bindings` (lot 7) ;
-- `GET/POST/PATCH/DELETE /admin/operator-roles` ;
+- `POST /admin/operator-roles`, `PATCH|DELETE /admin/operator-roles/{roleID}` (rôles sur mesure ; le catalogue `GET` les inclut, genre `custom`, avec les permissions permises) et `PUT /admin/staff/{id}/attributes` (lot 8) ;
 - `GET/POST /admin/elevations`, `POST /admin/elevations/{id}/release` (lot 5) ;
 - `GET /admin/approvals`, `GET /admin/approvals/mine`, `POST /admin/approvals/{id}/approve|reject|cancel` (lot 6) ;
 - `GET /admin/access-reviews`, `POST /admin/access-reviews/{bindingID}/confirm|revoke` (lot 7).
 
-**Agent IA** : il lit l'annuaire, les équipes, les demandes et la revue des accès. Il n'invite pas, ne change pas de rôle ni d'équipe, n'élève pas, n'approuve pas et ne décide d'aucune revue (`opOut`).
+**Agent IA** : il lit l'annuaire, les équipes, les demandes et la revue des accès. Il n'invite pas, ne change pas de rôle, d'équipe, d'attribut ni de rôle sur mesure, n'élève pas, n'approuve pas et ne décide d'aucune revue (`opOut`).
 
 ### 13. Lots
 
@@ -455,6 +468,19 @@ Une action impossible est **grisée avec sa raison** (`testIamPermissions`).
 | 8 | Rôles sur mesure, attributs des personnes, `constraints/operatorLocations` | Souveraineté |
 
 Chaque lot teste, rôle par rôle, la liste exacte de ce qui est permis **et** de ce qui est refusé. Le lot 1 est le plus important : tout service ajouté ensuite entre par son manifeste.
+
+### 14. Audit des lots 1 à 8 (2026-12-02)
+
+Audit de sécurité et de performance, corrections livrées avec le lot 8 :
+- **Validation conditionnelle `2?`, en échec fermé** : chaque route ne lit que son champ, décodé comme le handler ; un corps illisible (champ mal typé, seconde valeur JSON) exige la validation, comme un rôle inconnu. Les rôles sont normalisés comme par le service (espaces). Changer le **pays de résidence** d'une personne exige désormais la validation à deux (décision du 2026-12-02) ; les habilitations seules, non.
+- **Empreinte d'un geste** : un corps aux clés qui ne diffèrent que par la casse n'est plus remis en ordre (encoding/json garde la dernière) ; l'empreinte porte alors sur les octets.
+- **Qui approuve** : ni la personne visée par le geste (`/admin/staff/{id}/…`), ni un membre ajouté à l'équipe. Une exécution sans fin connue est close en échec après 10 min.
+- **Retrait de la configuration** : suspension complète, comme depuis le back-office (tous les rôles de l'exploitant, équipes, élévations, accès d'assistance, sessions), inscrite au journal.
+- **Ancienne clé API personnelle** : refusée sur toute permission de l'exploitant en `enforce` (pas de second facteur) ; signalée en `warn`.
+- **Rôle sur mesure** : ajouter une permission exige de la détenir sur chaque ressource où le rôle est donné (frontière des clouds privés) ; les accès qui le portent sont à revoir sous 14 jours.
+- **Invitations** : retirer ou remplacer une invitation exige les droits sur ses rôles ; une personne réactivée atteste de nouveau son pays et ses habilitations.
+- **Assistance** : le balayage des pays ne retient que les accès hors liste, et une erreur n'arrête plus le passage. Migration 000091 « down » : schéma seulement, les choix des clients sont gardés.
+- **Performance** : revue des accès lue en une requête par sorte de donnée (journal d'audit groupé) ; annuaire en quatre requêtes ; groupes et équipes en un aller-retour ; purge des caches du moteur chaque minute ; index (migrations 000092 à 000094, `CONCURRENTLY`) sur l'usage du journal, `iam_bindings.role` et les liaisons de l'exploitant. La règle de fraîcheur (§ moteur) est gardée telle quelle : un droit accordé reste effectif immédiatement.
 
 ## Conséquences
 

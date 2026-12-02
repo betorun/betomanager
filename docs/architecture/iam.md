@@ -313,6 +313,8 @@ Les clés existantes (`km_…`, rattachées à des utilisateurs) restent valides
 - **Élévation de l'exploitant** (ADR 0021 §7.1) : une permission `GuardElevation` exige en plus une élévation en cours de la personne (`platform_elevations`), activée depuis Mon accès avec un motif et un MFA récent. `iam.operator_elevation` : `warn` puis `enforce` (403 `ELEVATION_REQUIRED`).
 - **Validation à deux de l'exploitant** (ADR 0021 §7.2) : un geste `GuardApproval` (ou `GuardApprovalAbove` au-delà du seuil) d'une personne crée une demande (`platform_approvals`, empreinte et résumé sans secret) ; une autre personne qui détient le geste l'approuve ; le même geste refait passe une fois. `iam.operator_approval` : `warn` puis `enforce`.
 - **Équipes de l'exploitant** (ADR 0021 §8) : `platform_teams`, principal `group:{id}` résolu par `GroupsOf` comme les groupes d'organisation ; rôles sous `platform` valables pour chaque membre ; membres = personnes actives, retirées à la suspension.
+- **Rôles sur mesure de l'exploitant** (ADR 0021 §6) : `platform/roles/{id}` dans `iam_custom_roles` (parent `platform`), appliqués dans le plan exploitant seulement ; permissions `PlatformOnly` hors gestion des accès. `iam.staff.invite` et `iam.staff.setIamPolicy` portent `GuardApprovalIf` : validation à deux seulement quand la requête donne un rôle qui porte un geste `2` (`ApprovalConfig.Conditional`).
+- **Souveraineté** (ADR 0021 §9) : attributs `location` et `clearances` de `platform_staff` ; `constraints/operatorLocations` (liste de pays) refuse et ferme les accès d'assistance des personnes hors liste.
 - **Revue des accès de l'exploitant** (ADR 0021 §7.4) : chaque liaison donnée depuis le back-office est confirmée tous les 90 jours (`platform_access_reviews`) ; rappel 14 jours avant, échéance retirée (`enforce`) ou signalée (`warn`) par le passage horaire ; usage lu dans le journal d'audit. `iam.operator_access_review` : `warn` puis `enforce`.
 - **Limite connue** : le login direct email/mot de passe (`POST /identity/login`, ROPC) ne produit pas de session MFA. Ces sessions ne passent ni le step-up ni `iam.requireMfa`. À retirer (OAuth 2.1).
 
@@ -426,7 +428,8 @@ api_keys_v2            (id, public_id, service_account_id, hmac, restrictions JS
                         expires_at, revoked_at, last_used_at, last_used_ip, created_by)
 
 org_policies       (resource_name, constraint, enforced, list_values JSONB)  -- 000011 + 000054 :
-                   --   iam.requireMfa, iam.allowedMemberDomains (liste), iam.disableServiceAccountKeyCreation, logging.dataAccessLogs
+                   --   iam.requireMfa, iam.allowedMemberDomains (liste), iam.disableServiceAccountKeyCreation, logging.dataAccessLogs,
+                   --   constraints/operatorLocations (liste)
 org_sso            (organization_id PK, issuer, client_id, secret_sealed, enabled, enforced, jit_role, tested_at…)  -- 000055
 org_sso_domains    (organization_id, domain, token, verified_at)  -- domaine vérifié unique entre organisations
 audit_log          (partitionné par mois, append-only)

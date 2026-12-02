@@ -107,7 +107,16 @@ var (
 		"this assistance access is not active"), "ASSISTANCE_NOT_ACTIVE")
 	ErrNoAssignee = apierr.WithReason(betoerrors.New(betoerrors.CodeInvalidInput,
 		"the ticket has no assigned agent to grant access to"), "ASSISTANCE_NO_ASSIGNEE")
+	// ErrLocationNotAllowed : constraints/operatorLocations du client (ADR 0021 §9).
+	ErrLocationNotAllowed = apierr.WithReason(betoerrors.New(betoerrors.CodeForbidden,
+		"this organization only allows Bisorun team members residing in certain countries: this person cannot access it"),
+		"ASSISTANCE_LOCATION_NOT_ALLOWED")
 )
+
+// LocationGuard : pays de résidence permis par le client (iam.OrgPolicyService).
+type LocationGuard interface {
+	OperatorLocationAllowed(ctx context.Context, org, staffUserID uuid.UUID) (bool, error)
+}
 
 // Service : les attributions.
 type Service struct {
@@ -115,6 +124,23 @@ type Service struct {
 	Audit  audit.Writer
 	Notify Notifier
 	Now    func() time.Time
+	// Locations : constraints/operatorLocations (nil : aucune contrainte).
+	Locations LocationGuard
+}
+
+// checkLocation : la personne réside dans un pays permis par le client.
+func (s *Service) checkLocation(ctx context.Context, org, staff uuid.UUID) error {
+	if s.Locations == nil {
+		return nil
+	}
+	ok, err := s.Locations.OperatorLocationAllowed(ctx, org, staff)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrLocationNotAllowed
+	}
+	return nil
 }
 
 func (s *Service) now() time.Time {
@@ -151,6 +177,9 @@ func (s *Service) Request(ctx context.Context, staff Person, org uuid.UUID, tick
 	if hours, err = checkHours(hours); err != nil {
 		return Grant{}, err
 	}
+	if err := s.checkLocation(ctx, org, staff.ID); err != nil {
+		return Grant{}, err
+	}
 	g := Grant{ID: uuid.New(), OrganizationID: org, TicketID: ticket, StaffUserID: staff.ID, StaffEmail: staff.Email,
 		Mode: ModeConsent, Status: StatusRequested, Reason: reason, RequestedHours: hours, RequestedAt: s.now()}
 	if err := s.insert(ctx, &g); err != nil {
@@ -169,6 +198,10 @@ func (s *Service) BreakGlass(ctx context.Context, staff Person, org uuid.UUID, t
 	}
 	if d <= 0 || d > BreakglassMax {
 		d = BreakglassMax
+	}
+	// Même l'accès de secours respecte les pays choisis par le client.
+	if err := s.checkLocation(ctx, org, staff.ID); err != nil {
+		return Grant{}, err
 	}
 	now := s.now()
 	exp := now.Add(d)
@@ -199,6 +232,9 @@ func (s *Service) Approve(ctx context.Context, org, id uuid.UUID, by Person, hou
 		}
 		if g.Status != StatusRequested {
 			return ErrNotPending
+		}
+		if err := s.checkLocation(ctx, org, g.StaffUserID); err != nil {
+			return err
 		}
 		if hours == 0 {
 			hours = g.RequestedHours
@@ -246,6 +282,9 @@ func (s *Service) GrantForTicket(ctx context.Context, org, ticket uuid.UUID, by 
 	}
 	if t.AssignedToUserID == nil {
 		return Grant{}, ErrNoAssignee
+	}
+	if err := s.checkLocation(ctx, org, *t.AssignedToUserID); err != nil {
+		return Grant{}, err
 	}
 	var email string
 	if err := s.DB.WithContext(ctx).Raw(`SELECT email FROM users WHERE id = ?`, *t.AssignedToUserID).Scan(&email).Error; err != nil {
@@ -397,10 +436,60 @@ func (s *Service) Reap(ctx context.Context) error {
 			return err
 		}
 	}
-	return s.reconcile(ctx)
+	// Le rapprochement passe même si le balayage des pays a échoué.
+	locErr := s.enforceLocations(ctx)
+	return errors.Join(locErr, s.reconcile(ctx))
 }
 
 const systemActor = "system:assistance"
+
+// locationNote : motif de fin d'un accès hors des pays permis.
+const locationNote = "country of residence not allowed by the organization (constraints/operatorLocations)"
+
+// enforceLocations : demandes et accès ouverts chez un client qui limite les
+// pays de résidence de l'équipe, fermés si la personne n'y réside pas (pays
+// changé, ou contrainte posée après l'ouverture). La requête ne retient que
+// les candidats hors liste (pays vide, personne inactive ou pays absent) :
+// aucun accès conforme n'occupe la limite. Une erreur sur un accès n'arrête
+// pas les autres.
+func (s *Service) enforceLocations(ctx context.Context) error {
+	if s.Locations == nil {
+		return nil
+	}
+	var open []Grant
+	if err := s.DB.WithContext(ctx).Raw(`SELECT g.* FROM assistance_grants g
+		JOIN iam_org_policies p ON p.resource_name = 'organizations/' || g.organization_id::text
+			AND p.constraint_name = ? AND p.enforced
+		LEFT JOIN platform_staff st ON st.user_id = g.staff_user_id
+		WHERE g.status IN (?, ?)
+		  AND (st.user_id IS NULL OR st.state <> 'active' OR COALESCE(st.location, '') = ''
+		       OR NOT jsonb_exists(p.list_values, st.location))
+		ORDER BY g.requested_at LIMIT 500`, iam.ConstraintOperatorLocations, StatusRequested, StatusActive).
+		Scan(&open).Error; err != nil {
+		return err
+	}
+	var errs []error
+	for _, g := range open {
+		// Confirmation par le service des politiques (même règle qu'à l'ouverture).
+		ok, err := s.Locations.OperatorLocationAllowed(ctx, g.OrganizationID, g.StaffUserID)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if ok {
+			continue
+		}
+		to, action := StatusRevoked, "organization.assistance.revoked"
+		if g.Status == StatusRequested {
+			to, action = StatusDenied, "organization.assistance.denied"
+		}
+		if _, err := s.end(ctx, g.OrganizationID, g.ID, systemActor, "", locationNote, g.Status, to, action); err != nil &&
+			!errors.Is(err, ErrNotActive) && !errors.Is(err, ErrNotPending) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
 
 func (s *Service) reconcile(ctx context.Context) error {
 	bindings, err := iam.ReservedBindings(ctx, s.DB, iam.RoleSupportAssistant)

@@ -10,12 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -110,6 +112,9 @@ type StaffMember struct {
 	Bindings      []StaffBindingView `json:"bindings"`
 	// Teams : équipes de la personne et les rôles qu'elles lui apportent.
 	Teams []TeamRef `json:"teams"`
+	// Location : pays de résidence (ISO 3166-1 alpha-2), vide si inconnu.
+	Location   string   `json:"location"`
+	Clearances []string `json:"clearances"`
 }
 
 // StaffInvitation : invitation en attente (le jeton n'est jamais rendu).
@@ -160,6 +165,8 @@ type staffRow struct {
 	UserID        uuid.UUID `gorm:"primaryKey"`
 	State         string
 	Source        string
+	Location      string
+	Clearances    pq.StringArray `gorm:"type:text[]"`
 	InvitedBy     string
 	JoinedAt      time.Time
 	SuspendedAt   *time.Time
@@ -203,13 +210,9 @@ func (s *StaffService) List(ctx context.Context) ([]StaffMember, []StaffInvitati
 	if err := s.DB.WithContext(ctx).Find(&rows).Error; err != nil {
 		return nil, nil, err
 	}
-	members := make([]StaffMember, 0, len(rows))
-	for _, r := range rows {
-		m, err := s.member(ctx, s.DB, r)
-		if err != nil {
-			return nil, nil, err
-		}
-		members = append(members, m)
+	members, err := s.members(ctx, rows)
+	if err != nil {
+		return nil, nil, err
 	}
 	sort.Slice(members, func(i, j int) bool {
 		if members[i].State != members[j].State {
@@ -251,7 +254,8 @@ func (s *StaffService) IsActive(ctx context.Context, userID uuid.UUID) (bool, er
 
 func (s *StaffService) member(ctx context.Context, db *gorm.DB, r staffRow) (StaffMember, error) {
 	m := StaffMember{UserID: r.UserID, State: r.State, Source: r.Source, InvitedBy: r.InvitedBy, JoinedAt: r.JoinedAt,
-		SuspendedAt: r.SuspendedAt, SuspendedBy: r.SuspendedBy, SuspendReason: r.SuspendReason, Bindings: []StaffBindingView{}}
+		SuspendedAt: r.SuspendedAt, SuspendedBy: r.SuspendedBy, SuspendReason: r.SuspendReason, Bindings: []StaffBindingView{},
+		Location: r.Location, Clearances: append([]string{}, r.Clearances...)}
 	if err := db.WithContext(ctx).Raw(`SELECT email, full_name FROM users WHERE id = ?`, r.UserID).
 		Row().Scan(&m.Email, &m.FullName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return m, err
@@ -261,7 +265,7 @@ func (s *StaffService) member(ctx context.Context, db *gorm.DB, r staffRow) (Sta
 		return m, err
 	}
 	for _, b := range rows {
-		m.Bindings = append(m.Bindings, bindingView(b))
+		m.Bindings = append(m.Bindings, bindingView(ctx, db, b))
 		if b.Role == RolePlatformOwner && ResourceName(b.ResourceName) == Platform {
 			m.Owner = true
 		}
@@ -270,6 +274,114 @@ func (s *StaffService) member(ctx context.Context, db *gorm.DB, r staffRow) (Sta
 		return m, err
 	}
 	return m, nil
+}
+
+// members : vue de tout l'annuaire en quatre requêtes (comptes, équipes,
+// liaisons des personnes et des équipes, rôles sur mesure), pas par personne.
+func (s *StaffService) members(ctx context.Context, rows []staffRow) ([]StaffMember, error) {
+	out := make([]StaffMember, 0, len(rows))
+	if len(rows) == 0 {
+		return out, nil
+	}
+	db := s.DB.WithContext(ctx)
+	ids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.UserID
+	}
+	var users []struct {
+		ID       uuid.UUID
+		Email    string
+		FullName string
+	}
+	if err := db.Raw(`SELECT id, email, full_name FROM users WHERE id IN ?`, ids).Scan(&users).Error; err != nil {
+		return nil, err
+	}
+	byUser := make(map[uuid.UUID]int, len(users))
+	for i, u := range users {
+		byUser[u.ID] = i
+	}
+	var memberships []struct {
+		UserID uuid.UUID
+		teamRow
+	}
+	if err := db.Raw(`SELECT m.user_id, t.* FROM platform_team_members m JOIN platform_teams t ON t.id = m.team_id
+		WHERE m.user_id IN ? ORDER BY t.team_id`, ids).Scan(&memberships).Error; err != nil {
+		return nil, err
+	}
+	principals := make([]string, 0, len(ids)+len(memberships))
+	for _, id := range ids {
+		principals = append(principals, string(UserPrincipal(id)))
+	}
+	seenTeam := map[uuid.UUID]bool{}
+	for _, m := range memberships {
+		if !seenTeam[m.ID] {
+			seenTeam[m.ID] = true
+			principals = append(principals, string(GroupPrincipal(m.ID)))
+		}
+	}
+	var bindings []bindingRow
+	if err := db.Where("principal IN ? AND (resource_name = 'platform' OR resource_name LIKE 'platform/%')", principals).
+		Order("resource_name, role").Find(&bindings).Error; err != nil {
+		return nil, err
+	}
+	var custom []string
+	for _, b := range bindings {
+		if IsOperatorCustomRoleName(b.Role) {
+			custom = append(custom, b.Role)
+		}
+	}
+	customRoles, err := loadCustomRoles(ctx, s.DB, custom)
+	if err != nil {
+		return nil, err
+	}
+	title := func(role string) string {
+		if r, ok := LookupRole(role); ok && r.Title != "" {
+			return r.Title
+		}
+		if r, ok := customRoles[role]; ok && r.Title != "" {
+			return r.Title
+		}
+		return role
+	}
+	view := func(b bindingRow) StaffBindingView {
+		src := StaffFromInvite
+		if b.CreatedBy == ConfigActor {
+			src = StaffFromConfig
+		}
+		return StaffBindingView{StaffBinding: StaffBinding{Role: b.Role, Resource: ResourceName(b.ResourceName)},
+			Title: title(b.Role), Source: src, GrantedBy: b.CreatedBy, GrantedAt: b.CreatedAt}
+	}
+	byPrincipal := map[string][]StaffBindingView{}
+	owner := map[string]bool{}
+	for _, b := range bindings {
+		byPrincipal[b.Principal] = append(byPrincipal[b.Principal], view(b))
+		if b.Role == RolePlatformOwner && ResourceName(b.ResourceName) == Platform {
+			owner[b.Principal] = true
+		}
+	}
+	teams := map[uuid.UUID][]TeamRef{}
+	for _, m := range memberships {
+		tb := byPrincipal[string(GroupPrincipal(m.ID))]
+		if tb == nil {
+			tb = []StaffBindingView{}
+		}
+		teams[m.UserID] = append(teams[m.UserID], TeamRef{ID: m.ID, TeamID: m.TeamID, DisplayName: m.DisplayName, Bindings: tb})
+	}
+	for _, r := range rows {
+		p := string(UserPrincipal(r.UserID))
+		m := StaffMember{UserID: r.UserID, State: r.State, Source: r.Source, InvitedBy: r.InvitedBy, JoinedAt: r.JoinedAt,
+			SuspendedAt: r.SuspendedAt, SuspendedBy: r.SuspendedBy, SuspendReason: r.SuspendReason,
+			Bindings: append([]StaffBindingView{}, byPrincipal[p]...), Owner: owner[p],
+			Location: r.Location, Clearances: append([]string{}, r.Clearances...), Teams: teams[r.UserID]}
+		if m.Teams == nil {
+			m.Teams = []TeamRef{}
+		}
+		if i, ok := byUser[r.UserID]; ok {
+			m.Email, m.FullName = users[i].Email, users[i].FullName
+		}
+		out = append(out, m)
+	}
+	return out, nil
 }
 
 // operatorBindingsOf : liaisons de p sur les ressources de l'exploitant.
@@ -319,6 +431,12 @@ func (s *StaffService) Invite(ctx context.Context, caller Principal, email strin
 		}
 	}
 
+	// Remplacer une invitation ouverte, c'est aussi retirer ses rôles
+	// proposés : il faut les droits sur leurs ressources.
+	if err := s.checkOpenInvitations(ctx, caller, s.DB.WithContext(ctx).Where("email = ?", addr)); err != nil {
+		return StaffInvitation{}, err
+	}
+
 	raw := make([]byte, staffInvitationTokenN)
 	if _, err := rand.Read(raw); err != nil {
 		return StaffInvitation{}, err
@@ -349,6 +467,10 @@ func (s *StaffService) Invite(ctx context.Context, caller Principal, email strin
 
 // RevokeInvitation : retire une invitation en attente.
 func (s *StaffService) RevokeInvitation(ctx context.Context, caller Principal, id uuid.UUID) error {
+	// Il faut iam.staff.setIamPolicy sur la ressource de chaque rôle proposé.
+	if err := s.checkOpenInvitations(ctx, caller, s.DB.WithContext(ctx).Where("id = ?", id)); err != nil {
+		return err
+	}
 	res := s.DB.WithContext(ctx).Model(&invitationRow{}).
 		Where("id = ? AND accepted_at IS NULL AND revoked_at IS NULL", id).
 		Updates(map[string]any{"revoked_at": s.now(), "revoked_by": string(caller)})
@@ -361,6 +483,25 @@ func (s *StaffService) RevokeInvitation(ctx context.Context, caller Principal, i
 	if s.Hooks != nil {
 		s.Hooks.Record(ctx, StaffEvent{Action: "iam.staff.revokeInvitation", Actor: caller, Resource: Platform,
 			Target: id.String()})
+	}
+	return nil
+}
+
+// checkOpenInvitations : qui retire ou remplace des invitations ouvertes
+// détient iam.staff.setIamPolicy sur la ressource de chacun de leurs rôles.
+func (s *StaffService) checkOpenInvitations(ctx context.Context, caller Principal, q *gorm.DB) error {
+	var rows []invitationRow
+	if err := q.Where("accepted_at IS NULL AND revoked_at IS NULL").Find(&rows).Error; err != nil {
+		return err
+	}
+	for _, r := range rows {
+		var bindings []StaffBinding
+		if err := json.Unmarshal(r.Bindings, &bindings); err != nil {
+			return err
+		}
+		if _, err := s.checkGrantable(ctx, caller, nil, bindings); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -414,7 +555,7 @@ func (s *StaffService) Accept(ctx context.Context, userID uuid.UUID, token strin
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ?", userID).First(&current).Error
 		switch {
 		case errors.Is(err, gorm.ErrRecordNotFound):
-			if err := tx.Create(&staffRow{UserID: userID, State: StaffActive, Source: StaffFromInvite,
+			if err := tx.Create(&staffRow{UserID: userID, State: StaffActive, Source: StaffFromInvite, Clearances: pq.StringArray{},
 				InvitedBy: inv.InvitedBy, JoinedAt: now, UpdatedAt: now}).Error; err != nil {
 				return err
 			}
@@ -427,7 +568,9 @@ func (s *StaffService) Accept(ctx context.Context, userID uuid.UUID, token strin
 		default:
 			if err := tx.Model(&staffRow{}).Where("user_id = ?", userID).Updates(map[string]any{
 				"state": StaffActive, "source": StaffFromInvite, "invited_by": inv.InvitedBy, "joined_at": now, "suspended_at": nil,
-				"suspended_by": "", "suspend_reason": "", "updated_at": now}).Error; err != nil {
+				"suspended_by": "", "suspend_reason": "", "updated_at": now,
+				// Pays et habilitations : à attester de nouveau au retour.
+				"location": "", "clearances": pq.StringArray{}}).Error; err != nil {
 				return err
 			}
 		}
@@ -591,6 +734,97 @@ func (s *StaffService) Suspend(ctx context.Context, caller Principal, userID uui
 	return s.Get(ctx, userID)
 }
 
+// ── Attributs ────────────────────────────────────────────────────────────
+
+var (
+	ErrStaffLocation   = errors.New("the country of residence is a two-letter ISO code (for example SN), or empty")
+	ErrStaffClearances = errors.New("at most 20 clearances, each 1 to 64 characters: lowercase letters, digits, '.', '_' or '-'")
+)
+
+var (
+	locationRe  = regexp.MustCompile(`^[A-Z]{2}$`)
+	clearanceRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+)
+
+const staffMaxClearances = 20
+
+// NormalizeLocation : code pays en majuscules ("" accepté).
+func NormalizeLocation(raw string) (string, error) {
+	loc := strings.ToUpper(strings.TrimSpace(raw))
+	if loc != "" && !locationRe.MatchString(loc) {
+		return "", ErrStaffLocation
+	}
+	return loc, nil
+}
+
+func normalizeClearances(raw []string) ([]string, error) {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, c := range raw {
+		c = strings.ToLower(strings.TrimSpace(c))
+		if !clearanceRe.MatchString(c) {
+			return nil, ErrStaffClearances
+		}
+		if !seen[c] {
+			seen[c] = true
+			out = append(out, c)
+		}
+	}
+	if len(out) > staffMaxClearances {
+		return nil, ErrStaffClearances
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// SetAttributes : pays de résidence et habilitations d'une personne active
+// (jamais les siens). Le journal garde l'avant et l'après.
+func (s *StaffService) SetAttributes(ctx context.Context, caller Principal, userID uuid.UUID, location string, clearances []string) (StaffMember, error) {
+	if UserPrincipal(userID) == caller {
+		return StaffMember{}, ErrStaffSelf
+	}
+	loc, err := NormalizeLocation(location)
+	if err != nil {
+		return StaffMember{}, err
+	}
+	cl, err := normalizeClearances(clearances)
+	if err != nil {
+		return StaffMember{}, err
+	}
+	var before staffRow
+	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		if before, err = lockStaff(tx, userID); err != nil {
+			return err
+		}
+		if before.State != StaffActive {
+			return ErrStaffSuspended
+		}
+		return tx.Model(&staffRow{}).Where("user_id = ?", userID).Updates(map[string]any{
+			"location": loc, "clearances": pq.StringArray(cl), "updated_at": s.now()}).Error
+	})
+	if err != nil {
+		return StaffMember{}, err
+	}
+	if s.Hooks != nil {
+		s.Hooks.Record(ctx, StaffEvent{Action: "iam.staff.setAttributes", Actor: caller, Resource: Platform, Target: userID.String(),
+			Metadata: map[string]any{"location_before": before.Location, "location": loc,
+				"clearances_before": []string(before.Clearances), "clearances": cl}})
+	}
+	return s.Get(ctx, userID)
+}
+
+// StaffLocation : pays de résidence d'une personne active ("" sinon).
+func StaffLocation(ctx context.Context, db *gorm.DB, userID uuid.UUID) (string, error) {
+	var loc string
+	err := db.WithContext(ctx).Raw(`SELECT location FROM platform_staff WHERE user_id = ? AND state = ?`, userID, StaffActive).
+		Row().Scan(&loc)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return loc, err
+}
+
 // ── Règles ───────────────────────────────────────────────────────────────
 
 // checkGrantable : chaque liaison ajoutée est valide et attribuable ; qui
@@ -605,7 +839,13 @@ func (s *StaffService) checkGrantable(ctx context.Context, caller Principal, add
 		if err := b.Resource.Validate(); err != nil || !b.Resource.IsOperator() {
 			return nil, fmt.Errorf("%w: invalid resource %q", ErrInvalidBinding, b.Resource)
 		}
-		if !StaffAssignable(b.Role) {
+		if IsOperatorCustomRoleName(b.Role) {
+			if ok, err := operatorCustomRoleExists(ctx, s.DB, b.Role); err != nil {
+				return nil, err
+			} else if !ok {
+				return nil, ErrStaffRoleNotGrantable
+			}
+		} else if !StaffAssignable(b.Role) {
 			return nil, ErrStaffRoleNotGrantable
 		}
 		if err := ValidateBinding(Binding{Resource: b.Resource, Role: b.Role, Principal: caller}); err != nil {
