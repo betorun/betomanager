@@ -714,7 +714,7 @@ services:
   # répond alors 502, sans gêner les autres services.
   get:
     <<: *service
-    image: ${GET_IMAGE:-caddy:2.10.2-alpine}
+    image: ${GET_IMAGE:-caddy:2.11.9-alpine}
     read_only: true
     environment:
       # Pour l'image de remplacement seulement (Caddy nu) ; l'image get
@@ -731,7 +731,7 @@ services:
 
   caddy:
     <<: *service
-    image: caddy:2.10.2-alpine
+    image: caddy:2.11.9-alpine
     ports:
       - "80:80"
       - "443:443"
