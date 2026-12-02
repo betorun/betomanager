@@ -106,6 +106,8 @@ config:
     # (docs/architecture/iam.md §9).
     mfaAcrValues: "gold"
     stepUpMaxAge: "10m"
+    # Second facteur de l'équipe Bisorun (ADR 0021 §7.3) : warn ou enforce.
+    operatorMfa: "warn"
   centrifugo:
     enabled: true
     url: "https://realtime.example.com"

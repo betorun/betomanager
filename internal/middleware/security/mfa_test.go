@@ -87,3 +87,50 @@ func TestCheckMFA(t *testing.T) {
 		})
 	}
 }
+
+// Plan exploitant (ADR 0021 §7.3) : toute action de l'équipe exige une
+// session MFA ; en mode warn, la requête passe et le journal le note.
+func TestCheckMFA_Operator(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		name   string
+		mode   string
+		method string
+		acr    string
+		perm   iam.Permission
+		want   int
+	}{
+		{"appliqué, sans MFA : refus", OperatorMFAEnforce, "bearer", "silver", iam.ClustersList, 401},
+		{"appliqué, MFA ancien suffit", OperatorMFAEnforce, "bearer", "gold", iam.ClustersList, 200},
+		{"avertir, sans MFA : passe", OperatorMFAWarn, "bearer", "silver", iam.ClustersList, 200},
+		{"mode vide = avertir", "", "bearer", "silver", iam.ClustersList, 200},
+		{"appliqué, permission client non concernée", OperatorMFAEnforce, "bearer", "silver", iam.ProjectsGet, 200},
+		{"appliqué, clé de watcher exemptée", OperatorMFAEnforce, "apikey_v2", "", iam.ClustersReport, 200},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := NewMiddlewareManager(&configs.GlobalConfig{}, nil, zap.NewNop().Sugar(), nil, nil, nil, nil, nil, nil)
+			m.SetAuthorizer(allowAll{})
+			m.SetMFA(MFAConfig{ACRValues: []string{"gold"}, MaxAge: 10 * time.Minute, Policy: orgRequires(false), OperatorMode: tc.mode})
+			r := gin.New()
+			r.Use(func(c *gin.Context) {
+				c.Set(ctxPrincipal, "user:11111111-1111-1111-1111-111111111111")
+				c.Set("authMethod", tc.method)
+				c.Set(ctxAuthAcr, tc.acr)
+				c.Set(ctxAuthTime, time.Now().Add(-5*time.Hour).Unix())
+			})
+			r.GET("/x", m.Require(tc.perm, PlatformResource), func(c *gin.Context) { c.Status(200) })
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest("GET", "/x", nil))
+			if rec.Code != tc.want {
+				t.Fatalf("status %d, attendu %d (%s)", rec.Code, tc.want, rec.Body.String())
+			}
+			if tc.want == 401 {
+				body := rec.Body.String()
+				if !strings.Contains(body, `"requirement":"operator"`) || strings.Contains(body, "max_age") {
+					t.Fatalf("corps : %s", body)
+				}
+			}
+		})
+	}
+}

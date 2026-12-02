@@ -283,6 +283,13 @@ Un geste `2` crée une **demande** (`platform_approvals`) qui fige le geste exac
 - La connexion par mot de passe seul (`POST /identity/login`) est refusée au plan exploitant.
 - L'API de production refuse de démarrer si l'annuaire compte une personne active alors que `iam.mfa_acr_values` est vide (configuration du realm : iam.md §9.1).
 
+*Fait le 2026-12-02 (lot 4)* :
+- `iam.operator_mfa` (`warn` par défaut, ou `enforce`) ; en compose : `OPERATOR_MFA`. Toute permission réservée à l'exploitant (`PlatformOnly`) demandée par une personne (session `bearer`, délégations comprises) sans session MFA est refusée en `enforce` : 401 `STEP_UP_REQUIRED`, corps `requirement: "operator"`, sans `max_age` (la fraîcheur reste l'affaire des permissions sensibles). En `warn`, l'action passe ; le journal d'audit porte `mfa_warning: operator_mfa_missing`.
+- La connexion par mot de passe seul donne une session `silver` : elle est refusée par la même règle, sans traitement à part.
+- En production, l'annuaire n'est jamais vide (il y a toujours des propriétaires) : `iam.mfa_acr_values` est donc simplement obligatoire, et `iam.operator_mfa` doit valoir `warn` ou `enforce`.
+- `GET /identity/mfa` indique `staff_requirement` (mode, pour un membre actif de l'équipe) et `session_mfa` : la console montre l'enregistrement d'un second facteur à qui n'en a pas, et un bandeau en `warn`.
+- Comptes de service, clés API et jetons STS ne sont pas concernés.
+
 #### 7.4 Revue périodique
 
 - **Échéance** : chaque liaison d'exploitant (personne ou équipe) doit être confirmée tous les 90 jours.
@@ -352,6 +359,7 @@ Une condition illisible fait toujours **refuser** (échec fermé, comme aujourd'
 2. **Hiérarchie.** Les régions et les clusters ont leur nom sous `platform/` ; les routes vérifient le cluster ou la région visés. Les liaisons existantes restent sur `platform`.
 3. **Annuaire.** `iam.platform_admins` devient la liste des propriétaires ; `iam.platform_support` est repris dans l'annuaire avec `roles/platform.support`.
 4. **Garde-fous**, dans l'ordre : MFA, puis élévation, puis validation à deux. Chacun passe d'abord une semaine en mode « avertir seulement » : le journal note ce qui aurait été refusé.
+   - *MFA livré le 2026-12-02 en `warn`* ; passage à `OPERATOR_MFA=enforce` après une semaine sans `operator_mfa_missing` dans le journal.
 5. **Nettoyage.** Les alias `platform.*` et `roles/platform.admin` disparaissent. Les noms de §5 sont alors **figés**.
    - *Fait le 2026-12-02 pour les alias* : la console n'utilise plus que les noms par service, un geste par permission ; la migration 000087 réécrit les clés restreintes à un ancien nom (chaque ancien nom → toutes ses remplaçantes, les droits ne changent pas). `roles/platform.admin` reste jusqu'à ce que l'annuaire n'en ait plus besoin.
 

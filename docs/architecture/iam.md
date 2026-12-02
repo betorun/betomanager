@@ -309,6 +309,7 @@ Les clés existantes (`km_…`, rattachées à des utilisateurs) restent valides
 - **`iam.requireMfa`** : politique d'organisation (`GET/PUT /organizations/{id}/securityPolicy`). Toute action d'une personne sur l'organisation ou ses projets exige un MFA, sans contrainte de fraîcheur. La modifier est sensible, donc personne ne l'active sans être en MFA. Prise d'effet en 30 s au plus sur les autres réplicas.
 - **Refus** : RFC 9470. Réponse 401, `WWW-Authenticate: Bearer error="insufficient_user_authentication", acr_values="gold"[, max_age=600]`, corps `code: STEP_UP_REQUIRED`. La console relance la connexion avec `GET /identity/oidc/authorize?step_up=true` (`acr_values` + `max_age=0`, ré-authentification forcée), puis l'utilisateur refait l'action.
 - **Console** : `GET /iam/session` indique l'état MFA de la session, la validité du step-up et le lien vers la page Sécurité du compte Keycloak (gestion TOTP/passkeys).
+- **Plan exploitant** (ADR 0021 §7.3) : toute permission `PlatformOnly` demandée par une personne exige une session MFA, sans contrainte de fraîcheur. `iam.operator_mfa` : `warn` (journal `mfa_warning`) puis `enforce` (refus, `requirement: "operator"`). Obligatoire en production avec `iam.mfa_acr_values`.
 - **Limite connue** : le login direct email/mot de passe (`POST /identity/login`, ROPC) ne produit pas de session MFA. Ces sessions ne passent ni le step-up ni `iam.requireMfa`. À retirer (OAuth 2.1).
 
 **Configuration du realm Keycloak (prod)**, à faire avant d'activer `mfaAcrValues` :

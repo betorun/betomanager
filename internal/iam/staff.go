@@ -239,6 +239,14 @@ func (s *StaffService) Get(ctx context.Context, userID uuid.UUID) (StaffMember, 
 	return s.member(ctx, s.DB, r)
 }
 
+// IsActive : la personne est membre actif de l'équipe Bisorun.
+func (s *StaffService) IsActive(ctx context.Context, userID uuid.UUID) (bool, error) {
+	var n int64
+	err := s.DB.WithContext(ctx).Model(&staffRow{}).
+		Where("user_id = ? AND state = ?", userID, StaffActive).Count(&n).Error
+	return n > 0, err
+}
+
 func (s *StaffService) member(ctx context.Context, db *gorm.DB, r staffRow) (StaffMember, error) {
 	m := StaffMember{UserID: r.UserID, State: r.State, Source: r.Source, InvitedBy: r.InvitedBy, JoinedAt: r.JoinedAt,
 		SuspendedAt: r.SuspendedAt, SuspendedBy: r.SuspendedBy, SuspendReason: r.SuspendReason, Bindings: []StaffBindingView{}}

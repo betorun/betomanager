@@ -19,7 +19,9 @@ import (
 //
 //   - action sensible (iam.PermissionInfo.Sensitive) : MFA de moins de
 //     StepUpMaxAge exigé (step-up) ;
-//   - organisation avec iam.requireMfa : MFA exigé pour toute action.
+//   - organisation avec iam.requireMfa : MFA exigé pour toute action ;
+//   - plan exploitant (permission PlatformOnly) : MFA exigé de l'équipe
+//     pour toute action (ADR 0021 §7.3), selon OperatorMode.
 //
 // Refus au format RFC 9470 (OAuth 2.0 Step Up Authentication Challenge) :
 // 401, WWW-Authenticate: Bearer error="insufficient_user_authentication",
@@ -40,12 +42,30 @@ type MFAPolicy interface {
 	RequiresMFA(ctx context.Context, r iam.ResourceName) (bool, error)
 }
 
+// Modes du second facteur de l'équipe (MFAConfig.OperatorMode).
+const (
+	// OperatorMFAWarn : la requête passe ; le journal note qu'elle aurait été
+	// refusée (une semaine avant d'appliquer, ADR 0021 §11).
+	OperatorMFAWarn = "warn"
+	// OperatorMFAEnforce : sans session MFA, refus.
+	OperatorMFAEnforce = "enforce"
+)
+
 // MFAConfig : niveaux Keycloak qui attestent une double authentification.
 type MFAConfig struct {
 	ACRValues []string
 	MaxAge    time.Duration
 	Policy    MFAPolicy
+	// OperatorMode : warn (défaut) ou enforce.
+	OperatorMode string
 }
+
+// Exigences signalées à la console (champ requirement du refus).
+const (
+	mfaRecent       = "recent"
+	mfaOrganization = "organization"
+	mfaOperator     = "operator"
+)
 
 // SetMFA active la vérification ; sans ACRValues, rien n'est exigé (MFA non
 // configuré sur la plateforme).
@@ -66,8 +86,19 @@ func (m *MiddlewareManager) checkMFA(c *gin.Context, perm iam.Permission, r iam.
 	authTime := time.Unix(c.GetInt64(ctxAuthTime), 0)
 
 	if info.Sensitive && (!mfa || time.Since(authTime) > m.mfa.MaxAge) {
-		m.stepUpChallenge(c, perm, "recent two-factor authentication required for this action", true)
+		m.stepUpChallenge(c, perm, "recent two-factor authentication required for this action", mfaRecent)
 		return false
+	}
+	// Plan exploitant : la session de la personne (ou le jeton délégué qui
+	// en dérive) doit attester un second facteur, quelle que soit l'action.
+	if info.PlatformOnly && !mfa {
+		if m.mfa.OperatorMode == OperatorMFAEnforce {
+			m.stepUpChallenge(c, perm, "the Bisorun team requires two-factor authentication", mfaOperator)
+			return false
+		}
+		audit.Annotate(c.Request.Context(), "mfa_warning", "operator_mfa_missing")
+		m.logger.Infow("operator action without two-factor authentication (warn mode)",
+			"principal", c.GetString(ctxPrincipal), "permission", perm)
 	}
 	if !mfa && m.mfa.Policy != nil {
 		required, err := m.mfa.Policy.RequiresMFA(c.Request.Context(), r)
@@ -77,19 +108,22 @@ func (m *MiddlewareManager) checkMFA(c *gin.Context, perm iam.Permission, r iam.
 			return false
 		}
 		if required {
-			m.stepUpChallenge(c, perm, "your organization requires two-factor authentication", false)
+			m.stepUpChallenge(c, perm, "your organization requires two-factor authentication", mfaOrganization)
 			return false
 		}
 	}
 	return true
 }
 
-func (m *MiddlewareManager) stepUpChallenge(c *gin.Context, perm iam.Permission, msg string, fresh bool) {
+// stepUpChallenge : refus RFC 9470 ; requirement dit à la console pourquoi
+// (recent : MFA de moins de MaxAge ; organization, operator : une session
+// MFA, sans fraîcheur).
+func (m *MiddlewareManager) stepUpChallenge(c *gin.Context, perm iam.Permission, msg, requirement string) {
 	header := fmt.Sprintf(`Bearer error="insufficient_user_authentication", error_description=%q, acr_values=%q`,
 		msg, m.mfa.ACRValues[0])
 	body := gin.H{"code": "STEP_UP_REQUIRED", "error": msg, "message": msg, "permission": perm.String(),
-		"acr_values": m.mfa.ACRValues[0]}
-	if fresh {
+		"acr_values": m.mfa.ACRValues[0], "requirement": requirement}
+	if requirement == mfaRecent {
 		maxAge := strconv.Itoa(int(m.mfa.MaxAge.Seconds()))
 		header += ", max_age=" + maxAge
 		body["max_age"] = int(m.mfa.MaxAge.Seconds())
@@ -118,7 +152,7 @@ func (m *MiddlewareManager) RequireRecentMFA() gin.HandlerFunc {
 		mfa := slices.Contains(m.mfa.ACRValues, c.GetString(ctxAuthAcr))
 		authTime := time.Unix(c.GetInt64(ctxAuthTime), 0)
 		if !mfa || time.Since(authTime) > m.mfa.MaxAge {
-			m.stepUpChallenge(c, "", "recent two-factor authentication required for this action", true)
+			m.stepUpChallenge(c, "", "recent two-factor authentication required for this action", mfaRecent)
 		}
 	}
 }

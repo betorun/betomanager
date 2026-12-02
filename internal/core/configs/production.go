@@ -347,6 +347,15 @@ func (c *GlobalConfig) checkIdentity(v *configCheck) {
 	if len(c.IAM.PlatformOwners)+len(c.IAM.PlatformAdmins) == 0 {
 		v.fail("iam.platform_owners", "obligatoire (au moins un email ; deux recommandés, ADR 0021)")
 	}
+	// L'équipe n'agit qu'avec un second facteur (ADR 0021 §7.3) : sans niveau
+	// MFA configuré, rien ne pourrait l'exiger. La production a toujours au
+	// moins un propriétaire, donc du personnel.
+	if len(c.IAM.MFAACRValues) == 0 {
+		v.fail("iam.mfa_acr_values", "obligatoire : niveaux qui attestent un second facteur (ex. gold), exigés de l'équipe (ADR 0021 §7.3)")
+	}
+	if m := c.IAM.OperatorMFAMode(); m != OperatorMFAWarn && m != OperatorMFAEnforce {
+		v.fail("iam.operator_mfa", "warn ou enforce attendu")
+	}
 
 	if !c.Mail.Enabled {
 		v.fail("mail.enabled", "doit être true : inscription, vérification d'email et mot de passe oublié en dépendent")

@@ -341,6 +341,25 @@ type IAMConfig struct {
 	// StepUpMaxAge : fraîcheur exigée de l'authentification MFA pour les
 	// actions sensibles (défaut 10 min).
 	StepUpMaxAge time.Duration `mapstructure:"step_up_max_age"`
+	// OperatorMFA : second facteur de l'équipe sur le plan exploitant (ADR
+	// 0021 §7.3) : "warn" (défaut : la requête passe, le journal note ce qui
+	// aurait été refusé) ou "enforce" (refus sans session MFA). Env
+	// KUBEMANAGER_IAM_OPERATOR_MFA. Une semaine en "warn" avant "enforce".
+	OperatorMFA string `mapstructure:"operator_mfa"`
+}
+
+// Modes du second facteur de l'équipe (IAMConfig.OperatorMFA).
+const (
+	OperatorMFAWarn    = "warn"
+	OperatorMFAEnforce = "enforce"
+)
+
+// OperatorMFAMode : mode retenu ("warn" si vide).
+func (c IAMConfig) OperatorMFAMode() string {
+	if c.OperatorMFA == "" {
+		return OperatorMFAWarn
+	}
+	return c.OperatorMFA
 }
 
 // ObjectStoreConfig : stockage S3-compatible (SeaweedFS en dev) des sites statiques.
