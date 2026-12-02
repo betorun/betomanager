@@ -53,11 +53,11 @@ func (ctrl *Controller) List(c *gin.Context) (*StaffList, error) {
 }
 
 type StaffPath struct {
-	UserID uuid.UUID `path:"userID" binding:"required"`
+	UserID string `path:"userID" validate:"uuid"`
 }
 
 func (ctrl *Controller) Get(c *gin.Context, in *StaffPath) (*iam.StaffMember, error) {
-	m, err := ctrl.Staff.Get(c.Request.Context(), in.UserID)
+	m, err := ctrl.Staff.Get(c.Request.Context(), uuid.MustParse(in.UserID))
 	return &m, err
 }
 
@@ -79,7 +79,7 @@ func (ctrl *Controller) Invite(c *gin.Context, in *InviteInput) (*iam.StaffInvit
 }
 
 type InvitationPath struct {
-	InvitationID uuid.UUID `path:"invitationID" binding:"required"`
+	InvitationID string `path:"invitationID" validate:"uuid"`
 }
 
 func (ctrl *Controller) RevokeInvitation(c *gin.Context, in *InvitationPath) error {
@@ -87,7 +87,7 @@ func (ctrl *Controller) RevokeInvitation(c *gin.Context, in *InvitationPath) err
 	if err != nil {
 		return err
 	}
-	return ctrl.Staff.RevokeInvitation(c.Request.Context(), p, in.InvitationID)
+	return ctrl.Staff.RevokeInvitation(c.Request.Context(), p, uuid.MustParse(in.InvitationID))
 }
 
 type AcceptInput struct {
@@ -110,7 +110,7 @@ func (ctrl *Controller) Accept(c *gin.Context, in *AcceptInput) (*iam.StaffMembe
 // ── Rôles et suspension ──────────────────────────────────────────────────
 
 type SetBindingsInput struct {
-	UserID   uuid.UUID          `path:"userID" binding:"required"`
+	UserID   string             `path:"userID" validate:"uuid"`
 	Bindings []iam.StaffBinding `json:"bindings" description:"Rôles donnés depuis le back-office, en entier (ceux de la configuration ne changent pas)"`
 }
 
@@ -119,13 +119,13 @@ func (ctrl *Controller) SetBindings(c *gin.Context, in *SetBindingsInput) (*iam.
 	if err != nil {
 		return nil, err
 	}
-	m, err := ctrl.Staff.SetBindings(c.Request.Context(), p, in.UserID, in.Bindings)
+	m, err := ctrl.Staff.SetBindings(c.Request.Context(), p, uuid.MustParse(in.UserID), in.Bindings)
 	return &m, err
 }
 
 type SuspendInput struct {
-	UserID uuid.UUID `path:"userID" binding:"required"`
-	Reason string    `json:"reason" binding:"required" description:"Motif, 10 à 500 caractères (gardé au journal)"`
+	UserID string `path:"userID" validate:"uuid"`
+	Reason string `json:"reason" binding:"required" description:"Motif, 10 à 500 caractères (gardé au journal)"`
 }
 
 func (ctrl *Controller) Suspend(c *gin.Context, in *SuspendInput) (*iam.StaffMember, error) {
@@ -133,7 +133,7 @@ func (ctrl *Controller) Suspend(c *gin.Context, in *SuspendInput) (*iam.StaffMem
 	if err != nil {
 		return nil, err
 	}
-	m, err := ctrl.Staff.Suspend(c.Request.Context(), p, in.UserID, in.Reason)
+	m, err := ctrl.Staff.Suspend(c.Request.Context(), p, uuid.MustParse(in.UserID), in.Reason)
 	return &m, err
 }
 

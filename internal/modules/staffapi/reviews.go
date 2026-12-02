@@ -32,8 +32,8 @@ func (ctrl *Controller) ListAccessReviews(c *gin.Context) (*AccessReviewList, er
 }
 
 type ReviewDecisionInput struct {
-	BindingID uuid.UUID `path:"bindingID" binding:"required"`
-	Note      string    `json:"note" description:"Note gardée au journal (500 caractères au plus)"`
+	BindingID string `path:"bindingID" validate:"uuid"`
+	Note      string `json:"note" description:"Note gardée au journal (500 caractères au plus)"`
 }
 
 func (ctrl *Controller) ConfirmAccess(c *gin.Context, in *ReviewDecisionInput) (*iam.AccessReview, error) {
@@ -41,7 +41,7 @@ func (ctrl *Controller) ConfirmAccess(c *gin.Context, in *ReviewDecisionInput) (
 	if err != nil {
 		return nil, err
 	}
-	v, err := ctrl.Reviews.Confirm(c.Request.Context(), p, in.BindingID, in.Note)
+	v, err := ctrl.Reviews.Confirm(c.Request.Context(), p, uuid.MustParse(in.BindingID), in.Note)
 	return &v, err
 }
 
@@ -50,5 +50,5 @@ func (ctrl *Controller) RevokeAccess(c *gin.Context, in *ReviewDecisionInput) er
 	if err != nil {
 		return err
 	}
-	return ctrl.Reviews.Revoke(c.Request.Context(), p, in.BindingID, in.Note)
+	return ctrl.Reviews.Revoke(c.Request.Context(), p, uuid.MustParse(in.BindingID), in.Note)
 }

@@ -165,7 +165,7 @@ func TestE2E_OperatorCards(t *testing.T) {
 	}
 	// L'Opérateur relit l'issue.
 	c, _ = ginCtx("GET", "/", "", op, nil)
-	got, err := h.Card(c, &CardInput{CardID: card.ID})
+	got, err := h.Card(c, &CardInput{CardID: card.ID.String()})
 	if err != nil || got.Status != "executed" || got.DecidedBy != "moussa@betorun.test" || got.HTTPStatus != 201 || got.Result != `{"id":"note-1"}` {
 		t.Fatalf("issue : %+v %v", got, err)
 	}
@@ -188,7 +188,7 @@ func TestE2E_OperatorCards(t *testing.T) {
 		t.Fatalf("jeton d'une carte sensible : %s", last.Header.Get("Authorization"))
 	}
 	c, _ = ginCtx("GET", "/", "", op, nil)
-	if got, _ := h.Card(c, &CardInput{CardID: strong.ID}); got.Status != "proposed" {
+	if got, _ := h.Card(c, &CardInput{CardID: strong.ID.String()}); got.Status != "proposed" {
 		t.Fatalf("après la confirmation manquante : %s", got.Status)
 	}
 	engine.stepUp = false
@@ -205,7 +205,7 @@ func TestE2E_OperatorCards(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, _ = ginCtx("POST", "/", "", op, nil)
-	if v, err := h.Reject(c, &RejectInput{CardID: third.ID, Note: "doublon"}); err != nil || v.Status != "rejected" || v.Message != "doublon" {
+	if v, err := h.Reject(c, &RejectInput{CardID: third.ID.String(), Note: "doublon"}); err != nil || v.Status != "rejected" || v.Message != "doublon" {
 		t.Fatalf("refus : %+v %v", v, err)
 	}
 	c, rec = ginCtx("POST", "/", "{}", person, nil, gin.Param{Key: "cardID", Value: third.ID.String()})
@@ -220,7 +220,7 @@ func TestE2E_OperatorCards(t *testing.T) {
 	c, rec = ginCtx("POST", "/", "{}", person, nil, gin.Param{Key: "cardID", Value: fourth.ID.String()})
 	poor.Approve(c)
 	c2, _ := ginCtx("GET", "/", "", op, nil)
-	if got, _ := h.Card(c2, &CardInput{CardID: fourth.ID}); rec.Code != 403 || got.Status != "proposed" {
+	if got, _ := h.Card(c2, &CardInput{CardID: fourth.ID.String()}); rec.Code != 403 || got.Status != "proposed" {
 		t.Fatalf("sans le droit : %d %s", rec.Code, got.Status)
 	}
 }

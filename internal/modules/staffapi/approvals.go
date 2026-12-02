@@ -38,12 +38,12 @@ func (ctrl *Controller) MyApprovals(c *gin.Context) (*ApprovalList, error) {
 }
 
 type ApprovalPath struct {
-	ApprovalID uuid.UUID `path:"approvalID" binding:"required"`
+	ApprovalID string `path:"approvalID" validate:"uuid"`
 }
 
 type DecideApprovalInput struct {
-	ApprovalID uuid.UUID `path:"approvalID" binding:"required"`
-	Note       string    `json:"note" description:"Note pour la personne qui a demandé (500 caractères au plus)"`
+	ApprovalID string `path:"approvalID" validate:"uuid"`
+	Note       string `json:"note" description:"Note pour la personne qui a demandé (500 caractères au plus)"`
 }
 
 func (ctrl *Controller) ApproveApproval(c *gin.Context, in *DecideApprovalInput) (*iam.Approval, error) {
@@ -59,7 +59,7 @@ func (ctrl *Controller) decide(c *gin.Context, in *DecideApprovalInput, approve 
 	if err != nil {
 		return nil, err
 	}
-	a, err := ctrl.Approvals.Decide(c.Request.Context(), id, in.ApprovalID, approve, in.Note)
+	a, err := ctrl.Approvals.Decide(c.Request.Context(), id, uuid.MustParse(in.ApprovalID), approve, in.Note)
 	return &a, err
 }
 
@@ -69,6 +69,6 @@ func (ctrl *Controller) CancelApproval(c *gin.Context, in *ApprovalPath) (*iam.A
 	if err != nil {
 		return nil, err
 	}
-	a, err := ctrl.Approvals.Cancel(c.Request.Context(), id, in.ApprovalID)
+	a, err := ctrl.Approvals.Cancel(c.Request.Context(), id, uuid.MustParse(in.ApprovalID))
 	return &a, err
 }
