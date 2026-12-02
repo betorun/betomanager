@@ -344,8 +344,8 @@ func (c *GlobalConfig) checkIdentity(v *configCheck) {
 			v.fail("iam.sts_key_encryption_key", "%d octets en base64 attendus", stsKEKBytes)
 		}
 	}
-	if len(c.IAM.PlatformAdmins) == 0 {
-		v.fail("iam.platform_admins", "obligatoire (au moins un email)")
+	if len(c.IAM.PlatformOwners)+len(c.IAM.PlatformAdmins) == 0 {
+		v.fail("iam.platform_owners", "obligatoire (au moins un email ; deux recommandés, ADR 0021)")
 	}
 
 	if !c.Mail.Enabled {

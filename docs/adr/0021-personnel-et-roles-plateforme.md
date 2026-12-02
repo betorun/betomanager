@@ -311,6 +311,22 @@ Chaque personne porte aussi des **attributs** : `location` (pays de résidence) 
 
 **Socle.** `iam.platform_owners` (nouveau nom de `iam.platform_admins` ; l'ancien reste lu) déclare les propriétaires, réconciliés comme aujourd'hui. Le back-office ne peut ni les suspendre ni changer leurs rôles.
 
+**Mise en œuvre (lot 3).**
+- **Données** (migration 000086) : `platform_staff` (une ligne par personne : état `active` ou `suspended`, source `config` ou `backoffice`, qui a invité, qui a suspendu et pourquoi) et `platform_staff_invitations`. L'état « invité » vit dans la table des invitations, car la personne n'a parfois pas encore de compte. Les accès restent des liaisons IAM ordinaires sous `platform`.
+- **Invitation** : l'adresse et les rôles proposés ; le lien vaut 72 h et son jeton, dont seule l'empreinte est gardée, voyage dans le fragment de l'adresse (`/admin/staff/accept#…`). Une nouvelle invitation pour la même adresse remplace l'ancienne. L'acceptation exige :
+  - le compte de cette adresse, adresse vérifiée ;
+  - un second facteur de moins de 10 min (`RequireRecentMFA`) ;
+  - que l'auteur détienne **toujours** les droits proposés. Une invitation dont l'auteur a été suspendu ne vaut plus rien.
+- **Règles d'attribution** (`iam.StaffService`) :
+  - on ne donne que des rôles de l'exploitant attribuables : ni propriétaire, ni agent de cluster, ni l'ancien administrateur ;
+  - qui donne **ou retire** un rôle sur une ressource détient `iam.staff.setIamPolicy` **sur cette ressource**. Un responsable des accès cantonné à Dakar ne touche donc qu'à Dakar ;
+  - personne ne change ses propres accès ni ne se suspend ;
+  - les propriétaires, et toute liaison posée par la configuration, ne se gèrent que par la configuration.
+- **Suspension** : un motif de 10 à 500 caractères. Tous les rôles de l'exploitant sont retirés dans la même transaction. Ensuite, les accès d'assistance ouverts ou demandés sont clos et toutes les sessions sont révoquées, ce qui coupe aussi les jetons délégués qui en dérivent (Opérateur, application mobile). Pour revenir, la personne est réinvitée ; ses anciens rôles ne reviennent pas d'eux-mêmes.
+- **Configuration** : la réconciliation ne pose et ne retire plus que **ses** liaisons (`created_by = system:config`) ; un rôle donné depuis le back-office n'est jamais touché. Une personne retirée de la configuration est suspendue dans l'annuaire. L'ancien `roles/platform.admin` posé par la configuration est retiré une fois `roles/platform.owner` en place.
+- **Journal** : chaque invitation, acceptation, retrait d'invitation, changement de rôles et suspension est inscrit au journal (`iam.staff.*`, ressource `platform`), avec l'auteur et le détail. `GET /admin/auditLogs` (`logging.platformAuditLogs.read`) lit ce journal ou celui d'une ressource d'un client.
+- **Support** : `roles/platform.support` suit désormais la définition du N1 (§6). Il gagne la lecture des comptes de facturation. Il perd les réponses types (passées au N2), la lecture des clés d'agent et le relevé de santé à la demande (passés à l'astreinte).
+
 ### 9. Ce que le client contrôle
 
 Le client garde la main sur ce que l'exploitant fait chez lui :
@@ -353,7 +369,8 @@ Une action impossible est **grisée avec sa raison** (`testIamPermissions`).
 **Application mobile** (ADR 0020) : approuver ou refuser une demande depuis une notification. Le reste se fait dans le back-office web en V1.
 
 **API** :
-- `GET/POST /admin/staff`, `PATCH /admin/staff/{id}`, `POST /admin/staff/{id}:suspend` ;
+- `GET/POST /admin/staff`, `GET /admin/staff/{id}`, `PUT /admin/staff/{id}/bindings` (remplace les rôles donnés depuis le back-office), `POST /admin/staff/{id}/suspend`, `DELETE /admin/staff/invitations/{id}`, `POST /admin/staff/invitations/accept` (lot 3) ;
+- `GET /admin/operator-roles` (catalogue en clair, garde-fous compris) et `GET /admin/auditLogs` (lot 3) ;
 - `GET/POST /admin/teams` ;
 - `GET/POST/PATCH/DELETE /admin/operator-roles` ;
 - `POST /admin/elevations` ;

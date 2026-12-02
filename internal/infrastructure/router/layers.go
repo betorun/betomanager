@@ -262,6 +262,8 @@ func (a *App) initDomainLayers() error {
 	if op, as := a.Controllers.OperatorAccess, a.Controllers.Assistance; op != nil && as != nil {
 		op.Assistance = as.Service
 	}
+	// Personnel de l'exploitant : clôt les accès d'assistance d'une personne suspendue.
+	a.Controllers.Staff = a.newStaffController()
 	// Constats : réutilisent les services des contrôleurs ci-dessus.
 	a.Controllers.Insights = a.newInsightsController()
 	// Suppression programmée des projets : délai de grâce, restauration.

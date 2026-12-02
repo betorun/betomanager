@@ -79,6 +79,16 @@ const (
 	// OperatorAgentUse : utiliser l'Opérateur, l'agent d'exploitation de
 	// l'équipe (ADR 0016). Il agit avec les droits de la personne, jamais plus.
 	OperatorAgentUse Permission = "operator.agent.use"
+
+	// iam (plan exploitant) : personnel de l'équipe et ses accès (lot 3).
+	IAMStaffList         Permission = "iam.staff.list"
+	IAMStaffGet          Permission = "iam.staff.get"
+	IAMStaffInvite       Permission = "iam.staff.invite"
+	IAMStaffSuspend      Permission = "iam.staff.suspend"
+	IAMStaffSetIamPolicy Permission = "iam.staff.setIamPolicy"
+	IAMOperatorRolesList Permission = "iam.operatorRoles.list"
+	// logging : journal d'audit de toute la plateforme.
+	LoggingPlatformAuditLogsRead Permission = "logging.platformAuditLogs.read"
 )
 
 // Guard : garde-fou d'une permission de l'exploitant (ADR 0021 §7). Les
@@ -168,6 +178,16 @@ var operatorCatalog = map[Permission]PermissionInfo{
 	LegalDocumentsUpdate:   {Title: "Rédiger et publier les conditions de vente et la politique d'usage", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
 	MailSuppressionsUpdate: {Title: "Voir et relâcher les adresses e-mail mises de côté", Guard: GuardNone, DataAccess: DataAccessMetadata},
 	OperatorAgentUse:       {Title: "Utiliser l'Opérateur, l'agent d'exploitation de l'équipe", Guard: GuardNone, DataAccess: DataAccessNone},
+
+	// La validation à deux d'une invitation ou d'un changement d'accès qui
+	// porte un rôle soumis à validation viendra au lot 6 (ADR 0021 §7.2).
+	IAMStaffList:                 {Title: "Voir l'annuaire du personnel et les invitations en attente", Guard: GuardNone, DataAccess: DataAccessNone},
+	IAMStaffGet:                  {Title: "Voir une personne de l'équipe et ses accès", Guard: GuardNone, DataAccess: DataAccessNone},
+	IAMStaffInvite:               {Title: "Inviter une personne dans l'équipe, retirer une invitation", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
+	IAMStaffSuspend:              {Title: "Suspendre une personne de l'équipe (tous ses accès retirés)", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
+	IAMStaffSetIamPolicy:         {Title: "Donner ou retirer des rôles à une personne de l'équipe", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessNone},
+	IAMOperatorRolesList:         {Title: "Voir les rôles de l'équipe et ce que chacun permet", Guard: GuardNone, DataAccess: DataAccessNone},
+	LoggingPlatformAuditLogsRead: {Title: "Lire le journal d'audit de toute la plateforme", Guard: GuardNone, DataAccess: DataAccessMetadata},
 }
 
 // operatorAliases : anciens noms "platform.*" (dépréciés) → permissions qui
@@ -224,6 +244,8 @@ func init() {
 		info.Deprecated = true
 		catalog[old] = info
 	}
+	// Les rôles de l'exploitant se composent à partir du catalogue complet.
+	registerOperatorRoles()
 }
 
 // Replacements : permissions qui remplacent un ancien nom déprécié ; nil si

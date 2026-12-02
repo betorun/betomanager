@@ -309,10 +309,16 @@ type IAMConfig struct {
 	// base de données (env KUBEMANAGER_IAM_API_KEY_PEPPER en prod). Le changer
 	// invalide toutes les clés existantes.
 	APIKeyPepper string `mapstructure:"api_key_pepper"`
-	// PlatformAdmins / PlatformSupport : emails du staff betorun. Source de
-	// vérité des rôles roles/platform.admin et roles/platform.support : un
-	// email retiré perd son rôle à la réconciliation suivante (≤ 10 min).
-	PlatformAdmins  []string `mapstructure:"platform_admins"`
+	// PlatformOwners : propriétaires de la plateforme (ADR 0021 §8),
+	// roles/platform.owner. La configuration est leur seule source : le
+	// back-office ne peut ni les suspendre ni changer leurs rôles. Un email
+	// retiré perd son rôle à la réconciliation suivante (≤ 10 min).
+	PlatformOwners []string `mapstructure:"platform_owners"`
+	// PlatformAdmins : ancien nom de PlatformOwners, toujours lu (les deux
+	// listes sont réunies).
+	PlatformAdmins []string `mapstructure:"platform_admins"`
+	// PlatformSupport : support déclaré en configuration (roles/platform.support).
+	// Le reste de l'équipe s'invite depuis le back-office.
 	PlatformSupport []string `mapstructure:"platform_support"`
 	// STSIssuer : URL publique du STS (émetteur des jetons machine), c'est-à-
 	// dire <URL publique de l'API>/kmanager/v1/iam. Le endpoint de jeton est
@@ -859,4 +865,22 @@ func bindEnvs(v *viper.Viper, t reflect.Type, prefix string) error {
 		}
 	}
 	return nil
+}
+
+// Owners : propriétaires de la plateforme, platform_owners et l'ancien
+// platform_admins réunis, sans doublon (casse ignorée).
+func (c IAMConfig) Owners() []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, list := range [][]string{c.PlatformOwners, c.PlatformAdmins} {
+		for _, e := range list {
+			k := strings.ToLower(strings.TrimSpace(e))
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out
 }

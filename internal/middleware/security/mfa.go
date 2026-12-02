@@ -99,3 +99,26 @@ func (m *MiddlewareManager) stepUpChallenge(c *gin.Context, perm iam.Permission,
 	audit.Annotate(c.Request.Context(), "reason", "step_up_required")
 	c.AbortWithStatusJSON(http.StatusUnauthorized, body)
 }
+
+// RequireRecentMFA : la personne elle-même (jeton de session), avec un second
+// facteur de moins de StepUpMaxAge, quelle que soit la permission (accepter
+// une invitation dans l'équipe, ADR 0021 §8). Sans MFA configuré sur la
+// plateforme (développement), seule la session est exigée.
+func (m *MiddlewareManager) RequireRecentMFA() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.GetString("authMethod") != "bearer" {
+			c.Set(ctxIAMDecision, audit.DecisionDeny)
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": "PERMISSION_DENIED",
+				"error": "a person's session is required", "message": "a person's session is required"})
+			return
+		}
+		if m.mfa == nil || len(m.mfa.ACRValues) == 0 {
+			return
+		}
+		mfa := slices.Contains(m.mfa.ACRValues, c.GetString(ctxAuthAcr))
+		authTime := time.Unix(c.GetInt64(ctxAuthTime), 0)
+		if !mfa || time.Since(authTime) > m.mfa.MaxAge {
+			m.stepUpChallenge(c, "", "recent two-factor authentication required for this action", true)
+		}
+	}
+}

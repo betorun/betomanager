@@ -338,5 +338,77 @@
  {
   "fr": "%w : %q n'est pas un rôle réservé",
   "en": "%w: %q is not reserved"
+ },
+ {
+  "fr": "cette personne ne fait pas partie de l'équipe",
+  "en": "this person is not in the team"
+ },
+ {
+  "fr": "vous ne pouvez pas changer vos propres accès : demandez à une autre personne de l'équipe",
+  "en": "you cannot change your own access: ask another person of the team"
+ },
+ {
+  "fr": "cette personne est déclarée dans la configuration de la plateforme : changez plutôt la configuration",
+  "en": "this person is declared in the platform configuration: change the configuration instead"
+ },
+ {
+  "fr": "cette personne est suspendue : invitez-la de nouveau pour lui rendre des accès",
+  "en": "this person is suspended: invite them again to give them access"
+ },
+ {
+  "fr": "cette personne fait déjà partie de l'équipe : changez plutôt ses rôles",
+  "en": "this person is already in the team: change their roles instead"
+ },
+ {
+  "fr": "saisissez une adresse e-mail valide",
+  "en": "enter a valid email address"
+ },
+ {
+  "fr": "donnez au moins un rôle",
+  "en": "give at least one role"
+ },
+ {
+  "fr": "50 rôles au plus par personne",
+  "en": "at most 50 roles per person"
+ },
+ {
+  "fr": "ce rôle ne peut pas être donné depuis le back-office",
+  "en": "this role cannot be given from the back office"
+ },
+ {
+  "fr": "donnez un motif de 10 à 500 caractères",
+  "en": "give a reason of 10 to 500 characters"
+ },
+ {
+  "fr": "il faut iam.staff.setIamPolicy sur chaque ressource où vous donnez ou retirez un rôle",
+  "en": "you need iam.staff.setIamPolicy on every resource you give or remove a role on"
+ },
+ {
+  "fr": "invitation introuvable",
+  "en": "invitation not found"
+ },
+ {
+  "fr": "ce lien d'invitation est invalide, expiré ou déjà utilisé : demandez-en un nouveau",
+  "en": "this invitation link is invalid, expired or already used: ask for a new one"
+ },
+ {
+  "fr": "cette invitation a été envoyée à une autre adresse : connectez-vous avec ce compte",
+  "en": "this invitation was sent to another email address: sign in with that account"
+ },
+ {
+  "fr": "vérifiez votre adresse e-mail avant d'accepter l'invitation",
+  "en": "verify your email address before accepting the invitation"
+ },
+ {
+  "fr": "la personne qui vous a invité ne détient plus ces droits : demandez une nouvelle invitation",
+  "en": "the person who invited you no longer holds these rights: ask for a new invitation"
+ },
+ {
+  "fr": "retiré de la configuration de la plateforme",
+  "en": "removed from the platform configuration"
+ },
+ {
+  "fr": "il faut la session d'une personne",
+  "en": "a person's session is required"
  }
 ]

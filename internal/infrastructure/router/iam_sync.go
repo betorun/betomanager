@@ -71,9 +71,12 @@ const platformReconcileEvery = 10 * time.Minute
 // au démarrage puis périodiquement (un membre du staff qui ouvre sa première
 // session reçoit son rôle au passage suivant).
 func (a *App) startPlatformRolesReconciler(ctx context.Context) {
+	// Propriétaires d'abord : l'ancien rôle d'administrateur, retiré ensuite,
+	// n'est jamais retiré avant que le propriétaire n'ait le sien (ADR 0021 §11).
 	desired := []iam.PlatformRoleAssignment{
-		{Role: "roles/platform.admin", Emails: a.Config.IAM.PlatformAdmins},
-		{Role: "roles/platform.support", Emails: a.Config.IAM.PlatformSupport},
+		{Role: iam.RolePlatformOwner, Emails: a.Config.IAM.Owners()},
+		{Role: iam.RolePlatformSupport, Emails: a.Config.IAM.PlatformSupport},
+		{Role: iam.RolePlatformAdmin},
 	}
 	run := func() {
 		rctx, cancel := context.WithTimeout(ctx, 30*time.Second)

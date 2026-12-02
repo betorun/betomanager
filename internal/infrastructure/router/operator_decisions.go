@@ -64,6 +64,17 @@ const (
 )
 
 var operatorDecisions = map[string]operatorDecision{
+	// ── Personnel (ADR 0021 §12) : l'agent lit l'annuaire et les rôles ;
+	// il n'invite pas, ne change aucun rôle, ne suspend personne.
+	"GET /admin/staff":                              opTool("list_staff", "Team directory (active, suspended) and pending invitations, with each person's roles and where they come from."),
+	"GET /admin/staff/:userID":                      opTool("get_staff", "One team member, their roles and on which resource (platform, a region, a cluster)."),
+	"GET /admin/operator-roles":                     opTool("list_operator_roles", "Team roles and exactly what each allows, with guards (elevation, approval) and customer data access."),
+	"GET /admin/auditLogs":                          opTool("list_platform_audit_logs", "Audit log of a resource: platform for the team's actions, or a customer resource."),
+	"POST /admin/staff":                             opOut("inviter dans l'équipe : décision humaine prise dans le back-office"),
+	"PUT /admin/staff/:userID/bindings":             opOut("rôles de l'équipe : décision humaine prise dans le back-office"),
+	"POST /admin/staff/:userID/suspend":             opOut("suspendre une personne : décision humaine prise dans le back-office"),
+	"DELETE /admin/staff/invitations/:invitationID": opOut("invitations : gérées dans le back-office"),
+	"POST /admin/staff/invitations/accept":          opOut("acceptation : la personne invitée elle-même, avec son second facteur"),
 	// ── Support ────────────────────────────────────────────────────────
 	"GET /admin/support/summary":                                     opTool("support_summary"),
 	"GET /admin/support/tickets":                                     opTool("list_tickets", "Queue of all customers' tickets, most urgent first."),

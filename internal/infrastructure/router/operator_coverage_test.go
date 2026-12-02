@@ -2,6 +2,7 @@ package router
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -65,4 +66,17 @@ func TestOperatorCatalogBuilds(t *testing.T) {
 	}
 	_, err = cat.Prepare("add_ticket_note", json.RawMessage(`{"ticketID":"t-1","body":"x"}`))
 	require.NoError(t, err)
+
+	// Personnel (ADR 0021 §12) : l'agent lit l'annuaire, les rôles et le
+	// journal ; il n'invite pas, ne change aucun rôle, ne suspend personne.
+	for _, name := range []string{"list_staff", "get_staff", "list_operator_roles", "list_platform_audit_logs"} {
+		tl, ok := cat.Lookup(name)
+		require.True(t, ok, name)
+		require.False(t, tl.Write, name)
+	}
+	for _, r := range routes {
+		if strings.HasPrefix(r.Path, "/admin/staff") {
+			require.Equal(t, http.MethodGet, r.Method, "aucune écriture du personnel par l'Opérateur : %s %s", r.Method, r.Path)
+		}
+	}
 }

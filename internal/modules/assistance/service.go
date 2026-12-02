@@ -528,3 +528,25 @@ func (s *Service) notify(ctx context.Context, org uuid.UUID, kind, staff, reason
 		s.Notify.AssistanceNotice(ctx, org, kind, staff, reason, until)
 	}
 }
+
+// CloseAllForStaff : clôt les demandes et les accès ouverts d'une personne
+// de l'équipe suspendue (ADR 0021 §8) ; les liaisons sont retirées. Rend le
+// nombre d'accès clos.
+func (s *Service) CloseAllForStaff(ctx context.Context, staffUserID uuid.UUID, actor, note string) (int, error) {
+	var open []Grant
+	if err := s.DB.WithContext(ctx).Where("staff_user_id = ? AND status IN ?", staffUserID,
+		[]string{StatusRequested, StatusActive}).Find(&open).Error; err != nil {
+		return 0, err
+	}
+	closed := 0
+	for _, g := range open {
+		_, err := s.end(ctx, g.OrganizationID, g.ID, actor, "", note, g.Status, StatusClosed, "organization.assistance.closed")
+		if err != nil && !errors.Is(err, ErrNotActive) && !errors.Is(err, ErrNotPending) {
+			return closed, err
+		}
+		if err == nil {
+			closed++
+		}
+	}
+	return closed, nil
+}

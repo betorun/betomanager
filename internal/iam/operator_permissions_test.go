@@ -130,7 +130,8 @@ func TestOperatorAliases(t *testing.T) {
 }
 
 // Le découpage ne change aucun droit (ADR 0021 §11, étape 1) : vu avec les
-// anciens noms, chaque rôle garde exactement ce qu'il avait.
+// anciens noms, l'ancien administrateur garde exactement ce qu'il avait. Le
+// support suit la définition du N1 depuis le lot 3 (operator_roles_test.go).
 func TestOperatorRoles_Parity(t *testing.T) {
 	admin, ok := LookupRole(RolePlatformAdmin)
 	require.True(t, ok)
@@ -141,18 +142,6 @@ func TestOperatorRoles_Parity(t *testing.T) {
 		}
 	}
 	assert.False(t, admin.has(PlatformClustersReport), "le compte rendu d'un watcher reste aux comptes système")
-
-	support, ok := LookupRole(RolePlatformSupport)
-	require.True(t, ok)
-	had := []Permission{PlatformClustersList, PlatformClusterKeysList, PlatformSupportManage, PlatformSupportGet,
-		PlatformStatusGet, PlatformOperatorUse, PlatformAssistanceRequest}
-	for _, p := range operatorPerms(true) {
-		info, _ := Info(p)
-		if !info.Deprecated {
-			continue
-		}
-		assert.Equal(t, containsExact(had, p), support.has(p), "roles/platform.support et %s", p)
-	}
 
 	agent, ok := LookupRole(RoleClusterAgent)
 	require.True(t, ok)

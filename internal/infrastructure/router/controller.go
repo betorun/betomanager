@@ -36,6 +36,7 @@ import (
 	"github.com/thekrauss/kubemanager/internal/modules/sites"
 	sitesRepo "github.com/thekrauss/kubemanager/internal/modules/sites/repository"
 	sitesSvc "github.com/thekrauss/kubemanager/internal/modules/sites/service"
+	"github.com/thekrauss/kubemanager/internal/modules/staffapi"
 	"github.com/thekrauss/kubemanager/internal/modules/status"
 	"github.com/thekrauss/kubemanager/internal/modules/storages3"
 	"github.com/thekrauss/kubemanager/internal/modules/support"
@@ -116,6 +117,8 @@ type ControllerContainer struct {
 	OperatorAccess *operatoraccess.Controller
 	// Assistance : accès d'assistance de l'équipe chez un client (ADR 0017).
 	Assistance *assistance.Controller
+	// Staff : personnel de l'exploitant (ADR 0021 §8).
+	Staff *staffapi.Controller
 }
 
 func AddAllRoutes(a *App) {
@@ -149,6 +152,7 @@ func AddAllRoutes(a *App) {
 	addStatusRoutes(a)
 	addOperatorRoutes(a)
 	addAssistanceRoutes(a)
+	addStaffRoutes(a)
 	addInsightsRoutes(a)
 	// Copilot : outils et guides de la table de couverture (copilot_decisions.go).
 	applyCopilotDecisions(AllGroups)

@@ -353,7 +353,9 @@ Les clés existantes (`km_…`, rattachées à des utilisateurs) restent valides
 
 Les rôles Keycloak `SUPER_ADMIN`/`ADMIN` ne donnent plus de contournement global :
 
-- Le staff a des **rôles plateforme** explicites sur la ressource `platform` (`roles/platform.support` : lecture de la flotte et tickets de support, `roles/platform.admin`), vérifiés par le même `iam.Check`. Ils sont attribués par la configuration (`iam.platform_admins`, `iam.platform_support` : listes d'e-mails), réconciliée toutes les 10 min ; un e-mail retiré perd son rôle.
+- Le staff a des **rôles de l'exploitant** explicites sur `platform` ou une ressource en dessous (rôles métier et par service, [ADR 0021](../adr/0021-personnel-et-roles-plateforme.md) §6), vérifiés par le même `iam.Check`.
+  - Les **propriétaires** (`roles/platform.owner`) sont déclarés par la configuration (`iam.platform_owners` ; `iam.platform_admins`, l'ancien nom, reste lu), réconciliée toutes les 10 min : un e-mail retiré perd son rôle. `iam.platform_support` déclare aussi `roles/platform.support`.
+  - Le reste de l'équipe est **invité depuis le back-office** (`/admin/staff`, ADR 0021 §8) ; la réconciliation ne touche jamais à ces rôles-là.
 - `roles/platform.admin` porte les clés de cluster (`clusters.agentKeys.*`) et `resourcemanager.projectQuotas.update` (ancien `platform.projects.setLimits`) : `PATCH /admin/projects/{id}/limits` (CPU, mémoire, stockage ; sensible). Un client ne choisit pas ses limites : un projet naît avec les valeurs par défaut, seul le staff les change.
 - Accéder aux données d'un client exige une **justification** (ticket) et produit une entrée d'audit **visible par le client** (équivalent « Access Transparency » de Google).
 - **Accès d'assistance** (fait, [ADR 0017](../adr/0017-acces-assistance.md), [module](../modules/assistance.md)) : pour agir chez un client, une personne nommée reçoit une liaison temporaire `roles/support.assistant` sur l'organisation (rôle réservé, lecture et actions réversibles). Le client accorde depuis un ticket (4 h par défaut, 24 h au plus), refuse ou retire d'un clic. Ses politiques de refus s'appliquent.
