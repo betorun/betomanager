@@ -30,7 +30,7 @@
 	import compress
 	import hsts
 	@public {
-		path / /pricing /pricing/* /produits /produits/* /docs /docs/* /legal /legal/* /status /status/*
+		path / /pricing /pricing/* /produits /produits/* /legal /legal/* /status /status/*
 		# Mêmes pages en anglais (kweb, lib/public-paths.ts).
 		path /en /en/*
 		path /_next/* /i18n/* /icons/* /logos/* /offline /api/csp-report
@@ -49,6 +49,18 @@
 		path /groups /groups/* /roles /roles/* /deny-policies /deny-policies/* /service-accounts /service-accounts/*
 		path /api-keys /api-keys/* /audit /audit/*
 	}
+	# La documentation a son propre site (DOCS_HOST) : anciennes adresses
+	# redirigées une fois pour toutes (/docs/vps/x → /vps/x, /en/docs/x → /en/x).
+	@docs path /docs /docs/*
+	handle @docs {
+		uri strip_prefix /docs
+		redir https://{$DOCS_HOST}{uri} 301
+	}
+	@docsEn path /en/docs /en/docs/*
+	handle @docsEn {
+		uri strip_prefix /en/docs
+		redir https://{$DOCS_HOST}/en{uri} 301
+	}
 	handle @public {
 		reverse_proxy console:3000
 	}
@@ -62,6 +74,14 @@
 
 www.{$LANDING_HOST} {
 	redir https://{$LANDING_HOST}{uri} 308
+}
+
+# Documentation publique : même application ; kweb ne sert sur cet hôte que
+# les pages de docs et leurs ressources, et répond 404 au reste.
+{$DOCS_HOST} {
+	import compress
+	import hsts
+	reverse_proxy console:3000
 }
 
 # Console
