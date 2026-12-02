@@ -685,6 +685,8 @@ services:
       # Accueil public seulement sur LANDING_HOST (kweb lib/landing-host.ts) : sur
       # l'hôte console, « / » mène au tableau de bord (session) ou à l'accueil public.
       LANDING_URL: https://${LANDING_HOST:?}
+      # Site de documentation (kweb) : seul hôte où les pages de docs sont servies.
+      DOCS_URL: https://${DOCS_HOST:?}
     # Le BFF appelle l'API par son nom public : via Caddy, sur le réseau interne.
     extra_hosts:
       - ${API_HOST:?}:172.30.0.10
@@ -710,6 +712,7 @@ services:
     environment:
       ACME_EMAIL: ${ACME_EMAIL:?}
       LANDING_HOST: ${LANDING_HOST:?}
+      DOCS_HOST: ${DOCS_HOST:?}
       CONSOLE_HOST: ${CONSOLE_HOST:?}
       API_HOST: ${API_HOST:?}
       REGISTRY_HOST: ${REGISTRY_HOST:?}
