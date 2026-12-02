@@ -717,13 +717,13 @@ services:
     image: ${GET_IMAGE:-caddy:2.10.2-alpine}
     read_only: true
     environment:
+      # Pour l'image de remplacement seulement (Caddy nu) ; l'image get
+      # (serveur Go, UID 10001, port 8080) n'en a pas besoin.
       XDG_DATA_HOME: /tmp
       XDG_CONFIG_HOME: /tmp
     tmpfs:
       - /tmp
     cap_drop: [ALL]
-    # Pour l'image de remplacement seulement (port 80, binaire à capacité) ;
-    # l'image get tourne en UID 10001 sur le port 8080.
     cap_add: [NET_BIND_SERVICE]
     mem_limit: 64m
     networks:
