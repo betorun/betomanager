@@ -346,6 +346,10 @@ type IAMConfig struct {
 	// aurait été refusé) ou "enforce" (refus sans session MFA). Env
 	// KUBEMANAGER_IAM_OPERATOR_MFA. Une semaine en "warn" avant "enforce".
 	OperatorMFA string `mapstructure:"operator_mfa"`
+	// OperatorElevation : élévation temporaire de l'équipe (ADR 0021 §7.1) :
+	// "warn" (défaut : le geste passe, le journal note l'élévation absente)
+	// ou "enforce". Env KUBEMANAGER_IAM_OPERATOR_ELEVATION.
+	OperatorElevation string `mapstructure:"operator_elevation"`
 }
 
 // Modes du second facteur de l'équipe (IAMConfig.OperatorMFA).
@@ -360,6 +364,15 @@ func (c IAMConfig) OperatorMFAMode() string {
 		return OperatorMFAWarn
 	}
 	return c.OperatorMFA
+}
+
+// OperatorElevationMode : mode retenu ("warn" si vide) ; mêmes valeurs
+// que OperatorMFA.
+func (c IAMConfig) OperatorElevationMode() string {
+	if c.OperatorElevation == "" {
+		return OperatorMFAWarn
+	}
+	return c.OperatorElevation
 }
 
 // ObjectStoreConfig : stockage S3-compatible (SeaweedFS en dev) des sites statiques.

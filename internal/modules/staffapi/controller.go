@@ -15,10 +15,12 @@ import (
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
 )
 
-// Controller : routes /admin/staff, /admin/operator-roles, /admin/auditLogs.
+// Controller : routes /admin/staff, /admin/operator-roles, /admin/auditLogs,
+// /admin/elevations.
 type Controller struct {
-	Staff *iam.StaffService
-	DB    *gorm.DB
+	Staff      *iam.StaffService
+	Elevations *iam.ElevationService
+	DB         *gorm.DB
 }
 
 func caller(c *gin.Context) (iam.Principal, error) {

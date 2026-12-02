@@ -40,6 +40,7 @@ func TestLoad_MFAFromEnv(t *testing.T) {
 	t.Setenv("KUBEMANAGER_IAM_MFA_ACR_VALUES", "gold")
 	t.Setenv("KUBEMANAGER_IAM_STEP_UP_MAX_AGE", "15m")
 	t.Setenv("KUBEMANAGER_IAM_OPERATOR_MFA", "enforce")
+	t.Setenv("KUBEMANAGER_IAM_OPERATOR_ELEVATION", "enforce")
 	cfg, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
@@ -49,5 +50,8 @@ func TestLoad_MFAFromEnv(t *testing.T) {
 	}
 	if cfg.IAM.OperatorMFAMode() != "enforce" {
 		t.Fatalf("operator mfa = %q", cfg.IAM.OperatorMFA)
+	}
+	if cfg.IAM.OperatorElevationMode() != "enforce" {
+		t.Fatalf("operator elevation = %q", cfg.IAM.OperatorElevation)
 	}
 }

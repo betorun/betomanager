@@ -108,6 +108,8 @@ config:
     stepUpMaxAge: "10m"
     # Second facteur de l'équipe Bisorun (ADR 0021 §7.3) : warn ou enforce.
     operatorMfa: "warn"
+    # Élévation temporaire de l'équipe (ADR 0021 §7.1) : warn ou enforce.
+    operatorElevation: "warn"
   centrifugo:
     enabled: true
     url: "https://realtime.example.com"

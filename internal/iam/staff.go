@@ -566,6 +566,10 @@ func (s *StaffService) Suspend(ctx context.Context, caller Principal, userID uui
 			}
 		}
 		now := s.now()
+		// Élévations en cours : closes avec l'accès (ADR 0021 §7.1).
+		if err := endAllElevations(tx, userID, caller, now); err != nil {
+			return err
+		}
 		return tx.Model(&staffRow{}).Where("user_id = ?", userID).Updates(map[string]any{
 			"state": StaffSuspended, "suspended_at": now, "suspended_by": string(caller), "suspend_reason": reason,
 			"updated_at": now}).Error

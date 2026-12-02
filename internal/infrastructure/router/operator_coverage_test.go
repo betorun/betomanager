@@ -74,6 +74,13 @@ func TestOperatorCatalogBuilds(t *testing.T) {
 		require.True(t, ok, name)
 		require.False(t, tl.Write, name)
 	}
+	// Élévation (ADR 0021 §7.1) : l'agent ne demande ni ne rend jamais
+	// d'élévation, et ne lit pas la page Mon accès à la place de la personne.
+	for key, d := range operatorDecisions {
+		if strings.Contains(key, " /admin/elevations") {
+			require.Nil(t, d.tool, "élévation hors Opérateur : %s", key)
+		}
+	}
 	for _, r := range routes {
 		if strings.HasPrefix(r.Path, "/admin/staff") {
 			require.Equal(t, http.MethodGet, r.Method, "aucune écriture du personnel par l'Opérateur : %s %s", r.Method, r.Path)

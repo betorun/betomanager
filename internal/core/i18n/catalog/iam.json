@@ -410,5 +410,29 @@
  {
   "fr": "il faut la session d'une personne",
   "en": "a person's session is required"
+ },
+ {
+  "fr": "choisissez une durée de 15 minutes, 1 heure ou 4 heures",
+  "en": "choose a duration of 15 minutes, 1 hour or 4 hours"
+ },
+ {
+  "fr": "élévation introuvable",
+  "en": "elevation not found"
+ },
+ {
+  "fr": "donnez un motif de 10 à 300 caractères",
+  "en": "give a reason of 10 to 300 characters"
+ },
+ {
+  "fr": "aucun de vos rôles sur cette ressource ne demande d'élévation",
+  "en": "none of your roles on this resource needs an elevation"
+ },
+ {
+  "fr": "seules les personnes actives de l'équipe Bisorun peuvent activer une élévation",
+  "en": "only active members of the Bisorun team can activate an elevation"
+ },
+ {
+  "fr": "le lien du ticket doit être une adresse http(s) de 500 caractères au plus",
+  "en": "the ticket link must be an http(s) address of at most 500 characters"
  }
 ]

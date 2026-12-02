@@ -41,6 +41,7 @@ data:
   KUBEMANAGER_IAM_MFA_ACR_VALUES: {{ .Values.config.iam.mfaAcrValues | quote }}
   KUBEMANAGER_IAM_STEP_UP_MAX_AGE: {{ .Values.config.iam.stepUpMaxAge | quote }}
   KUBEMANAGER_IAM_OPERATOR_MFA: {{ .Values.config.iam.operatorMfa | default "warn" | quote }}
+  KUBEMANAGER_IAM_OPERATOR_ELEVATION: {{ .Values.config.iam.operatorElevation | default "warn" | quote }}
 
   KUBEMANAGER_CENTRIFUGO_ENABLED: {{ .Values.config.centrifugo.enabled | quote }}
   KUBEMANAGER_CENTRIFUGO_URL: {{ .Values.config.centrifugo.url | quote }}

@@ -265,6 +265,17 @@ Une permission `É` n'est jamais détenue en continu : la personne y est **élig
 - **Trace** : le journal garde le motif, la durée et l'approbateur, et le canal d'alertes de l'équipe est prévenu.
 - **L'agent IA ne demande jamais d'élévation.** Il peut utiliser celle que la personne a déjà activée, sauf pour un geste `2`, qu'il ne propose jamais.
 
+*Fait le 2026-12-02 (lot 5)* :
+- **Données** (migration 000088) : `platform_elevations`. Une élévation porte une ressource de l'exploitant, les permissions déverrouillées (figées à l'activation), le motif, le ticket, l'échéance et la fin éventuelle (`released`, `replaced`, `suspended`).
+- **Mise en œuvre** : plutôt qu'une liaison à expiration, un contrôle de plus dans le middleware, après la décision IAM et le MFA. Une permission `É` (`Guard: GuardElevation`) exige une élévation en cours de la personne qui la couvre, sur la ressource visée ou l'un de ses parents. L'élévation **ne donne aucun droit** : elle déverrouille ce que les rôles accordent déjà. Retirer un rôle coupe donc l'accès sans attendre la fin de l'élévation.
+- **Activer** (`POST /admin/elevations`) : seulement sur une ressource où la personne a un rôle ; 15, 60 ou 240 min (60 par défaut) ; motif de 10 à 300 caractères ; lien du ticket facultatif (http ou https). Une nouvelle élévation sur la même ressource remplace l'ancienne (prolonger). Second facteur de moins de 10 min.
+- **Mon accès** (`GET /admin/elevations`) : permissions activables par ressource, élévations en cours, 20 dernières. **Rendre** : `POST /admin/elevations/{id}/release`.
+- **Trace** : audit `iam.elevations.activate` / `.release` ; e-mail aux propriétaires (sauf la personne) à chaque activation, faute de canal d'équipe dans l'API.
+- **Mode** : `iam.operator_elevation` (`OPERATOR_ELEVATION` en compose), `warn` puis `enforce`. En `warn`, l'audit note `elevation_warning: elevation_missing`. En `enforce`, 403 `ELEVATION_REQUIRED` (permission et ressource dans le corps).
+- **Automates** : un compte de service ou une clé n'a jamais d'élévation ; en `enforce`, une permission `É` lui est refusée. La semaine en `warn` révèle un éventuel usage.
+- **Agent** : les trois routes sont hors Opérateur (`opOut`), et refusent les jetons délégués.
+- Les gestes `2` (validation à deux) rejoignent l'élévation au lot 6, avec l'approbation.
+
 #### 7.2 Validation à deux
 
 Un geste `2` crée une **demande** (`platform_approvals`) qui fige le geste exact : route, paramètres, ressource et motif, avec une empreinte.
@@ -360,6 +371,7 @@ Une condition illisible fait toujours **refuser** (échec fermé, comme aujourd'
 3. **Annuaire.** `iam.platform_admins` devient la liste des propriétaires ; `iam.platform_support` est repris dans l'annuaire avec `roles/platform.support`.
 4. **Garde-fous**, dans l'ordre : MFA, puis élévation, puis validation à deux. Chacun passe d'abord une semaine en mode « avertir seulement » : le journal note ce qui aurait été refusé.
    - *MFA livré le 2026-12-02 en `warn`* ; passage à `OPERATOR_MFA=enforce` après une semaine sans `operator_mfa_missing` dans le journal.
+   - *Élévation livrée le 2026-12-02 en `warn`* ; passage à `OPERATOR_ELEVATION=enforce` après une semaine sans `elevation_missing`.
 5. **Nettoyage.** Les alias `platform.*` et `roles/platform.admin` disparaissent. Les noms de §5 sont alors **figés**.
    - *Fait le 2026-12-02 pour les alias* : la console n'utilise plus que les noms par service, un geste par permission ; la migration 000087 réécrit les clés restreintes à un ancien nom (chaque ancien nom → toutes ses remplaçantes, les droits ne changent pas). `roles/platform.admin` reste jusqu'à ce que l'annuaire n'en ait plus besoin.
 
@@ -382,7 +394,7 @@ Une action impossible est **grisée avec sa raison** (`testIamPermissions`).
 - `GET /admin/operator-roles` (catalogue en clair, garde-fous compris) et `GET /admin/auditLogs` (lot 3) ;
 - `GET/POST /admin/teams` ;
 - `GET/POST/PATCH/DELETE /admin/operator-roles` ;
-- `POST /admin/elevations` ;
+- `GET/POST /admin/elevations`, `POST /admin/elevations/{id}/release` (lot 5) ;
 - `GET /admin/approvals`, `POST /admin/approvals/{id}:approve|:reject` ;
 - `GET/POST /admin/access-reviews`.
 

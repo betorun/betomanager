@@ -75,6 +75,9 @@ var operatorDecisions = map[string]operatorDecision{
 	"POST /admin/staff/:userID/suspend":             opOut("suspendre une personne : décision humaine prise dans le back-office"),
 	"DELETE /admin/staff/invitations/:invitationID": opOut("invitations : gérées dans le back-office"),
 	"POST /admin/staff/invitations/accept":          opOut("acceptation : la personne invitée elle-même, avec son second facteur"),
+	"GET /admin/elevations":                         opOut("Mon accès : page de la personne elle-même ; l'agent n'élève jamais (ADR 0021 §7.1)"),
+	"POST /admin/elevations":                        opOut("élévation : la personne elle-même, motif et second facteur récent ; jamais l'agent"),
+	"POST /admin/elevations/:elevationID/release":   opOut("rendre une élévation : la personne elle-même, dans le back-office"),
 	// ── Support ────────────────────────────────────────────────────────
 	"GET /admin/support/summary":                                     opTool("support_summary"),
 	"GET /admin/support/tickets":                                     opTool("list_tickets", "Queue of all customers' tickets, most urgent first."),

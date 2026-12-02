@@ -27,7 +27,8 @@ func (a *App) newStaffController() *staffapi.Controller {
 	if as := a.Controllers.Assistance; as != nil {
 		hooks.assistance = as.Service
 	}
-	return &staffapi.Controller{DB: a.DB, Staff: &iam.StaffService{DB: a.DB, Engine: a.IAM, Hooks: hooks}}
+	return &staffapi.Controller{DB: a.DB, Staff: &iam.StaffService{DB: a.DB, Engine: a.IAM, Hooks: hooks},
+		Elevations: a.elevations(hooks)}
 }
 
 // staffAcceptPath : page de la console de l'équipe qui accepte une
@@ -70,6 +71,32 @@ func (h *staffHooks) StaffSuspended(ctx context.Context, userID uuid.UUID, by ia
 	return errors.Join(errs...)
 }
 
+// ElevationActivated : e-mail aux propriétaires (sauf la personne), qui
+// tient lieu d'alerte de l'équipe.
+func (h *staffHooks) ElevationActivated(ctx context.Context, e iam.Elevation) {
+	n := h.app.alertNotifier()
+	if n == nil {
+		return
+	}
+	who := h.app.principalLabel(ctx, iam.UserPrincipal(e.UserID))
+	var self string
+	_ = h.app.DB.WithContext(ctx).Raw(`SELECT email FROM users WHERE id = ?`, e.UserID).Row().Scan(&self)
+	perms := make([]string, 0, len(e.Permissions))
+	for _, p := range e.Permissions {
+		perms = append(perms, iam.PermissionTitle(p))
+	}
+	link := ""
+	if base := strings.TrimRight(h.app.staffConsoleURL(), "/"); base != "" {
+		link = base + "/admin/staff/" + e.UserID.String()
+	}
+	for _, owner := range h.app.Config.IAM.Owners() {
+		if strings.EqualFold(owner, self) {
+			continue
+		}
+		n.StaffElevation(ctx, owner, who, string(e.Resource), perms, e.Reason, e.Ticket, e.ExpiresAt, link)
+	}
+}
+
 func (h *staffHooks) Record(ctx context.Context, e iam.StaffEvent) {
 	meta := map[string]any{"target": e.Target}
 	for k, v := range e.Metadata {
@@ -79,6 +106,13 @@ func (h *staffHooks) Record(ctx context.Context, e iam.StaffEvent) {
 		Decision: audit.DecisionAllow, Metadata: meta}); err != nil {
 		h.app.Logger.Errorw("audit write failed", "action", e.Action, "error", err)
 	}
+}
+
+// elevations : service d'élévation, branché aussi sur le middleware.
+func (a *App) elevations(hooks iam.ElevationHooks) *iam.ElevationService {
+	svc := &iam.ElevationService{DB: a.DB, Engine: a.IAM, Hooks: hooks}
+	a.Security.Middleware.SetElevation(security.ElevationConfig{Checker: svc, Mode: a.Config.IAM.OperatorElevationMode()})
+	return svc
 }
 
 func addStaffRoutes(app *App) {
@@ -113,6 +147,17 @@ func addStaffRoutes(app *App) {
 	roles := RootGroup.NewGroup("/admin/operator-roles", "Admin — rôles de l'équipe").Internal()
 	roles.AddRoute("", http.MethodGet, "Rôles de l'équipe (métier, par service, système) et ce que chacun permet, avec ses garde-fous",
 		g.Perm(iam.IAMOperatorRolesList, platform), tonic.Handler(r.Roles, http.StatusOK))
+
+	// Élévation (ADR 0021 §7.1) : la personne elle-même, jamais l'agent
+	// (Authenticated refuse les jetons délégués) ; activer exige un second
+	// facteur récent.
+	elev := RootGroup.NewGroup("/admin/elevations", "Admin — élévation temporaire de l'équipe").Internal()
+	elev.AddRoute("", http.MethodGet, "Mon accès : permissions activables par ressource, élévations en cours et récentes",
+		Authenticated(), tonic.Handler(r.MyAccess, http.StatusOK))
+	elev.AddRoute("", http.MethodPost, "Activer une élévation (15 min, 1 h ou 4 h, motif exigé, second facteur récent) ; remplace celle en cours sur la même ressource",
+		g.PersonWithRecentMFA(), tonic.Handler(r.Activate, http.StatusCreated))
+	elev.AddRoute("/:elevationID/release", http.MethodPost, "Rendre son élévation avant le terme",
+		Authenticated(), tonic.Handler(r.Release, http.StatusOK))
 
 	logs := RootGroup.NewGroup("/admin/auditLogs", "Admin — journal d'audit de la plateforme").Internal()
 	logs.AddRoute("", http.MethodGet, "Journal d'audit d'une ressource et de ses descendantes : platform pour les actions de l'équipe, ou une ressource d'un client",
