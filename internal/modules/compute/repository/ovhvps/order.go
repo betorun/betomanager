@@ -116,7 +116,8 @@ func (p *Provider) checkout(ctx context.Context, base string, maxPriceCents int6
 }
 
 // pickDatacenter : la valeur du fournisseur qui correspond au code de la
-// plateforme (« gra » → « GRA » ou « GRA7 »…).
+// plateforme (« gra » → « GRA » ou « GRA7 » ; « rbx » → « EU-WEST-RBX »).
+// Une valeur exacte l'emporte.
 func pickDatacenter(fields []string, location string) (string, bool) {
 	loc := strings.ToLower(location)
 	for _, f := range fields {
@@ -125,7 +126,7 @@ func pickDatacenter(fields []string, location string) (string, bool) {
 		}
 	}
 	for _, f := range fields {
-		if strings.HasPrefix(strings.ToLower(f), loc) {
+		if platformLocation(f) == loc {
 			return f, true
 		}
 	}

@@ -27,3 +27,27 @@ func TestStock(t *testing.T) {
 		{Location: domain.LocationSBG, Status: domain.StockPreorder, Days: 5},
 	}, rows, "emplacements non vendus ignorés")
 }
+
+// Noms de la gamme 2027 : « EU-WEST-RBX » (code « eu-west-rbx ») est Roubaix ;
+// « DE » (code « eu-west-lim ») n'est pas vendu.
+func TestPlatformLocation(t *testing.T) {
+	cases := map[string]string{
+		"GRA": "gra", "GRA7": "gra", "gra-1": "gra", "RBX": "rbx", "EU-WEST-RBX": "rbx",
+		"eu-west-sbg": "sbg", "DE": "", "eu-west-lim": "", "EU-SOUTH-MIL": "", "BHS": "", "SGP": "",
+	}
+	for in, want := range cases {
+		if got := platformLocation(in); got != want {
+			t.Errorf("platformLocation(%q) = %q, attendu %q", in, got, want)
+		}
+	}
+}
+
+func TestPickDatacenterEuWest(t *testing.T) {
+	fields := []string{"BHS", "DE", "EU-SOUTH-MIL", "EU-WEST-RBX", "GRA", "SBG"}
+	for loc, want := range map[string]string{"rbx": "EU-WEST-RBX", "gra": "GRA", "sbg": "SBG"} {
+		got, ok := pickDatacenter(fields, loc)
+		if !ok || got != want {
+			t.Errorf("pickDatacenter(%q) = %q, %v ; attendu %q", loc, got, ok, want)
+		}
+	}
+}
