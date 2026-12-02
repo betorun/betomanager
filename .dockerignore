@@ -6,6 +6,9 @@
 !cmd/
 !internal/
 !migrations/
+# Image get (docker/get.Dockerfile) : script d'installation et Caddyfile.
+!scripts/install.sh
+!docker/get/Caddyfile
 
 # Exclusions dans ce qui reste autorisé.
 internal/core/configs/config.yaml

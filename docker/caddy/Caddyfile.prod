@@ -90,6 +90,14 @@ www.{$LANDING_HOST} {
 	reverse_proxy console:3000
 }
 
+# Installation de la CLI : curl -fsSL https://{$GET_HOST} | sh
+# Script et binaires servis par l'image get (docker/get.Dockerfile).
+{$GET_HOST} {
+	import compress
+	import hsts
+	reverse_proxy get:8080
+}
+
 # Console
 {$CONSOLE_HOST} {
 	import compress
