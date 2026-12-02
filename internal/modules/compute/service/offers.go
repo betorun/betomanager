@@ -68,6 +68,9 @@ func (s *Service) now() time.Time {
 }
 
 // Offers : offres en vente pour une organisation (publiques et tarifées).
+// OrderingOpen : les commandes de VPS sont ouvertes (sinon offres et prix seulement).
+func (s *Service) OrderingOpen() bool { return s.Ordering && s.Wallet != nil }
+
 func (s *Service) Offers(ctx context.Context, org uuid.UUID) ([]OfferView, error) {
 	rate, err := s.Catalogs.Rate(ctx, org)
 	if err != nil {

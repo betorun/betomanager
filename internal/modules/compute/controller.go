@@ -29,6 +29,9 @@ type OrgPath struct {
 
 type OffersResponse struct {
 	Offers []service.OfferView `json:"offers"`
+	// Ordering : commandes ouvertes. Faux : offres et prix visibles, la
+	// console remplace la commande par « paiements en cours de mise en place ».
+	Ordering bool `json:"ordering"`
 }
 
 // Offers : offres en vente, prix mensuel dans la monnaie de l'organisation.
@@ -41,7 +44,7 @@ func (h *Controller) Offers(c *gin.Context, in *OrgPath) (*OffersResponse, error
 	if err != nil {
 		return nil, err
 	}
-	return &OffersResponse{Offers: list}, nil
+	return &OffersResponse{Offers: list, Ordering: h.Service.OrderingOpen()}, nil
 }
 
 type VPSListResponse struct {
