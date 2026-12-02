@@ -60,6 +60,7 @@ var consoleScreens = map[string]consoleScreen{
 	"/builds":           {"Builds: images built from Git or an archive", "Builds : images construites depuis Git ou une archive"},
 	"/sites":            {"Static sites: upload, deployments, custom domains", "Sites statiques : envoi, déploiements, domaines"},
 	"/services":         {"Services: managed Postgres databases and add-on services (Redis, MariaDB…)", "Services : bases Postgres gérées et services (Redis, MariaDB…)"},
+	"/storage":          {"Object storage: S3 buckets, access keys, file explorer", "Stockage objet : buckets S3, clés d'accès, explorateur de fichiers"},
 	"/network":          {"Network: who can reach whom, internal addresses, dedicated egress IP", "Réseau : qui joint qui, adresses internes, IP de sortie dédiée"},
 	"/registries":       {"Private registries: access to external image registries", "Registres privés : accès aux registres d'images externes"},
 	"/vps":              {"VPS servers", "Serveurs VPS"},
@@ -252,16 +253,16 @@ var copilotDecisions = map[string]copilotDecision{
 	"POST /projects/:id/databases/:databaseID/reset/undo":       asStrong("undo_database_reset", "get_database", false),
 	"DELETE /projects/:id/databases/:databaseID":                asStrong("delete_database", "get_database", true, "Its data is lost."),
 	// Stockage objet (ADR 0015) : le secret d'une clé ne passe jamais par le Copilot.
-	"POST /projects/:id/storage/buckets/:bucketID/keys":          asGuide("/services", "clé d'accès dont le secret n'est montré qu'une fois"),
+	"POST /projects/:id/storage/buckets/:bucketID/keys":          asGuide("/storage", "clé d'accès dont le secret n'est montré qu'une fois"),
 	"DELETE /projects/:id/storage/buckets/:bucketID/keys/:keyID": asStrong("revoke_bucket_key", "get_bucket", false, "Applications using this key lose access; an attached container has its S3_* variables removed and is redeployed."),
 	"DELETE /projects/:id/storage/buckets/:bucketID":             asStrong("delete_bucket", "get_bucket", true, "Its content is lost."),
 	// Fichiers : le Copilot liste ; le contenu ne passe pas par lui.
-	"GET /projects/:id/storage/buckets/:bucketID/objects/download":    asGuide("/services", "téléchargement d'un fichier, depuis l'explorateur du bucket"),
-	"POST /projects/:id/storage/buckets/:bucketID/objects":            asGuide("/services", "envoi d'un fichier, depuis l'explorateur du bucket"),
-	"POST /projects/:id/storage/buckets/:bucketID/objects/link":       asGuide("/services", "lien de partage d'un fichier, depuis l'explorateur du bucket"),
+	"GET /projects/:id/storage/buckets/:bucketID/objects/download":    asGuide("/storage", "téléchargement d'un fichier, depuis l'explorateur du bucket"),
+	"POST /projects/:id/storage/buckets/:bucketID/objects":            asGuide("/storage", "envoi d'un fichier, depuis l'explorateur du bucket"),
+	"POST /projects/:id/storage/buckets/:bucketID/objects/link":       asGuide("/storage", "lien de partage d'un fichier, depuis l'explorateur du bucket"),
 	"POST /projects/:id/storage/buckets/:bucketID/objects/delete":     asStrong("delete_bucket_files", "list_bucket_files", true, "The files are lost; a name ending with / deletes the whole folder."),
-	"POST /projects/:id/storage/buckets/:bucketID/keys/:keyID/rotate": asGuide("/services", "rotation d'une clé (le nouveau secret n'est montré qu'une fois)"),
-	"PUT /projects/:id/storage/buckets/:bucketID/public":              asGuide("/services", "lecture publique d'un bucket, action sensible (double authentification)"),
+	"POST /projects/:id/storage/buckets/:bucketID/keys/:keyID/rotate": asGuide("/storage", "rotation d'une clé (le nouveau secret n'est montré qu'une fois)"),
+	"PUT /projects/:id/storage/buckets/:bucketID/public":              asGuide("/storage", "lecture publique d'un bucket, action sensible (double authentification)"),
 
 	// ── Réseau ─────────────────────────────────────────────────────────
 	"POST /projects/:id/network/egress": asTool(CopilotTool{Name: "request_egress_ip", Write: true, Risk: tools.RiskMedium,
