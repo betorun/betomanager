@@ -106,7 +106,8 @@ func (n *Notifier) BalanceAlert(ctx context.Context, org uuid.UUID, status strin
 	})
 }
 
-// money : "12 500 FCFA" (XAF et XOF en FCFA).
+// money : "12 500 XAF" : le code de la monnaie, jamais « FCFA » (XAF et XOF
+// sont deux monnaies distinctes).
 func money(amount int64, currency string) string {
 	neg := amount < 0
 	if neg {
@@ -121,9 +122,6 @@ func money(amount int64, currency string) string {
 		b.WriteRune(r)
 	}
 	unit := strings.ToUpper(currency)
-	if unit == "XAF" || unit == "XOF" {
-		unit = "FCFA"
-	}
 	out := b.String() + " " + unit
 	if neg {
 		out = "-" + out

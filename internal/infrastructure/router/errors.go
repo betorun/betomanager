@@ -499,6 +499,8 @@ var sentinelErrors = []sentinelMapping{
 	{billingDomain.ErrProjectPendingDeletion, http.StatusConflict, "PROJECT_PENDING_DELETION", false},
 	{billingDomain.ErrBillingCheckUnavailable, http.StatusServiceUnavailable, "BILLING_CHECK_UNAVAILABLE", false},
 	{billingDomain.ErrInvalidProfile, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{billingDomain.ErrInvalidCurrency, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{billingDomain.ErrCurrencyLocked, http.StatusConflict, betoerrors.CodeConflict, false},
 	{billingDomain.ErrDocumentNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
 	{billingDomain.ErrInvalidBudget, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{billingDomain.ErrPlanNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},

@@ -146,5 +146,13 @@
  {
   "fr": "Certaines ressources de l'organisation n'ont pas été supprimées",
   "en": "some resources of the organization were not deleted"
+ },
+ {
+  "fr": "Monnaie de facturation figée : le wallet a déjà des mouvements",
+  "en": "billing currency is locked: the wallet already has movements"
+ },
+ {
+  "fr": "Monnaie invalide : XAF ou XOF, avec un motif",
+  "en": "invalid billing currency: XAF or XOF, with a reason"
  }
 ]

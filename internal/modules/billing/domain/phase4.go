@@ -100,6 +100,10 @@ type Profile struct {
 	TaxID     string `json:"tax_id"`
 	Address   string `json:"address"`
 	Country   string `json:"country"`
+	// Currency : monnaie du compte (déduite du pays tant que le wallet n'a
+	// aucun mouvement) ; CurrencyLocked : elle ne peut plus changer.
+	Currency       string `json:"currency"`
+	CurrencyLocked bool   `json:"currency_locked"`
 }
 
 // ProfileRequest : modifier le profil de facturation.
