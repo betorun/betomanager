@@ -16,7 +16,8 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/kubemanager ./cmd/gateway
 
 FROM alpine:3.23.7
-RUN apk add --no-cache ca-certificates tzdata \
+# apk upgrade : correctifs Alpine (busybox, openssl) publiés après l'image de base.
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 10001 app \
     && adduser -S -D -H -u 10001 -G app -h /app app
 WORKDIR /app
