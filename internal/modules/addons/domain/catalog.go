@@ -70,7 +70,7 @@ type Template struct {
 	// Logo : clé du logo côté console, celui du logiciel RÉELLEMENT installé.
 	Title string `json:"title"`
 	Logo  string `json:"logo"`
-	// Category : rangement du catalogue (databases, cache, search).
+	// Category : rangement du catalogue (databases, cache, search, apps).
 	Category string `json:"category"`
 	// Compatible : protocole repris (« MySQL »), vide sinon.
 	Compatible string `json:"compatible,omitempty"`
@@ -244,7 +244,10 @@ type Upcoming struct {
 }
 
 // Announced : services annoncés, dans l'ordre d'affichage.
-var Announced = []Upcoming{}
+var Announced = []Upcoming{
+	{ID: "mysql", Title: "MySQL", Logo: "mysql", Category: "databases"},
+	{ID: "wordpress", Title: "WordPress", Logo: "wordpress", Category: "apps"},
+}
 
 // UpcomingByID : service annoncé (pas encore ouvert).
 func UpcomingByID(id string) (Upcoming, bool) {
