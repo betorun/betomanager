@@ -89,7 +89,7 @@ func addMailRoutes(app *App) {
 	hooks.AddRoute("/sendgrid", http.MethodPost, "Événements de SendGrid : rebonds et plaintes (signature ECDSA)", Public(), r.SendGridEvents)
 
 	admin := RootGroup.NewGroup("/admin/mail", "Admin — e-mails").Internal()
-	manage := g.Perm(iam.PlatformMailSuppressionsManage, security.PlatformResource)
+	manage := g.Perm(iam.MailSuppressionsUpdate, security.PlatformResource)
 	admin.AddRoute("/suppressions", http.MethodGet, "Adresses mises de côté (rebond, refus, plainte), les plus récentes d'abord", manage, tonic.Handler(r.ListSuppressions, http.StatusOK))
 	admin.AddRoute("/suppressions", http.MethodDelete, "Relâcher une adresse : elle reçoit de nouveau les e-mails", manage, tonic.Handler(r.RemoveSuppression, http.StatusNoContent))
 }

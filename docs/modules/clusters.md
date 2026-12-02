@@ -15,7 +15,7 @@
 
 ### Watcher protocol — sous `/kmanager/v1/clusters`
 
-Routes internes déclarées dans `addClusterRoutes` ([route.go](../../internal/infrastructure/router/route.go)), accès `g.ClusterAgent(...)` : l'appelant doit être le **compte de service système du cluster visé** (identifiant lu dans `:clusterID`, ou `cluster_id` du corps pour Enroll) et détenir `platform.clusters.report` ([middleware/security/cluster_agent.go](../../internal/middleware/security/cluster_agent.go)). La clé d'un cluster ne vaut que pour ce cluster.
+Routes internes déclarées dans `addClusterRoutes` ([route.go](../../internal/infrastructure/router/route.go)), accès `g.ClusterAgent(...)` : l'appelant doit être le **compte de service système du cluster visé** (identifiant lu dans `:clusterID`, ou `cluster_id` du corps pour Enroll) et détenir `clusters.clusters.report` ([middleware/security/cluster_agent.go](../../internal/middleware/security/cluster_agent.go)). La clé d'un cluster ne vaut que pour ce cluster.
 
 | Méthode | Chemin | Description |
 |---------|--------|-------------|
@@ -27,22 +27,22 @@ Routes internes déclarées dans `addClusterRoutes` ([route.go](../../internal/i
 
 ### Admin — sous `/kmanager/v1/admin/clusters`
 
-Routes internes sur `platform` (staff). `platform.clusters.manage` est **sensible** (double authentification) ; écran : back-office « Clusters ».
+Routes internes sur `platform` (staff). chaque geste a sa permission (ADR 0021), les gestes sensibles demandent une double authentification ; écran : back-office « Clusters ».
 
 | Méthode | Chemin | Permission | Description |
 |---------|--------|-----------|-------------|
-| `GET` | `/admin/clusters` | `platform.clusters.list` | Registre : champs du watcher (`cluster_id`, `version`, `last_seen_at`, `enrolled_at`), du registre (`name`, `provider`, `distribution`, `region`, `state`, `is_default`, `notes`, `api_server`, `kubeconfig_set_at`), `has_kubeconfig`, `from_config`, dernier relevé `health` |
-| `POST` | `/admin/clusters` | `platform.clusters.manage` | Déclarer un cluster (sans accès) |
-| `GET` | `/admin/clusters/:clusterID` | `platform.clusters.list` | Un cluster et son relevé |
-| `PATCH` | `/admin/clusters/:clusterID` | `platform.clusters.manage` | Nom, fournisseur, distribution, région, état, notes |
-| `DELETE` | `/admin/clusters/:clusterID` | `platform.clusters.manage` | Retrait (jamais le défaut : `409 DEFAULT_CLUSTER`) ; la clé du watcher se révoque sous `/admin/cluster-keys` |
-| `PUT` | `/admin/clusters/:clusterID/kubeconfig` | `platform.clusters.manage` | Dépôt de l'accès : contrôlé, testé (le cluster doit répondre, sinon `422 CLUSTER_UNREACHABLE` ; droits de lecture des nœuds ou pods refusés : `422 CLUSTER_ACCESS_DENIED`), chiffré, jamais rendu |
-| `POST` | `/admin/clusters/:clusterID/default` | `platform.clusters.manage` | Cluster par défaut (un seul ; pas un cluster `disabled`) |
-| `POST` | `/admin/clusters/:clusterID/check` | `platform.clusters.list` | Relevé de santé immédiat |
-| `GET` | `/admin/clusters/:clusterID/nodes` | `platform.clusters.list` | Nœuds lus à l'instant (prêt, rôles, allouable, demandes) |
-| `POST` | `/admin/clusters/:clusterID/bootstrap` | `platform.clusters.manage` | Préparer le cluster avec un kubeconfig administrateur jamais enregistré : compte restreint, agent et sa clé (voir « Agent de chaque cluster ») |
-| `GET` | `/admin/clusters/:clusterID/agent` | `platform.clusters.list` | État de l'agent lu par l'accès restreint |
-| `POST` | `/admin/clusters/:clusterID/agent` | `platform.clusters.manage` | Nouvelle image ou nouvelle clé de l'agent |
+| `GET` | `/admin/clusters` | `clusters.clusters.list` | Registre : champs du watcher (`cluster_id`, `version`, `last_seen_at`, `enrolled_at`), du registre (`name`, `provider`, `distribution`, `region`, `state`, `is_default`, `notes`, `api_server`, `kubeconfig_set_at`), `has_kubeconfig`, `from_config`, dernier relevé `health` |
+| `POST` | `/admin/clusters` | `clusters.clusters.create` | Déclarer un cluster (sans accès) |
+| `GET` | `/admin/clusters/:clusterID` | `clusters.clusters.get` | Un cluster et son relevé |
+| `PATCH` | `/admin/clusters/:clusterID` | `clusters.clusters.update` | Nom, fournisseur, distribution, région, état, notes |
+| `DELETE` | `/admin/clusters/:clusterID` | `clusters.clusters.delete` | Retrait (jamais le défaut : `409 DEFAULT_CLUSTER`) ; la clé du watcher se révoque sous `/admin/cluster-keys` |
+| `PUT` | `/admin/clusters/:clusterID/kubeconfig` | `clusters.clusters.setCredentials` | Dépôt de l'accès : contrôlé, testé (le cluster doit répondre, sinon `422 CLUSTER_UNREACHABLE` ; droits de lecture des nœuds ou pods refusés : `422 CLUSTER_ACCESS_DENIED`), chiffré, jamais rendu |
+| `POST` | `/admin/clusters/:clusterID/default` | `clusters.clusters.update` | Cluster par défaut (un seul ; pas un cluster `disabled`) |
+| `POST` | `/admin/clusters/:clusterID/check` | `clusters.clusters.check` | Relevé de santé immédiat |
+| `GET` | `/admin/clusters/:clusterID/nodes` | `clusters.clusters.get` | Nœuds lus à l'instant (prêt, rôles, allouable, demandes) |
+| `POST` | `/admin/clusters/:clusterID/bootstrap` | `clusters.clusters.setCredentials` | Préparer le cluster avec un kubeconfig administrateur jamais enregistré : compte restreint, agent et sa clé (voir « Agent de chaque cluster ») |
+| `GET` | `/admin/clusters/:clusterID/agent` | `clusters.clusters.get` | État de l'agent lu par l'accès restreint |
+| `POST` | `/admin/clusters/:clusterID/agent` | `clusters.clusters.update` | Nouvelle image ou nouvelle clé de l'agent |
 
 ### Admin — régions (`/admin/country-regions`, `/admin/regions`)
 
@@ -50,14 +50,14 @@ Mêmes permissions que le registre ; écran du back-office « Pays et régions �
 
 | Méthode | Chemin | Permission | Description |
 |---------|--------|-----------|-------------|
-| `GET` | `/admin/country-regions` | `platform.clusters.list` | Table pays → région : `[{country, region}]`, triée par pays |
-| `PUT` | `/admin/country-regions/:country` | `platform.clusters.manage` | `{region}` : région suggérée aux clients du pays ; rend l'entrée. Pays non ISO ou code de région mal formé (minuscules, chiffres, tirets) : `400 INVALID_INPUT` ; région bien formée mais absente du catalogue : `400 UNKNOWN_REGION` (une région du catalogue sans cluster est acceptée : elle sera suggérée dès qu'un cluster y ouvrira) |
-| `DELETE` | `/admin/country-regions/:country` | `platform.clusters.manage` | Retire l'association (absente : rien) ; `204`. Pays non ISO : `400 INVALID_INPUT` |
+| `GET` | `/admin/country-regions` | `clusters.clusters.list` | Table pays → région : `[{country, region}]`, triée par pays |
+| `PUT` | `/admin/country-regions/:country` | `locations.regions.update` | `{region}` : région suggérée aux clients du pays ; rend l'entrée. Pays non ISO ou code de région mal formé (minuscules, chiffres, tirets) : `400 INVALID_INPUT` ; région bien formée mais absente du catalogue : `400 UNKNOWN_REGION` (une région du catalogue sans cluster est acceptée : elle sera suggérée dès qu'un cluster y ouvrira) |
+| `DELETE` | `/admin/country-regions/:country` | `locations.regions.update` | Retire l'association (absente : rien) ; `204`. Pays non ISO : `400 INVALID_INPUT` |
 | `GET` | `/regions/probes` | public | Origines des adresses de mesure des régions proposées (`{origins}`), pour la politique de contenu de la console ; `Cache-Control: max-age=300`, cache mémoire de 60 s côté API |
-| `GET` | `/admin/regions` | `platform.clusters.list` | Catalogue : `[{code, zone, country, city, probe_url, clusters, countries}]`, trié par code ; `clusters` et `countries` comptent les clusters (tous états) et les pays qui utilisent la région. Une région portée par un cluster mais absente du catalogue y figure, zone, pays et ville vides |
-| `POST` | `/admin/regions` | `platform.clusters.manage` | `{code, zone, country, city, probe_url?}` : nouvelle région ; `201`, rend l'entrée. Code (définitif) mal formé, zone hors liste, pays non ISO, ville refusée ou adresse invalide : `400 INVALID_INPUT` ; code déjà pris : `409 REGION_EXISTS` |
-| `PUT` | `/admin/regions/:code` | `platform.clusters.manage` | `{zone?, country?, city?, probe_url?}` : champs fournis seulement, contrôlés comme à la création ; zone, pays et ville se complètent ensemble (une région reprise vide peut ne recevoir que son adresse) ; `probe_url: ""` retire l'adresse, gardée sous forme normalisée (règles ci-dessous). Hors catalogue : `400 UNKNOWN_REGION` |
-| `DELETE` | `/admin/regions/:code` | `platform.clusters.manage` | Retire la région du catalogue ; `204`. Portée par un cluster ou suggérée pour un pays : `409 REGION_IN_USE` ; hors catalogue : `400 UNKNOWN_REGION` |
+| `GET` | `/admin/regions` | `clusters.clusters.list` | Catalogue : `[{code, zone, country, city, probe_url, clusters, countries}]`, trié par code ; `clusters` et `countries` comptent les clusters (tous états) et les pays qui utilisent la région. Une région portée par un cluster mais absente du catalogue y figure, zone, pays et ville vides |
+| `POST` | `/admin/regions` | `locations.regions.update` | `{code, zone, country, city, probe_url?}` : nouvelle région ; `201`, rend l'entrée. Code (définitif) mal formé, zone hors liste, pays non ISO, ville refusée ou adresse invalide : `400 INVALID_INPUT` ; code déjà pris : `409 REGION_EXISTS` |
+| `PUT` | `/admin/regions/:code` | `locations.regions.update` | `{zone?, country?, city?, probe_url?}` : champs fournis seulement, contrôlés comme à la création ; zone, pays et ville se complètent ensemble (une région reprise vide peut ne recevoir que son adresse) ; `probe_url: ""` retire l'adresse, gardée sous forme normalisée (règles ci-dessous). Hors catalogue : `400 UNKNOWN_REGION` |
+| `DELETE` | `/admin/regions/:code` | `locations.regions.update` | Retire la région du catalogue ; `204`. Portée par un cluster ou suggérée pour un pays : `409 REGION_IN_USE` ; hors catalogue : `400 UNKNOWN_REGION` |
 
 ## Registre multi-cluster (lot 1)
 
@@ -95,7 +95,7 @@ Mêmes permissions que le registre ; écran du back-office « Pays et régions �
 
 ## Agent de chaque cluster (lot 3)
 
-Un nouveau cluster se prépare depuis le back-office, page Clusters, « Préparer le cluster » (`POST /admin/clusters/:clusterID/bootstrap`, permission sensible `platform.clusters.manage`) :
+Un nouveau cluster se prépare depuis le back-office, page Clusters, « Préparer le cluster » (`POST /admin/clusters/:clusterID/bootstrap`, permission sensible `clusters.clusters.setCredentials`) :
 
 1. l'équipe colle un **kubeconfig administrateur**, utilisé le temps de l'appel, jamais enregistré ni journalisé (mêmes contrôles qu'un dépôt : ni `exec`, ni fichier local, serveur en https) ;
 2. la plateforme pose dans `betorun-system` son compte `betorun-platform` et son rôle (règles de `repository.PlatformRules`, identiques à `deploy/k8s/rbac.yaml`, vérifié par un test : aucun droit sur le RBAC), puis attend son jeton ;
@@ -169,7 +169,7 @@ Aucune. Toutes les opérations sont courtes et synchrones (quelques ms).
 
 ## Invariants critiques
 
-1. **Identité du watcher obligatoire** — compte de service système du cluster (clé créée via `/admin/cluster-keys`), permission `platform.clusters.report`, et seulement pour son propre `cluster_id`.
+1. **Identité du watcher obligatoire** — compte de service système du cluster (clé créée via `/admin/cluster-keys`), permission `clusters.clusters.report`, et seulement pour son propre `cluster_id`.
 2. **Label workload** sur les pods K8s : `km-workload-id=<uuid>` (repli : `workload-id`). Posé automatiquement par le chart `standard-app`.
    Le client peut recopier ce label sur ses propres pods : l'événement n'est retenu que si son **namespace** est celui du workload et si son projet est placé sur le cluster du watcher (sinon `ignored`, métrique `rejected`).
 3. **Idempotence côté serveur** : OnPodEvent doit être safe-retry. Le watcher dédup côté client (TTL `dedup_cooldown_seconds`) mais le serveur peut recevoir des doublons sur retry HTTP.

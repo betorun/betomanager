@@ -78,10 +78,10 @@ Créer une clé, une clé asymétrique ou une relation de confiance exige en plu
 
 | Méthode | Chemin | Permission | Description |
 |---|---|---|---|
-| POST | `/admin/cluster-keys` | `platform.clusterKeys.create` (sensible) | Clé de watcher (crée le compte système du cluster au besoin) |
-| GET | `/admin/cluster-keys` | `platform.clusterKeys.list` | Clés v2 et legacy, avec leur état |
-| POST | `/admin/cluster-keys/:keyID/rotate` | `platform.clusterKeys.rotate` (sensible) | Rotation sans coupure (période de grâce) |
-| DELETE | `/admin/cluster-keys/:keyID` | `platform.clusterKeys.revoke` (sensible) | Révocation immédiate |
+| POST | `/admin/cluster-keys` | `clusters.agentKeys.create` (sensible) | Clé de watcher (crée le compte système du cluster au besoin) |
+| GET | `/admin/cluster-keys` | `clusters.agentKeys.list` | Clés v2 et legacy, avec leur état |
+| POST | `/admin/cluster-keys/:keyID/rotate` | `clusters.agentKeys.rotate` (sensible) | Rotation sans coupure (période de grâce) |
+| DELETE | `/admin/cluster-keys/:keyID` | `clusters.agentKeys.revoke` (sensible) | Révocation immédiate |
 | POST | `/clusters/ClusterService/:clusterID/ServiceAccountKeys` | garde watcher | Clés publiques des jetons Kubernetes du cluster (identité des workloads) |
 
 ## Règles appliquées par les services

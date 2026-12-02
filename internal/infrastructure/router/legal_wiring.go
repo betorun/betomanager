@@ -53,7 +53,7 @@ func addLegalRoutes(app *App) {
 		g.Perm(iam.BillingPaymentsCreate, security.OrganizationParam("id")), tonic.Handler(r.Accept, http.StatusOK))
 
 	admin := RootGroup.NewGroup("/admin/legal", "Admin — conditions").Internal()
-	manage := g.Perm(iam.PlatformLegalManage, security.PlatformResource)
+	manage := g.Perm(iam.LegalDocumentsUpdate, security.PlatformResource)
 	admin.AddRoute("", http.MethodGet, "Documents : version en vigueur, brouillon en cours, acceptations", manage, tonic.Handler(r.Overview, http.StatusOK))
 	admin.AddRoute("/:kind/versions", http.MethodGet, "Versions d'un document, avec le nombre d'organisations qui ont accepté chacune", manage, tonic.Handler(r.Versions, http.StatusOK))
 	admin.AddRoute("/:kind/versions", http.MethodPost, "Nouveau brouillon (sans texte : copie de la version en vigueur)", manage, tonic.Handler(r.CreateDraft, http.StatusCreated))

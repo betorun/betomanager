@@ -2,6 +2,7 @@ package router
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -65,4 +66,35 @@ func TestOperatorCatalogBuilds(t *testing.T) {
 	}
 	_, err = cat.Prepare("add_ticket_note", json.RawMessage(`{"ticketID":"t-1","body":"x"}`))
 	require.NoError(t, err)
+
+	// Personnel (ADR 0021 §12) : l'agent lit l'annuaire, les rôles et le
+	// journal ; il n'invite pas, ne change aucun rôle, ne suspend personne.
+	for _, name := range []string{"list_staff", "get_staff", "list_operator_roles", "list_platform_audit_logs",
+		"list_teams", "get_team", "list_access_reviews"} {
+		tl, ok := cat.Lookup(name)
+		require.True(t, ok, name)
+		require.False(t, tl.Write, name)
+	}
+	// Élévation (ADR 0021 §7.1) : l'agent ne demande ni ne rend jamais
+	// d'élévation, et ne lit pas la page Mon accès à la place de la personne.
+	for key, d := range operatorDecisions {
+		if strings.Contains(key, " /admin/elevations") {
+			require.Nil(t, d.tool, "élévation hors Opérateur : %s", key)
+		}
+		// Validation à deux (ADR 0021 §7.2) : l'agent lit les demandes,
+		// n'approuve, ne refuse ni ne retire jamais.
+		if strings.HasPrefix(key, "POST /admin/approvals") {
+			require.Nil(t, d.tool, "décision hors Opérateur : %s", key)
+		}
+	}
+	listApprovals := operatorDecisions["GET /admin/approvals"]
+	require.NotNil(t, listApprovals.tool)
+	require.False(t, listApprovals.tool.Write)
+	for _, r := range routes {
+		// Équipes et revue des accès (ADR 0021 §7.4, §8) : lecture seule.
+		if strings.HasPrefix(r.Path, "/admin/staff") || strings.HasPrefix(r.Path, "/admin/teams") ||
+			strings.HasPrefix(r.Path, "/admin/access-reviews") {
+			require.Equal(t, http.MethodGet, r.Method, "aucune écriture du personnel par l'Opérateur : %s %s", r.Method, r.Path)
+		}
+	}
 }

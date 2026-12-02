@@ -309,10 +309,16 @@ type IAMConfig struct {
 	// base de données (env KUBEMANAGER_IAM_API_KEY_PEPPER en prod). Le changer
 	// invalide toutes les clés existantes.
 	APIKeyPepper string `mapstructure:"api_key_pepper"`
-	// PlatformAdmins / PlatformSupport : emails du staff betorun. Source de
-	// vérité des rôles roles/platform.admin et roles/platform.support : un
-	// email retiré perd son rôle à la réconciliation suivante (≤ 10 min).
-	PlatformAdmins  []string `mapstructure:"platform_admins"`
+	// PlatformOwners : propriétaires de la plateforme (ADR 0021 §8),
+	// roles/platform.owner. La configuration est leur seule source : le
+	// back-office ne peut ni les suspendre ni changer leurs rôles. Un email
+	// retiré perd son rôle à la réconciliation suivante (≤ 10 min).
+	PlatformOwners []string `mapstructure:"platform_owners"`
+	// PlatformAdmins : ancien nom de PlatformOwners, toujours lu (les deux
+	// listes sont réunies).
+	PlatformAdmins []string `mapstructure:"platform_admins"`
+	// PlatformSupport : support déclaré en configuration (roles/platform.support).
+	// Le reste de l'équipe s'invite depuis le back-office.
 	PlatformSupport []string `mapstructure:"platform_support"`
 	// STSIssuer : URL publique du STS (émetteur des jetons machine), c'est-à-
 	// dire <URL publique de l'API>/kmanager/v1/iam. Le endpoint de jeton est
@@ -335,6 +341,66 @@ type IAMConfig struct {
 	// StepUpMaxAge : fraîcheur exigée de l'authentification MFA pour les
 	// actions sensibles (défaut 10 min).
 	StepUpMaxAge time.Duration `mapstructure:"step_up_max_age"`
+	// OperatorMFA : second facteur de l'équipe sur le plan exploitant (ADR
+	// 0021 §7.3) : "warn" (défaut : la requête passe, le journal note ce qui
+	// aurait été refusé) ou "enforce" (refus sans session MFA). Env
+	// KUBEMANAGER_IAM_OPERATOR_MFA. Une semaine en "warn" avant "enforce".
+	OperatorMFA string `mapstructure:"operator_mfa"`
+	// OperatorElevation : élévation temporaire de l'équipe (ADR 0021 §7.1) :
+	// "warn" (défaut : le geste passe, le journal note l'élévation absente)
+	// ou "enforce". Env KUBEMANAGER_IAM_OPERATOR_ELEVATION.
+	OperatorElevation string `mapstructure:"operator_elevation"`
+	// OperatorApproval : validation à deux de l'équipe (ADR 0021 §7.2) :
+	// "warn" (défaut : le geste passe, le journal note la validation
+	// absente) ou "enforce". Env KUBEMANAGER_IAM_OPERATOR_APPROVAL.
+	OperatorApproval string `mapstructure:"operator_approval"`
+	// AllowSoloBreakglass : un accès de secours sans autre approbateur
+	// possible passe, marqué « sans validation » (faux par défaut).
+	AllowSoloBreakglass bool `mapstructure:"allow_solo_breakglass"`
+	// OperatorAccessReview : revue périodique des accès de l'équipe (ADR
+	// 0021 §7.4) : "warn" (défaut : rappels, une liaison échue est signalée
+	// mais gardée) ou "enforce" (retirée à l'échéance). Env
+	// KUBEMANAGER_IAM_OPERATOR_ACCESS_REVIEW.
+	OperatorAccessReview string `mapstructure:"operator_access_review"`
+}
+
+// Modes du second facteur de l'équipe (IAMConfig.OperatorMFA).
+const (
+	OperatorMFAWarn    = "warn"
+	OperatorMFAEnforce = "enforce"
+)
+
+// OperatorMFAMode : mode retenu ("warn" si vide).
+func (c IAMConfig) OperatorMFAMode() string {
+	if c.OperatorMFA == "" {
+		return OperatorMFAWarn
+	}
+	return c.OperatorMFA
+}
+
+// OperatorElevationMode : mode retenu ("warn" si vide) ; mêmes valeurs
+// que OperatorMFA.
+func (c IAMConfig) OperatorElevationMode() string {
+	if c.OperatorElevation == "" {
+		return OperatorMFAWarn
+	}
+	return c.OperatorElevation
+}
+
+// OperatorApprovalMode : mode retenu ("warn" si vide).
+func (c IAMConfig) OperatorApprovalMode() string {
+	if c.OperatorApproval == "" {
+		return OperatorMFAWarn
+	}
+	return c.OperatorApproval
+}
+
+// OperatorAccessReviewMode : mode retenu ("warn" si vide).
+func (c IAMConfig) OperatorAccessReviewMode() string {
+	if c.OperatorAccessReview == "" {
+		return OperatorMFAWarn
+	}
+	return c.OperatorAccessReview
 }
 
 // ObjectStoreConfig : stockage S3-compatible (SeaweedFS en dev) des sites statiques.
@@ -863,4 +929,22 @@ func bindEnvs(v *viper.Viper, t reflect.Type, prefix string) error {
 		}
 	}
 	return nil
+}
+
+// Owners : propriétaires de la plateforme, platform_owners et l'ancien
+// platform_admins réunis, sans doublon (casse ignorée).
+func (c IAMConfig) Owners() []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, list := range [][]string{c.PlatformOwners, c.PlatformAdmins} {
+		for _, e := range list {
+			k := strings.ToLower(strings.TrimSpace(e))
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out
 }

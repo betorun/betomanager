@@ -67,7 +67,7 @@ confirmation d'identité récente (step-up), comme pour une commande.
 Erreurs : 409 `LEGAL_VERSION_NOT_CURRENT` (pas la version en vigueur), 404
 document inconnu, 400 corps invalide.
 
-### Équipe (`/admin/legal`, interne, `platform.legal.manage`)
+### Équipe (`/admin/legal`, interne, `legal.documents.update`)
 
 | Méthode | Chemin | Rôle |
 |---|---|---|

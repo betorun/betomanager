@@ -26,8 +26,8 @@ Sous `/kmanager/v1`. Voir `addProjectRoutes` dans [route.go](../../internal/infr
 | `GET` | `/projects/:id/metrics` | `resourcemanager.projects.get` | Consommation live (Metrics Server), réservé, limites, images |
 | `DELETE` | `/projects/:id` | `resourcemanager.projects.delete` (sensible) | Programmer la suppression (effacement après 12 h) ; idempotent ; la console le propose sur la page Projet, la CLI avec `betorun projects delete`, nom à retaper |
 | `POST` | `/projects/:id/restore` | `resourcemanager.projects.undelete` | Annuler une suppression programmée ; bandeau de la console, `betorun projects restore` |
-| `PATCH` | `/admin/projects/:id/limits` | `platform.projects.setLimits` (staff, sensible) | Nouvelles limites `{cpu_limit, memory_limit, storage_limit}` ; un champ vide garde la valeur |
-| `PATCH` | `/admin/organizations/:id/limits` | `platform.projects.setLimits` (staff, sensible) | Nombre de projets autorisés `{max_projects}` (1 à 1000) |
+| `PATCH` | `/admin/projects/:id/limits` | `resourcemanager.projectQuotas.update` (staff, sensible) | Nouvelles limites `{cpu_limit, memory_limit, storage_limit}` ; un champ vide garde la valeur |
+| `PATCH` | `/admin/organizations/:id/limits` | `resourcemanager.organizationQuotas.update` (staff, sensible) | Nombre de projets autorisés `{max_projects}` (1 à 1000) |
 
 ## Plusieurs projets
 

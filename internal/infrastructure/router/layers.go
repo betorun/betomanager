@@ -111,6 +111,18 @@ func (a *App) initDomainLayers() error {
 		identityService = identitySvc.NewService(deps)
 		identityController = identityCtrl.NewController(identityService, a.AuthCache)
 		authController = identityCtrl.NewAuthController(identityService)
+		authController.MFAACRValues = a.Config.IAM.MFAACRValues
+		if a.DB != nil && len(a.Config.IAM.MFAACRValues) > 0 {
+			staff := &iam.StaffService{DB: a.DB}
+			mode := a.Config.IAM.OperatorMFAMode()
+			authController.StaffMFA = func(ctx context.Context, userID uuid.UUID) (string, error) {
+				active, err := staff.IsActive(ctx, userID)
+				if err != nil || !active {
+					return "", err
+				}
+				return mode, nil
+			}
+		}
 	} else {
 		a.Logger.Warnw("identity service skipped — keycloak not initialized")
 	}
@@ -262,6 +274,8 @@ func (a *App) initDomainLayers() error {
 	if op, as := a.Controllers.OperatorAccess, a.Controllers.Assistance; op != nil && as != nil {
 		op.Assistance = as.Service
 	}
+	// Personnel de l'exploitant : clôt les accès d'assistance d'une personne suspendue.
+	a.Controllers.Staff = a.newStaffController()
 	// Constats : réutilisent les services des contrôleurs ci-dessus.
 	a.Controllers.Insights = a.newInsightsController()
 	// Suppression programmée des projets : délai de grâce, restauration.

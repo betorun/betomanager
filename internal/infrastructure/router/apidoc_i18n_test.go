@@ -2,9 +2,6 @@ package router
 
 import (
 	"encoding/json"
-	"github.com/thekrauss/kubemanager/internal/modules/assistance"
-	mailmod "github.com/thekrauss/kubemanager/internal/modules/mail"
-	"github.com/thekrauss/kubemanager/internal/modules/operatoraccess"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -12,6 +9,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/thekrauss/kubemanager/internal/modules/assistance"
+	mailmod "github.com/thekrauss/kubemanager/internal/modules/mail"
+	"github.com/thekrauss/kubemanager/internal/modules/operatoraccess"
+	"github.com/thekrauss/kubemanager/internal/modules/staffapi"
 
 	"github.com/thekrauss/kubemanager/internal/modules/compute"
 	"github.com/thekrauss/kubemanager/internal/modules/support"
@@ -97,6 +99,7 @@ func documentedAPI(t *testing.T) *fizz.Fizz {
 				Mail:           &mailmod.Controller{},
 				OperatorAccess: &operatoraccess.Controller{},
 				Assistance:     &assistance.Controller{},
+				Staff:          &staffapi.Controller{},
 				Databases:      &databases.Controller{},
 				StorageS3:      &storages3.Controller{},
 				Network:        &network.Controller{},

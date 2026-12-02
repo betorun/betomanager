@@ -33,7 +33,8 @@ func validProductionConfig(t *testing.T) *GlobalConfig {
 		Realm: "kubemanager", AdminRealm: "kubemanager", ClientID: "kubemanager-api", AdminClientID: "kubemanager-admin",
 		AdminClientSecret: testSecret, AuthClientID: "betorun-auth", AuthClientSecret: testSecret}
 	c.IAM = IAMConfig{STSIssuer: "https://api.betorun.app/kmanager/v1/iam", APIKeyPepper: testSecret,
-		STSKeyEncryptionKey: base64.StdEncoding.EncodeToString(make([]byte, 32)), PlatformAdmins: []string{"ops@betorun.app"}}
+		STSKeyEncryptionKey: base64.StdEncoding.EncodeToString(make([]byte, 32)), PlatformAdmins: []string{"ops@betorun.app"},
+		MFAACRValues: []string{"gold"}}
 	c.Mail = MailConfig{Enabled: true, SMTPHost: "smtp.mailer.net", SMTPPort: 587, FromEmail: "no-reply@betorun.app"}
 	c.Centrifugo = CentrifugoConfig{Enabled: true, URL: "https://realtime.betorun.app", APIURL: "http://centrifugo:8000", APIKey: testSecret, TokenHMACSecret: testSecret}
 	c.Sites = SitesConfig{Enabled: true, BaseDomain: "sites.betorun.app", EdgeTarget: "edge.betorun.app"}
@@ -93,6 +94,11 @@ func TestValidateProduction_Rejects(t *testing.T) {
 		{"frontend localhost", func(c *GlobalConfig) { c.Frontend.BaseURL = "https://localhost:3000" }, "frontend.url"},
 		{"frontend http", func(c *GlobalConfig) { c.Frontend.BaseURL = "http://app.betorun.app" }, "frontend.url"},
 		{"sts_issuer absent", func(c *GlobalConfig) { c.IAM.STSIssuer = "" }, "iam.sts_issuer"},
+		{"MFA non configuré", func(c *GlobalConfig) { c.IAM.MFAACRValues = nil }, "iam.mfa_acr_values"},
+		{"mode MFA inconnu", func(c *GlobalConfig) { c.IAM.OperatorMFA = "off" }, "iam.operator_mfa"},
+		{"mode d'élévation inconnu", func(c *GlobalConfig) { c.IAM.OperatorElevation = "off" }, "iam.operator_elevation"},
+		{"mode de validation inconnu", func(c *GlobalConfig) { c.IAM.OperatorApproval = "off" }, "iam.operator_approval"},
+		{"mode de revue inconnu", func(c *GlobalConfig) { c.IAM.OperatorAccessReview = "off" }, "iam.operator_access_review"},
 		{"sites.localhost", func(c *GlobalConfig) { c.Sites.BaseDomain = "sites.localhost" }, "sites.base_domain"},
 		{"registry_host local", func(c *GlobalConfig) { c.Builds.RegistryHost = "127.0.0.1:5000" }, "builds.registry_host"},
 		{"registre http", func(c *GlobalConfig) { c.Builds.RegistryInsecure = true }, "builds.registry_insecure"},

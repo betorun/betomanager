@@ -68,7 +68,7 @@ Client (`/organizations/:id/support`, droits vérifiés sur l'organisation) :
 | PATCH | `/tickets/:ticketID/resolve` | `support.tickets.create` |
 | PATCH | `/tickets/:ticketID/reopen` | `support.tickets.create` |
 
-Équipe (`/admin/support`, interne, `platform.support.manage`) : `GET /summary`
+Équipe (`/admin/support`, interne, `support.queue.manage`) : `GET /summary`
 (`open`, `in_progress`, `waiting_customer`, `high_priority` pour le badge du
 menu), `GET /tickets` (mêmes filtres + `organization_id` ; à traiter d'abord,
 puis priorité, plus ancienne activité d'abord), `GET|PATCH /tickets/:ticketID`,
@@ -109,7 +109,7 @@ Réponses : `{ticket, messages, attachments, events}` pour un ticket (côté
 `{macro}` / `{items}` pour les réponses types.
 
 Rôles : lecteur (`roles/viewer`) liste et lit ; développeur et au-dessus
-ouvrent et répondent. `platform.support.manage` est dans
+ouvrent et répondent. `support.queue.manage` est dans
 `roles/platform.admin` et `roles/platform.support`.
 
 ## E-mails
@@ -129,7 +129,7 @@ jamais rendue :
 - `support:ticket:<ticket>` : `{ticket_id, kind, author_role, at}` à chaque
   changement, sans contenu (la console relit le ticket).
 - `support:staff` : fil de l'équipe, jeton par `GET /admin/support/live/feed`
-  (`platform.support.manage`, sans motif). À la création d'un ticket
+  (`support.queue.manage`, sans motif). À la création d'un ticket
   (`ticket_created`) et à chaque message d'un client (`customer_message`) :
   `{kind, ticket_id, organization_id, organization_name, subject, priority,
   status, author_email, assigned_to_user_id?, at}`. Jamais servi par

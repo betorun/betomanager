@@ -112,6 +112,15 @@ x-app-env: &app-env
   # Double authentification gérée par betorun : un step-up réussi
   # porte acr=gold dans le jeton de session (docs/architecture/auth.md §6).
   KUBEMANAGER_IAM_MFA_ACR_VALUES: gold
+  # Second facteur de l'équipe Bisorun (ADR 0021 §7.3) : warn journalise les
+  # actions sans second facteur, enforce les refuse.
+  KUBEMANAGER_IAM_OPERATOR_MFA: ${OPERATOR_MFA:-warn}
+  # Élévation temporaire de l'équipe (ADR 0021 §7.1) : warn puis enforce.
+  KUBEMANAGER_IAM_OPERATOR_ELEVATION: ${OPERATOR_ELEVATION:-warn}
+  # Validation à deux des gestes « 2 » (ADR 0021 §7.2) : warn puis enforce.
+  KUBEMANAGER_IAM_OPERATOR_APPROVAL: ${OPERATOR_APPROVAL:-warn}
+  KUBEMANAGER_IAM_ALLOW_SOLO_BREAKGLASS: ${ALLOW_SOLO_BREAKGLASS:-false}
+  KUBEMANAGER_IAM_OPERATOR_ACCESS_REVIEW: ${OPERATOR_ACCESS_REVIEW:-warn}
   KUBEMANAGER_MAIL_ENABLED: "true"
   KUBEMANAGER_MAIL_SMTP_HOST: ${SMTP_HOST:?}
   KUBEMANAGER_MAIL_SMTP_PORT: ${SMTP_PORT:?}

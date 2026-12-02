@@ -39,7 +39,7 @@ func TestE2E_ClusterAgents(t *testing.T) {
 	ok := func(c *gin.Context) { c.String(http.StatusOK, "ok") }
 	r.POST("/enroll", mw.RequireClusterAgent(security.ClusterJSONBody("cluster_id")), ok)
 	r.POST("/events/:clusterID", mw.RequireClusterAgent(security.ClusterParam("clusterID")), ok)
-	r.GET("/admin", mw.Require(iam.PlatformClustersList, security.PlatformResource), ok)
+	r.GET("/admin", mw.Require(iam.ClustersList, security.PlatformResource), ok)
 	call := func(method, path, key, body string) int {
 		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
 		req.Header.Set("Authorization", "Bearer "+key)

@@ -29,7 +29,7 @@ func catalog(t *testing.T, h http.Handler) *Catalog {
 		t.Fatal(err)
 	}
 	return &Catalog{Tools: cat, Handler: h, Perms: map[string]iam.Permission{
-		"get_ticket": iam.PlatformSupportGet, "get_revenue": iam.PlatformBillingAccountsGet}}
+		"get_ticket": iam.SupportQueueGet, "get_revenue": iam.BillingCustomerAccountsGet}}
 }
 
 func operatorCtx(extra map[string]string) map[string]string {
@@ -43,7 +43,7 @@ func operatorCtx(extra map[string]string) map[string]string {
 }
 
 func TestToolsFilteredByPermission(t *testing.T) {
-	h := &Controller{IAM: authz{grant: []iam.Permission{iam.PlatformOperatorUse, iam.PlatformSupportGet}}}
+	h := &Controller{IAM: authz{grant: []iam.Permission{iam.OperatorAgentUse, iam.SupportQueueGet}}}
 	if _, err := h.Tools(ctx(operatorCtx(nil))); err == nil {
 		t.Fatal("catalogue absent : erreur attendue")
 	}
@@ -52,7 +52,7 @@ func TestToolsFilteredByPermission(t *testing.T) {
 	if err != nil || len(out.Items) != 1 || out.Items[0].Name != "get_ticket" || !strings.Contains(string(out.Items[0].Parameters), "ticketID") {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if _, err := (&Controller{IAM: authz{grant: []iam.Permission{iam.PlatformSupportGet}}}).Tools(ctx(operatorCtx(nil))); err == nil {
+	if _, err := (&Controller{IAM: authz{grant: []iam.Permission{iam.SupportQueueGet}}}).Tools(ctx(operatorCtx(nil))); err == nil {
 		t.Fatal("accès retiré accepté")
 	}
 	if _, err := h.Tools(ctx(operatorCtx(map[string]string{"delegationActor": sts.ActorCopilot}))); err == nil {

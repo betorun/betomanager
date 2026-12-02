@@ -69,7 +69,7 @@ func cardCatalog(t *testing.T, h http.Handler) *Catalog {
 		t.Fatal(err)
 	}
 	return &Catalog{Tools: cat, Handler: h, Perms: map[string]iam.Permission{
-		"get_ticket": iam.PlatformSupportGet, "add_ticket_note": iam.PlatformSupportManage, "grant_credit": iam.PlatformBillingAccountsUpdate}}
+		"get_ticket": iam.SupportQueueGet, "add_ticket_note": iam.SupportQueueManage, "grant_credit": iam.BillingCreditsGrant}}
 }
 
 func ginCtx(method, path, body string, set map[string]string, header map[string]string, params ...gin.Param) (*gin.Context, *httptest.ResponseRecorder) {
@@ -98,7 +98,7 @@ func TestE2E_OperatorCards(t *testing.T) {
 	engine := &routeRecorder{}
 	m := &minter{}
 	h := &Controller{STS: m, Cards: &Cards{DB: db},
-		IAM: authz{grant: []iam.Permission{iam.PlatformOperatorUse, iam.PlatformSupportManage, iam.PlatformBillingAccountsUpdate}}}
+		IAM: authz{grant: []iam.Permission{iam.OperatorAgentUse, iam.SupportQueueManage, iam.BillingCreditsGrant}}}
 	h.Bind(cardCatalog(t, engine))
 	inv := uuid.New()
 
@@ -123,7 +123,7 @@ func TestE2E_OperatorCards(t *testing.T) {
 		}
 	}
 	// Sans la permission de l'action : pas de carte.
-	poor := &Controller{STS: m, Cards: h.Cards, IAM: authz{grant: []iam.Permission{iam.PlatformOperatorUse}}}
+	poor := &Controller{STS: m, Cards: h.Cards, IAM: authz{grant: []iam.Permission{iam.OperatorAgentUse}}}
 	poor.Bind(cardCatalog(t, engine))
 	c, _ = ginCtx("POST", "/", "", op, nil)
 	if _, err := poor.Propose(c, &ProposeInput{Tool: "add_ticket_note", Arguments: json.RawMessage(`{"ticketID":"4f2","body":"x"}`)}); err == nil {
@@ -237,7 +237,7 @@ func TestE2E_OperatorCardsReaper(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := &Controller{STS: &minter{}, Cards: &Cards{DB: db},
-		IAM: authz{grant: []iam.Permission{iam.PlatformOperatorUse, iam.PlatformSupportManage}}}
+		IAM: authz{grant: []iam.Permission{iam.OperatorAgentUse, iam.SupportQueueManage}}}
 	h.Bind(cardCatalog(t, &routeRecorder{}))
 	c, _ := ginCtx("POST", "/", "", operatorCtx(nil), nil)
 	card, err := h.Propose(c, &ProposeInput{Tool: "add_ticket_note", Arguments: json.RawMessage(`{"ticketID":"4f2","body":"reaper"}`)})

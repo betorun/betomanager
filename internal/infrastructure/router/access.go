@@ -94,12 +94,26 @@ func (g guards) PermFor(permFor func(iam.ResourceName) (iam.Permission, error), 
 		summary: "permission IAM `*.getIamPolicy` / `*.setIamPolicy` selon le type de ressource"}
 }
 
+// PersonWithRecentMFA : une personne (jeton de session, ni clé ni jeton
+// délégué) avec un second facteur récent, sans permission : accepter une
+// invitation dans l'équipe (ADR 0021 §8).
+func (g guards) PersonWithRecentMFA() Access {
+	mfa := g.mw.RequireRecentMFA()
+	return Access{kind: accessAuthenticated, summary: "la personne elle-même, avec un second facteur récent",
+		guard: func(c *gin.Context) {
+			if security.RefuseDelegated(c); c.IsAborted() {
+				return
+			}
+			mfa(c)
+		}}
+}
+
 // ClusterAgent : watcher d'un cluster : compte de service système du cluster
-// visé par la requête, avec platform.clusters.report (iam.md §7.4).
+// visé par la requête, avec clusters.clusters.report (iam.md §7.4).
 func (g guards) ClusterAgent(ref security.ClusterRef) Access {
-	return Access{kind: accessClusterAgent, permission: iam.PlatformClustersReport,
+	return Access{kind: accessClusterAgent, permission: iam.ClustersReport,
 		guard:   g.mw.RequireClusterAgent(ref),
-		summary: "agent du cluster visé (compte de service système), permission IAM `platform.clusters.report`"}
+		summary: "agent du cluster visé (compte de service système), permission IAM `clusters.clusters.report`"}
 }
 
 // then : la garde, puis check (exécuté seulement si la garde laisse passer).

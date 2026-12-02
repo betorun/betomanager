@@ -57,6 +57,11 @@ type FactorStatus struct {
 	RecoveryRemaining int        `json:"recovery_codes_remaining"`
 	// Passkeys : nombre de passkeys enregistrées (chacune vaut second facteur).
 	Passkeys int `json:"passkeys"`
+	// StaffRequirement : pour un membre actif de l'équipe Bisorun, le mode
+	// d'exigence du second facteur (warn ou enforce, ADR 0021 §7.3) ; vide sinon.
+	StaffRequirement string `json:"staff_requirement,omitempty"`
+	// SessionMFA : la session courante a été ouverte avec un second facteur.
+	SessionMFA bool `json:"session_mfa"`
 }
 
 // TOTPEnrollment : à afficher une seule fois (QR code et saisie manuelle).

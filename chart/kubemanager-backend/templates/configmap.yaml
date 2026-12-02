@@ -40,6 +40,11 @@ data:
   KUBEMANAGER_IAM_STS_ISSUER: {{ .Values.config.iam.stsIssuer | quote }}
   KUBEMANAGER_IAM_MFA_ACR_VALUES: {{ .Values.config.iam.mfaAcrValues | quote }}
   KUBEMANAGER_IAM_STEP_UP_MAX_AGE: {{ .Values.config.iam.stepUpMaxAge | quote }}
+  KUBEMANAGER_IAM_OPERATOR_MFA: {{ .Values.config.iam.operatorMfa | default "warn" | quote }}
+  KUBEMANAGER_IAM_OPERATOR_ELEVATION: {{ .Values.config.iam.operatorElevation | default "warn" | quote }}
+  KUBEMANAGER_IAM_OPERATOR_APPROVAL: {{ .Values.config.iam.operatorApproval | default "warn" | quote }}
+  KUBEMANAGER_IAM_ALLOW_SOLO_BREAKGLASS: {{ .Values.config.iam.allowSoloBreakglass | default false | quote }}
+  KUBEMANAGER_IAM_OPERATOR_ACCESS_REVIEW: {{ .Values.config.iam.operatorAccessReview | default "warn" | quote }}
 
   KUBEMANAGER_CENTRIFUGO_ENABLED: {{ .Values.config.centrifugo.enabled | quote }}
   KUBEMANAGER_CENTRIFUGO_URL: {{ .Values.config.centrifugo.url | quote }}

@@ -62,6 +62,7 @@ type SetOrgSecurityPolicyRequest struct {
 	AllowedMemberDomains *[]string `json:"allowed_member_domains,omitempty" description:"Seules les personnes de ces domaines peuvent recevoir un accès (liste vide : tout le monde). Les accès déjà donnés restent."`
 	DisableKeyCreation   *bool     `json:"disable_key_creation,omitempty" description:"Interdire les nouvelles clés de compte de service (la fédération d'identité reste possible)"`
 	DataAccessLogs       *bool     `json:"data_access_logs,omitempty" description:"Inscrire au journal d'audit les lectures de données (logs, variables, identifiants)"`
+	OperatorLocations    *[]string `json:"operator_locations,omitempty" description:"Pays de résidence (codes ISO à deux lettres, ex. SN) des membres de l'équipe Bisorun qui peuvent accéder à l'organisation pour l'assistance ; liste vide : sans restriction. Les accès en cours hors liste sont fermés."`
 }
 
 func (h *Controller) GetOrgSecurityPolicy(c *gin.Context, in *OrgPath) (*iam.OrgSecurityPolicy, error) {
@@ -82,5 +83,6 @@ func (h *Controller) SetOrgSecurityPolicy(c *gin.Context, in *SetOrgSecurityPoli
 		return nil, err
 	}
 	return h.OrgPolicies.Update(c.Request.Context(), p, id[0], iam.OrgPolicyUpdate{RequireMFA: in.RequireMFA,
-		AllowedMemberDomains: in.AllowedMemberDomains, DisableKeyCreation: in.DisableKeyCreation, DataAccessLogs: in.DataAccessLogs})
+		AllowedMemberDomains: in.AllowedMemberDomains, DisableKeyCreation: in.DisableKeyCreation, DataAccessLogs: in.DataAccessLogs,
+		OperatorLocations: in.OperatorLocations})
 }
