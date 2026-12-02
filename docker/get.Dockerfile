@@ -1,5 +1,6 @@
 # get.<domaine> : la CLI betorun pour tous (binaires + script d'installation),
-# servie par un Caddy minimal derrière le Caddy de prod (docker/get/Caddyfile).
+# servie par cmd/betorun-get (bibliothèque standard seule) derrière le Caddy
+# de prod. Image finale scratch : ce serveur, install.sh et les binaires.
 #
 #   docker build -f docker/get.Dockerfile --build-arg VERSION=v0.1.0 \
 #     --build-arg API_URL=https://api.example.com/kmanager/v1 .
@@ -27,16 +28,13 @@ RUN set -eu; out="/out/cli/${VERSION}"; mkdir -p "${out}"; \
     done; \
     (cd "${out}" && sha256sum betorun_* > SHA256SUMS); \
     printf '%s\n' "${VERSION}" > /out/cli/latest
+RUN go build -trimpath -ldflags "-s -w" -o /out/betorun-get ./cmd/betorun-get
 
-FROM caddy:2.10.2-alpine
-COPY docker/get/Caddyfile /etc/caddy/Caddyfile
+FROM scratch
+COPY --from=build /out/betorun-get /betorun-get
 COPY scripts/install.sh /srv/install.sh
 COPY --from=build /out/cli /srv/cli
-# Copie sans la capacité de fichier cap_net_bind_service de l'image officielle :
-# avec cap_drop ALL, le noyau refuse d'exécuter un binaire qui l'exige.
-RUN cp /usr/bin/caddy /usr/bin/caddy.tmp && mv /usr/bin/caddy.tmp /usr/bin/caddy
-# Caddy sans droits : ports > 1024, données et configuration en mémoire.
-ENV XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp
 USER 10001:10001
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s CMD wget -q -O /dev/null http://127.0.0.1:8080/cli/latest || exit 1
+HEALTHCHECK --interval=30s --timeout=5s CMD ["/betorun-get", "-healthcheck"]
+ENTRYPOINT ["/betorun-get"]
