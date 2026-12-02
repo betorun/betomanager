@@ -285,7 +285,7 @@ func (h *Controller) target(c *gin.Context, cat *Catalog, t *tools.Tool, p *tool
 
 // CardInput : une carte.
 type CardInput struct {
-	CardID uuid.UUID `path:"cardID" description:"Carte"`
+	CardID string `path:"cardID" validate:"uuid" description:"Carte"`
 }
 
 func (h *Controller) load(ctx context.Context, id uuid.UUID) (cardRow, error) {
@@ -312,7 +312,7 @@ func (h *Controller) Card(c *gin.Context, in *CardInput) (*CardView, error) {
 	if _, err := h.hasPerms(c.Request.Context(), p); err != nil {
 		return nil, err
 	}
-	row, err := h.load(c.Request.Context(), in.CardID)
+	row, err := h.load(c.Request.Context(), uuid.MustParse(in.CardID))
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +322,7 @@ func (h *Controller) Card(c *gin.Context, in *CardInput) (*CardView, error) {
 
 // ApproveInput : validation par la personne.
 type ApproveInput struct {
-	CardID uuid.UUID `path:"cardID" description:"Carte"`
+	CardID string `path:"cardID" validate:"uuid" description:"Carte"`
 }
 
 // Approve : la personne valide, avec SA session ; l'action est jouée une
@@ -470,8 +470,8 @@ func (h *Controller) release(ctx context.Context, id uuid.UUID) {
 
 // RejectInput : refus.
 type RejectInput struct {
-	CardID uuid.UUID `path:"cardID" description:"Carte"`
-	Note   string    `json:"note" validate:"max=500" description:"Raison du refus"`
+	CardID string `path:"cardID" validate:"uuid" description:"Carte"`
+	Note   string `json:"note" validate:"max=500" description:"Raison du refus"`
 }
 
 // Reject : refus, par la personne (session) ou relayé par l'Opérateur
@@ -499,7 +499,7 @@ func (h *Controller) Reject(c *gin.Context, in *RejectInput) (*CardView, error) 
 		return nil, err
 	}
 	if len(rows) == 0 {
-		if _, err := h.load(c.Request.Context(), in.CardID); err != nil {
+		if _, err := h.load(c.Request.Context(), uuid.MustParse(in.CardID)); err != nil {
 			return nil, err
 		}
 		return nil, betoerrors.New(betoerrors.CodeConflict, "this card has already been decided")

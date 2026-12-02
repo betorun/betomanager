@@ -73,9 +73,9 @@ func (ctrl *Controller) DeleteOperatorRole(c *gin.Context, in *OperatorRolePath)
 }
 
 type SetAttributesInput struct {
-	UserID     uuid.UUID `path:"userID" binding:"required"`
-	Location   string    `json:"location" description:"Pays de résidence, code ISO à deux lettres (ex. SN) ; vide : inconnu (refusé par les organisations qui limitent les pays)"`
-	Clearances []string  `json:"clearances" description:"Habilitations (20 au plus, minuscules, chiffres, . _ -), en entier"`
+	UserID     string   `path:"userID" validate:"uuid"`
+	Location   string   `json:"location" description:"Pays de résidence, code ISO à deux lettres (ex. SN) ; vide : inconnu (refusé par les organisations qui limitent les pays)"`
+	Clearances []string `json:"clearances" description:"Habilitations (20 au plus, minuscules, chiffres, . _ -), en entier"`
 }
 
 func (ctrl *Controller) SetAttributes(c *gin.Context, in *SetAttributesInput) (*iam.StaffMember, error) {
@@ -83,6 +83,6 @@ func (ctrl *Controller) SetAttributes(c *gin.Context, in *SetAttributesInput) (*
 	if err != nil {
 		return nil, err
 	}
-	m, err := ctrl.Staff.SetAttributes(c.Request.Context(), p, in.UserID, in.Location, in.Clearances)
+	m, err := ctrl.Staff.SetAttributes(c.Request.Context(), p, uuid.MustParse(in.UserID), in.Location, in.Clearances)
 	return &m, err
 }

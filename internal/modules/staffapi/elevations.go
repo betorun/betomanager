@@ -52,7 +52,7 @@ func (ctrl *Controller) Activate(c *gin.Context, in *ActivateElevationInput) (*i
 }
 
 type ElevationPath struct {
-	ElevationID uuid.UUID `path:"elevationID" binding:"required"`
+	ElevationID string `path:"elevationID" validate:"uuid"`
 }
 
 // Release : rendre son élévation avant le terme.
@@ -61,6 +61,6 @@ func (ctrl *Controller) Release(c *gin.Context, in *ElevationPath) (*iam.Elevati
 	if err != nil {
 		return nil, err
 	}
-	e, err := ctrl.Elevations.Release(c.Request.Context(), id, in.ElevationID)
+	e, err := ctrl.Elevations.Release(c.Request.Context(), id, uuid.MustParse(in.ElevationID))
 	return &e, err
 }

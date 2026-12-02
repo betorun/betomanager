@@ -170,7 +170,7 @@ func TestE2E_OperatorCustomerCards(t *testing.T) {
 		t.Fatalf("validation sans accès : %d %s", rec.Code, rec.Body)
 	}
 	c, _ = ginCtx("GET", "/", "", op, nil)
-	if got, _ := h.Card(c, &CardInput{CardID: card.ID}); got.Status != "proposed" {
+	if got, _ := h.Card(c, &CardInput{CardID: card.ID.String()}); got.Status != "proposed" {
 		t.Fatalf("après un refus de validation : %s", got.Status)
 	}
 
