@@ -87,7 +87,7 @@ func registerOperatorRoles() {
 	byService := map[string][]Permission{}
 	for _, p := range AllPermissions() {
 		info, _ := Info(p)
-		if !info.PlatformOnly || info.Deprecated || p == ClustersReport {
+		if !info.PlatformOnly || p == ClustersReport {
 			continue
 		}
 		all = append(all, p)

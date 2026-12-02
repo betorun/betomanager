@@ -158,9 +158,6 @@ func TestOperatorInheritance(t *testing.T) {
 	assert.False(t, f.allowed(t, gra, ClustersUpdate, ClusterName("gra-1")))
 	assert.False(t, f.allowed(t, gra, ClustersGet, ClusterName("dkr-1")))
 	assert.False(t, f.allowed(t, gra, ClustersGet, RegionName("eu-west-gra")))
-	// Les alias suivent aussi la hiérarchie.
-	assert.True(t, f.allowed(t, dakar, PlatformClustersManage, ClusterName("dkr-1")))
-	assert.False(t, f.allowed(t, dakar, PlatformClustersManage, ClusterName("gra-1")))
 }
 
 func TestOperatorInheritance_ClusterMoves(t *testing.T) {

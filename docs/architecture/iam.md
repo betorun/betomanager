@@ -130,14 +130,14 @@ workloads.variables.*   workloads.domains.*   workloads.builds.*   workloads.git
 workloads.registries.*
 databases.databases.list/get/create/delete/connect/import/reset
 iam.groups.*
-platform.clusters.*   platform.clusterKeys.*   platform.projects.setLimits   (dépréciés, voir ci-dessous)
+clusters.clusters.*   clusters.agentKeys.*   resourcemanager.projectQuotas.update   (plan exploitant, voir ci-dessous)
 ```
 
-**Plan exploitant ([ADR 0021](../adr/0021-personnel-et-roles-plateforme.md)).** Les permissions du personnel Bisorun sont nommées par le service qui possède le geste, jamais `platform.*` : `clusters.clusters.*`, `clusters.agentKeys.*`, `locations.regions.update`, `network.clusterEgress.update`, `compute.fleet.*`, `compute.customerVPS.*`, `billing.customerAccounts.get`, `billing.credits.grant`, `support.queue.*`, `status.incidents.*`, `operator.agent.use`… Chacune porte un garde-fou (`Guard`), un accès aux données (`DataAccess`) et, le cas échéant, `Irreversible`. Les anciens `platform.*` restent des **alias dépréciés** : un rôle ou une clé qui les détient reçoit leurs remplaçantes, et inversement ; aucune route ni aucun rôle prédéfini ne les utilise plus. Une famille `<service>.<ressource>` appartient à un seul plan.
+**Plan exploitant ([ADR 0021](../adr/0021-personnel-et-roles-plateforme.md)).** Les permissions du personnel Bisorun sont nommées par le service qui possède le geste, jamais `platform.*` : `clusters.clusters.*`, `clusters.agentKeys.*`, `locations.regions.update`, `network.clusterEgress.update`, `compute.fleet.*`, `compute.customerVPS.*`, `billing.customerAccounts.get`, `billing.credits.grant`, `support.queue.*`, `status.incidents.*`, `operator.agent.use`… Chacune porte un garde-fou (`Guard`), un accès aux données (`DataAccess`) et, le cas échéant, `Irreversible`. Les anciens `platform.*` ont été **retirés** le 2026-12-02 (ADR 0021 §11, étape 5) : la migration 000087 a remplacé, dans les clés restreintes, chaque ancien nom par toutes ses remplaçantes ; un ancien nom est désormais une permission inconnue. Une famille `<service>.<ressource>` appartient à un seul plan.
 
 - Le **catalogue** est un fichier Go unique (`internal/iam/permissions.go`), source de vérité, exporté pour la doc et l'UI.
 - **Chaque route déclare une permission** (`.Permission(iam.SitesDeploymentsCreate, resolver)`). Un test parcourt toutes les routes enregistrées et échoue si l'une n'en a pas (exceptions explicites et listées : login, health, edge…).
-- Une permission n'est **jamais supprimée** ni renommée une fois publiée (les rôles personnalisés des clients la référencent). Elle peut être dépréciée.
+- Une permission **client** n'est **jamais supprimée** ni renommée une fois publiée (les rôles personnalisés des clients la référencent). Elle peut être dépréciée. Seule exception : les anciens noms du plan exploitant, qui n'entraient dans aucun rôle client (ADR 0021 §11).
 
 ## 6. Rôles et policies
 
@@ -246,9 +246,9 @@ Les composants de la plateforme ont leurs propres SA, sans clé longue durée : 
 
 **Fait pour les clusters** (`internal/iam/clusteragents.go`, migration 000008) :
 
-- Un compte `cluster-agent` par cluster, rattaché à la plateforme (pas à un projet ; `service_accounts.project_id` XOR `cluster_id`), avec `roles/platform.clusterAgent` (seule permission : `platform.clusters.report`) sur `platform`.
+- Un compte `cluster-agent` par cluster, rattaché à la plateforme (pas à un projet ; `service_accounts.project_id` XOR `cluster_id`), avec `roles/platform.clusterAgent` (seule permission : `clusters.clusters.report`) sur `platform`.
 - Garde des routes du watcher (`ClusterAgent(ref)`) : l'appelant doit être **le compte du cluster visé** (`:clusterID` ou `cluster_id` du corps) **et** avoir la permission. Avant : n'importe quelle clé de cluster pouvait parler au nom de n'importe quel cluster.
-- Clés v2 `btr_live_…` restreintes à `platform.clusters.report`, 90 jours au plus. API staff : `POST/GET /admin/cluster-keys`, `POST /admin/cluster-keys/{keyID}/rotate` (`grace_days` 0–30, défaut 7, ou `immediate`), `DELETE /admin/cluster-keys/{keyID}`.
+- Clés v2 `btr_live_…` restreintes à `clusters.clusters.report`, 90 jours au plus. API staff : `POST/GET /admin/cluster-keys`, `POST /admin/cluster-keys/{keyID}/rotate` (`grace_days` 0–30, défaut 7, ou `immediate`), `DELETE /admin/cluster-keys/{keyID}`.
 - Migration : les clés `km_…` de cluster sont rattachées au compte de leur cluster et expirent sous 90 jours ; celles **sans `cluster_id` sont révoquées** (sans compte, elles agissaient comme l'administrateur qui les avait créées, sur toute l'API).
 - `ReconcilePlatformRoles` refuse `roles/platform.clusterAgent` (sinon la réconciliation effacerait les comptes système).
 - Phase B : clés asymétriques + STS pour supprimer le secret longue durée du watcher ; comptes système du worker Temporal et de l'edge.
@@ -356,7 +356,7 @@ Les rôles Keycloak `SUPER_ADMIN`/`ADMIN` ne donnent plus de contournement globa
 - Le staff a des **rôles de l'exploitant** explicites sur `platform` ou une ressource en dessous (rôles métier et par service, [ADR 0021](../adr/0021-personnel-et-roles-plateforme.md) §6), vérifiés par le même `iam.Check`.
   - Les **propriétaires** (`roles/platform.owner`) sont déclarés par la configuration (`iam.platform_owners` ; `iam.platform_admins`, l'ancien nom, reste lu), réconciliée toutes les 10 min : un e-mail retiré perd son rôle. `iam.platform_support` déclare aussi `roles/platform.support`.
   - Le reste de l'équipe est **invité depuis le back-office** (`/admin/staff`, ADR 0021 §8) ; la réconciliation ne touche jamais à ces rôles-là.
-- `roles/platform.admin` porte les clés de cluster (`clusters.agentKeys.*`) et `resourcemanager.projectQuotas.update` (ancien `platform.projects.setLimits`) : `PATCH /admin/projects/{id}/limits` (CPU, mémoire, stockage ; sensible). Un client ne choisit pas ses limites : un projet naît avec les valeurs par défaut, seul le staff les change.
+- `roles/platform.admin` porte les clés de cluster (`clusters.agentKeys.*`) et `resourcemanager.projectQuotas.update` : `PATCH /admin/projects/{id}/limits` (CPU, mémoire, stockage ; sensible). Un client ne choisit pas ses limites : un projet naît avec les valeurs par défaut, seul le staff les change.
 - Accéder aux données d'un client exige une **justification** (ticket) et produit une entrée d'audit **visible par le client** (équivalent « Access Transparency » de Google).
 - **Accès d'assistance** (fait, [ADR 0017](../adr/0017-acces-assistance.md), [module](../modules/assistance.md)) : pour agir chez un client, une personne nommée reçoit une liaison temporaire `roles/support.assistant` sur l'organisation (rôle réservé, lecture et actions réversibles). Le client accorde depuis un ticket (4 h par défaut, 24 h au plus), refuse ou retire d'un clic. Ses politiques de refus s'appliquent.
 - Accès d'urgence (*break-glass*) : même mécanisme, sans l'accord du client, 1 h au plus ; administrateurs seulement, double authentification, propriétaires prévenus immédiatement.

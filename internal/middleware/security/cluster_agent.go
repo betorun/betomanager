@@ -40,7 +40,7 @@ func ClusterJSONBody(field string) ClusterRef {
 
 // RequireClusterAgent : route du watcher. L'appelant doit être le compte de
 // service système du cluster visé (iam.md §7.4) ET avoir
-// platform.clusters.report : la clé d'un cluster ne peut ni parler au nom
+// clusters.clusters.report : la clé d'un cluster ne peut ni parler au nom
 // d'un autre cluster, ni servir à autre chose.
 func (m *MiddlewareManager) RequireClusterAgent(ref ClusterRef) gin.HandlerFunc {
 	permission := m.Require(iam.ClustersReport, PlatformResource)

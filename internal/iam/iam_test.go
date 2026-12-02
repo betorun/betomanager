@@ -200,16 +200,16 @@ func TestEngine_ConditionExpiry(t *testing.T) {
 func TestEngine_PlatformRolesOnlyOnPlatform(t *testing.T) {
 	f := newFixture()
 	f.grant(OrganizationName(f.org), "roles/platform.admin", f.alice) // mauvais endroit
-	assert.False(t, f.allowed(t, f.alice, PlatformClustersList, Platform))
+	assert.False(t, f.allowed(t, f.alice, ClustersList, Platform))
 
 	f.grant(Platform, "roles/platform.support", f.staff)
-	assert.True(t, f.allowed(t, f.staff, PlatformClustersList, Platform))
-	assert.False(t, f.allowed(t, f.staff, PlatformClusterKeysCreate, Platform))
+	assert.True(t, f.allowed(t, f.staff, ClustersList, Platform))
+	assert.False(t, f.allowed(t, f.staff, ClusterAgentKeysCreate, Platform))
 	assert.False(t, f.allowed(t, f.staff, ProjectsGet, ProjectName(f.project)),
 		"le staff n'a aucun accès implicite aux projets clients")
 
 	f.grant(Platform, "roles/owner", f.alice)
-	assert.False(t, f.allowed(t, f.alice, PlatformClustersList, Platform),
+	assert.False(t, f.allowed(t, f.alice, ClustersList, Platform),
 		"une permission plateforme ne s'obtient que par un rôle plateforme")
 }
 

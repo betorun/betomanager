@@ -26,8 +26,6 @@ func TestRoutes_PermissionPlanes(t *testing.T) {
 		switch {
 		case !ok:
 			problems = append(problems, fmt.Sprintf("%s : permission inconnue %s", key, p))
-		case info.Deprecated:
-			problems = append(problems, fmt.Sprintf("%s : ancien nom %s (remplacé par %v)", key, p, iam.Replacements(p)))
 		case isAdmin(full) && !info.PlatformOnly:
 			problems = append(problems, fmt.Sprintf("%s : route de l'exploitant sur une permission client %s", key, p))
 		case !isAdmin(full) && info.PlatformOnly:

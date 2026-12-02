@@ -61,7 +61,7 @@ func TestBusinessRoles_Separation(t *testing.T) {
 	has := func(role string, p Permission) bool { r, _ := LookupRole(role); return r.has(p) }
 	assert.False(t, has(RolePlatformPricing, BillingCreditsGrant), "qui fixe les prix ne crédite pas")
 	assert.False(t, has(RolePlatformBilling, BillingPriceCatalogsUpdate), "qui crédite ne fixe pas les prix")
-	for _, p := range operatorPerms(false) {
+	for _, p := range operatorPerms() {
 		if p.Service() != "iam" && p.Service() != "logging" {
 			assert.False(t, has(RolePlatformSecurityAdmin, p), "le responsable des accès n'opère rien : %s", p)
 		}
@@ -90,7 +90,7 @@ func TestBusinessRoles_Separation(t *testing.T) {
 func TestOwnerRole_Everything(t *testing.T) {
 	owner, ok := LookupRole(RolePlatformOwner)
 	require.True(t, ok)
-	for _, p := range operatorPerms(false) {
+	for _, p := range operatorPerms() {
 		assert.Equal(t, p != ClustersReport, owner.has(p), p)
 	}
 	assert.False(t, StaffAssignable(RolePlatformOwner))
@@ -136,7 +136,7 @@ func TestServiceRoles(t *testing.T) {
 
 // Chaque service de l'exploitant a un nom affiché.
 func TestOperatorServices_Titled(t *testing.T) {
-	for _, p := range operatorPerms(false) {
+	for _, p := range operatorPerms() {
 		assert.NotEmpty(t, OperatorServiceTitle(p.Service()), "service %s sans nom (operatorServiceTitles)", p.Service())
 	}
 }

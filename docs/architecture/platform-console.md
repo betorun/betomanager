@@ -15,7 +15,7 @@ deux déploiements.
 
 - Le tri se fait sur le groupe de premier niveau (`ServedIn`,
   `internal/infrastructure/router/wrapper.go`). Les routes des watchers
-  (`platform.clusters.report`) restent dans `server` : les clusters rendent
+  (`clusters.clusters.report`) restent dans `server` : les clusters rendent
   compte à l'API des clients.
 - Le Copilot n'est pas monté en `platform` (ses outils viennent des routes des clients).
 - Garde-fous (tests `platform_mode_test.go`) : toute route qui exige une

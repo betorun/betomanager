@@ -109,11 +109,11 @@ func (g guards) PersonWithRecentMFA() Access {
 }
 
 // ClusterAgent : watcher d'un cluster : compte de service système du cluster
-// visé par la requête, avec platform.clusters.report (iam.md §7.4).
+// visé par la requête, avec clusters.clusters.report (iam.md §7.4).
 func (g guards) ClusterAgent(ref security.ClusterRef) Access {
 	return Access{kind: accessClusterAgent, permission: iam.ClustersReport,
 		guard:   g.mw.RequireClusterAgent(ref),
-		summary: "agent du cluster visé (compte de service système), permission IAM `platform.clusters.report`"}
+		summary: "agent du cluster visé (compte de service système), permission IAM `clusters.clusters.report`"}
 }
 
 // then : la garde, puis check (exécuté seulement si la garde laisse passer).

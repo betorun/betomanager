@@ -21,7 +21,7 @@ type Role struct {
 
 func (r Role) has(p Permission) bool {
 	for _, x := range r.Permissions {
-		if covers(x, p) {
+		if x == p {
 			return true
 		}
 	}

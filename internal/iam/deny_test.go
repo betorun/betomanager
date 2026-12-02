@@ -86,7 +86,7 @@ func TestDeny_ExpiredConditionAndPlatformStaff(t *testing.T) {
 	}
 	f.engine.Invalidate(AllUsers)
 	assert.True(t, f.allowed(t, f.alice, ProjectsDelete, ProjectName(f.project)), "politique expirée")
-	assert.True(t, f.allowed(t, f.staff, PlatformProjectsSetLimits, Platform), "un accès accordé sur platform n'est pas concerné")
+	assert.True(t, f.allowed(t, f.staff, ProjectQuotasUpdate, Platform), "un accès accordé sur platform n'est pas concerné")
 }
 
 func TestDeny_FreshnessAndInvalidation(t *testing.T) {

@@ -12,8 +12,8 @@ package iam
 //   - chaque permission déclare son garde-fou et son accès aux données ;
 //   - une fois publiés, ces noms sont figés comme ceux des clients.
 //
-// Les anciens noms "platform.*" restent des alias dépréciés (operatorAliases)
-// le temps que la console et l'application mobile passent aux nouveaux.
+// Les anciens noms "platform.*" ont été retirés (ADR 0021 §11) ; la
+// migration 000087 a réécrit les clés restreintes qui les portaient.
 
 const (
 	// clusters : registre des clusters et comptes système de leurs watchers.
@@ -190,44 +190,6 @@ var operatorCatalog = map[Permission]PermissionInfo{
 	LoggingPlatformAuditLogsRead: {Title: "Lire le journal d'audit de toute la plateforme", Guard: GuardNone, DataAccess: DataAccessMetadata},
 }
 
-// operatorAliases : anciens noms "platform.*" (dépréciés) → permissions qui
-// les remplacent. Un ancien nom est accordé si l'une de ses remplaçantes
-// l'est : la console et les clés restreintes à un ancien nom gardent
-// exactement leurs droits pendant la migration (ADR 0021 §11).
-var operatorAliases = map[Permission][]Permission{
-	PlatformClustersList:   {ClustersList, ClustersGet, ClustersCheck},
-	PlatformClustersManage: {ClustersCreate, ClustersUpdate, ClustersDelete, ClustersSetCredentials, LocationsRegionsUpdate, NetworkClusterEgressUpdate},
-	PlatformClustersReport: {ClustersReport},
-
-	PlatformClusterKeysList:   {ClusterAgentKeysList},
-	PlatformClusterKeysCreate: {ClusterAgentKeysCreate},
-	PlatformClusterKeysRotate: {ClusterAgentKeysRotate},
-	PlatformClusterKeysRevoke: {ClusterAgentKeysRevoke},
-
-	PlatformProjectsSetLimits: {ProjectQuotasUpdate, ProjectAddonsUpdate, OrganizationQuotasUpdate},
-
-	PlatformBillingCatalogsGet:    {BillingPriceCatalogsGet},
-	PlatformBillingCatalogsUpdate: {BillingPriceCatalogsUpdate},
-	PlatformBillingAccountsGet:    {BillingCustomerAccountsGet},
-	PlatformBillingAccountsUpdate: {BillingCustomerPaymentsRecord, BillingCreditsGrant, BillingAdjustmentsCreate, BillingPaymentTermsUpdate, BillingCustomerPlansUpdate},
-
-	PlatformMailSuppressionsManage: {MailSuppressionsUpdate},
-
-	PlatformComputeGet:    {ComputeFleetGet},
-	PlatformComputeManage: {ComputeFleetReconcile, ComputeProviderMailsUpdate, ComputeCustomerVPSSuspend, ComputeCustomerVPSResume, ComputeCustomerVPSSetSMTP, ComputeCustomerVPSUnblockSpam, ComputeCustomerVPSAttach, ComputeCustomerVPSTerminate, ComputeQuotasUpdate},
-
-	PlatformLegalManage:  {LegalDocumentsUpdate},
-	PlatformStatusManage: {StatusIncidentsManage},
-	PlatformStatusGet:    {StatusIncidentsGet},
-
-	PlatformSupportManage: {SupportQueueManage, SupportMacrosUpdate},
-	PlatformSupportGet:    {SupportQueueGet},
-
-	PlatformOperatorUse:          {OperatorAgentUse},
-	PlatformAssistanceRequest:    {SupportAssistanceRequest},
-	PlatformAssistanceBreakglass: {SupportAssistanceBreakglass},
-}
-
 func init() {
 	for p, info := range operatorCatalog {
 		if _, dup := catalog[p]; dup {
@@ -236,40 +198,6 @@ func init() {
 		info.PlatformOnly = true
 		catalog[p] = info
 	}
-	for old := range operatorAliases {
-		info, ok := catalog[old]
-		if !ok {
-			panic("iam: alias inconnu : " + string(old))
-		}
-		info.Deprecated = true
-		catalog[old] = info
-	}
 	// Les rôles de l'exploitant se composent à partir du catalogue complet.
 	registerOperatorRoles()
-}
-
-// Replacements : permissions qui remplacent un ancien nom déprécié ; nil si
-// p n'est pas un alias.
-func Replacements(p Permission) []Permission {
-	return operatorAliases[p]
-}
-
-// covers : la permission accordée granted vaut-elle pour wanted ? Égalité,
-// ou wanted est un ancien nom que granted remplace, ou granted est un ancien
-// nom (clé restreinte avant la migration) dont wanted est une remplaçante.
-func covers(granted, wanted Permission) bool {
-	if granted == wanted {
-		return true
-	}
-	for _, r := range operatorAliases[wanted] {
-		if r == granted {
-			return true
-		}
-	}
-	for _, r := range operatorAliases[granted] {
-		if r == wanted {
-			return true
-		}
-	}
-	return false
 }

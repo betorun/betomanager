@@ -52,7 +52,7 @@ type Capability string
 
 const (
 	// CapInfrastructure : chemin de secours (nœuds, clusters) :
-	// platform.clusters.manage.
+	// clusters.clusters.update.
 	CapInfrastructure Capability = "infrastructure"
 	// CapAPI : l'API décide (droits de la route, à la validation) ; il
 	// faut seulement une session du chemin normal (pas de secours).

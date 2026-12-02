@@ -53,7 +53,7 @@ supprimer.
 9. **Aucun montant dans le code.** Les grilles de prix vivent en base
    (`billing_catalogs`), une par monnaie, et l'équipe de la plateforme les
    modifie depuis l'administration (`PUT /admin/billing/catalogs/:currency`,
-   droit `platform.billingCatalogs.update`, double authentification récente).
+   droit `billing.priceCatalogs.update`, double authentification récente).
    Chaque modification crée une version ; la plus récente s'applique dès le
    relevé suivant. Chaque ligne d'usage garde la version et le prix appliqués :
    changer la grille ne réécrit jamais le passé. Une grille est validée avant

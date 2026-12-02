@@ -11,11 +11,11 @@ import (
 // Règles du plan exploitant (ADR 0021) : elles tiennent pour tout service
 // ajouté plus tard (Mail, LLM, clouds privés…), sans exception implicite.
 
-func operatorPerms(withDeprecated bool) []Permission {
+func operatorPerms() []Permission {
 	var out []Permission
 	for _, p := range AllPermissions() {
 		info, _ := Info(p)
-		if info.PlatformOnly && (withDeprecated || !info.Deprecated) {
+		if info.PlatformOnly {
 			out = append(out, p)
 		}
 	}
@@ -25,7 +25,7 @@ func operatorPerms(withDeprecated bool) []Permission {
 // Chaque permission de l'exploitant déclare son garde-fou et son accès aux
 // données ; aucune n'entre dans un rôle personnalisé de client.
 func TestOperatorPermissions_FullyClassified(t *testing.T) {
-	ops := operatorPerms(false)
+	ops := operatorPerms()
 	require.NotEmpty(t, ops)
 	for _, p := range ops {
 		info, _ := Info(p)
@@ -47,7 +47,7 @@ func TestOperatorPermissions_FullyClassified(t *testing.T) {
 // figée ici : en ajouter une est une décision visible à la revue.
 func TestOperatorPermissions_ContentAccess(t *testing.T) {
 	var byRequest []string
-	for _, p := range operatorPerms(false) {
+	for _, p := range operatorPerms() {
 		info, _ := Info(p)
 		if info.DataAccess != DataAccessContent {
 			assert.False(t, info.ContentByRequest, "%s : exception sans accès au contenu", p)
@@ -70,9 +70,6 @@ func TestPermissionFamilies_OnePlane(t *testing.T) {
 	owner := map[string]Permission{}
 	for _, p := range AllPermissions() {
 		info, _ := Info(p)
-		if info.Deprecated {
-			continue
-		}
 		f := p.Family()
 		if prev, ok := plane[f]; ok {
 			assert.Equal(t, prev, info.Plane(), "%s et %s : même famille %s dans deux plans", owner[f], p, f)
@@ -82,14 +79,12 @@ func TestPermissionFamilies_OnePlane(t *testing.T) {
 	}
 }
 
-// Étanchéité des rôles : un rôle est d'un seul plan ; aucun rôle ne
-// contient un ancien nom.
-func TestRoles_OnePlaneNoDeprecated(t *testing.T) {
+// Étanchéité des rôles : un rôle est d'un seul plan.
+func TestRoles_OnePlane(t *testing.T) {
 	for _, r := range predefinedRoles {
 		for _, p := range r.Permissions {
 			info, ok := Info(p)
 			require.True(t, ok, "%s : %s inconnue", r.Name, p)
-			assert.False(t, info.Deprecated, "%s contient l'ancien nom %s", r.Name, p)
 			assert.Equal(t, r.PlatformOnly, info.PlatformOnly, "%s (%v) contient %s d'un autre plan", r.Name, r.PlatformOnly, p)
 		}
 	}
@@ -98,7 +93,7 @@ func TestRoles_OnePlaneNoDeprecated(t *testing.T) {
 // Chaque permission de l'exploitant est tenue par au moins un rôle : un geste
 // sans rôle serait réservé à personne, ou ajouté plus tard sans décision.
 func TestOperatorPermissions_Covered(t *testing.T) {
-	for _, p := range operatorPerms(false) {
+	for _, p := range operatorPerms() {
 		found := false
 		for _, r := range predefinedRoles {
 			if r.PlatformOnly && containsExact(r.Permissions, p) {
@@ -110,56 +105,31 @@ func TestOperatorPermissions_Covered(t *testing.T) {
 	}
 }
 
-// Alias : chaque ancien nom a des remplaçantes connues, actuelles, du même plan.
-func TestOperatorAliases(t *testing.T) {
-	for _, p := range operatorPerms(true) {
-		info, _ := Info(p)
-		if !info.Deprecated {
-			assert.Empty(t, Replacements(p), "%s : remplacée alors qu'elle n'est pas dépréciée", p)
-			continue
-		}
-		repl := Replacements(p)
-		require.NotEmpty(t, repl, "%s : dépréciée sans remplaçante", p)
-		for _, r := range repl {
-			ri, ok := Info(r)
-			require.True(t, ok, "%s → %s inconnue", p, r)
-			assert.False(t, ri.Deprecated, "%s → %s dépréciée", p, r)
-			assert.True(t, ri.PlatformOnly, "%s → %s hors du plan exploitant", p, r)
-		}
+// Les anciens noms "platform.*" sont retirés (ADR 0021 §11) : aucune
+// permission n'a plus le service platform, et une clé ne vaut que pour les
+// noms exacts qu'elle liste.
+func TestOperatorAliases_Removed(t *testing.T) {
+	for _, p := range AllPermissions() {
+		assert.NotEqual(t, "platform", p.Service(), "%s : ancien nom encore au catalogue", p)
 	}
+	_, known := Info(Permission("platform.clusters.report"))
+	assert.False(t, known)
+
+	k := KeyRestrictions{Permissions: []Permission{ClustersReport}}
+	assert.True(t, k.Allows(ClustersReport, Platform))
+	assert.False(t, k.Allows(ClustersList, Platform))
+	assert.Error(t, KeyRestrictions{Permissions: []Permission{"platform.clusters.report"}}.validate(),
+		"un ancien nom n'est plus accepté dans une clé")
 }
 
-// Le découpage ne change aucun droit (ADR 0021 §11, étape 1) : vu avec les
-// anciens noms, l'ancien administrateur garde exactement ce qu'il avait. Le
-// support suit la définition du N1 depuis le lot 3 (operator_roles_test.go).
-func TestOperatorRoles_Parity(t *testing.T) {
+// Le compte rendu d'un watcher reste aux comptes système.
+func TestClustersReport_SystemOnly(t *testing.T) {
 	admin, ok := LookupRole(RolePlatformAdmin)
 	require.True(t, ok)
-	for _, p := range operatorPerms(true) {
-		info, _ := Info(p)
-		if info.Deprecated && p != PlatformClustersReport {
-			assert.True(t, admin.has(p), "roles/platform.admin a perdu %s", p)
-		}
-	}
-	assert.False(t, admin.has(PlatformClustersReport), "le compte rendu d'un watcher reste aux comptes système")
-
+	assert.False(t, admin.has(ClustersReport))
 	agent, ok := LookupRole(RoleClusterAgent)
 	require.True(t, ok)
-	assert.True(t, agent.has(PlatformClustersReport))
-}
-
-// Une clé restreinte à un ancien nom (watchers enrôlés avant le découpage)
-// garde exactement ses droits, et rien de plus.
-func TestKeyRestrictions_DeprecatedName(t *testing.T) {
-	k := KeyRestrictions{Permissions: []Permission{PlatformClustersReport}}
-	assert.True(t, k.Allows(ClustersReport, Platform))
-	assert.True(t, k.Allows(PlatformClustersReport, Platform))
-	assert.False(t, k.Allows(ClustersList, Platform))
-
-	nk := KeyRestrictions{Permissions: []Permission{ClustersReport}}
-	assert.True(t, nk.Allows(ClustersReport, Platform))
-	assert.True(t, nk.Allows(PlatformClustersReport, Platform))
-	assert.False(t, nk.Allows(PlatformClustersList, Platform))
+	assert.True(t, agent.has(ClustersReport))
 }
 
 func containsExact(list []Permission, p Permission) bool {

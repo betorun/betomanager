@@ -378,8 +378,8 @@ prix. Emplacements autorisés : `gra`, `rbx`, `sbg` ; images : `ubuntu-24.04`,
 | Méthode | Chemin | Droit |
 |---|---|---|
 | GET | `/organizations/:id/compute/offers` | `billing.accounts.get` |
-| GET | `/admin/compute/offers` | `platform.billingCatalogs.get` |
-| PUT | `/admin/compute/offers/:code` | `platform.billingCatalogs.update` |
+| GET | `/admin/compute/offers` | `billing.priceCatalogs.get` |
+| PUT | `/admin/compute/offers/:code` | `billing.priceCatalogs.update` |
 | GET | `/organizations/:id/compute/vps` | `compute.vps.list` |
 | GET | `/organizations/:id/compute/vps/:vpsID` | `compute.vps.get` |
 | POST | `/organizations/:id/compute/vps` | `billing.payments.create` |
@@ -389,14 +389,14 @@ prix. Emplacements autorisés : `gra`, `rbx`, `sbg` ; images : `ubuntu-24.04`,
 | POST | `/organizations/:id/compute/vps/:vpsID/reinstall` | `compute.vps.reinstall` |
 | PUT | `/organizations/:id/compute/vps/:vpsID/reverse` | `compute.vps.network` |
 | POST | `/organizations/:id/compute/vps/:vpsID/terminate` | `compute.vps.delete` |
-| POST | `/admin/compute/vps/:vpsID/spam/unblock` | `platform.compute.manage` |
-| PUT | `/admin/compute/vps/:vpsID/smtp` | `platform.compute.manage` |
-| POST | `/admin/compute/mailbox-check` | `platform.compute.manage` |
-| GET, PUT | `/admin/compute/limits` | `platform.compute.get` / `.manage` |
-| GET, PUT | `/admin/compute/organizations/:id/limits` | `platform.compute.get` / `.manage` |
-| POST | `/admin/compute/vps/:vpsID/abuse/suspend` · `/abuse/resume` · `/terminate` · `/attach` | `platform.compute.manage` |
-| GET | `/admin/compute/provider-mails` | `platform.compute.get` |
-| POST | `/admin/compute/provider-mails/:mailID/handled` | `platform.compute.manage` |
+| POST | `/admin/compute/vps/:vpsID/spam/unblock` | `compute.customerVps.unblockSpam` |
+| PUT | `/admin/compute/vps/:vpsID/smtp` | `compute.customerVps.setSmtp` |
+| POST | `/admin/compute/mailbox-check` | `compute.fleet.reconcile` |
+| GET, PUT | `/admin/compute/limits` | `compute.fleet.get` / `compute.quotas.update` |
+| GET, PUT | `/admin/compute/organizations/:id/limits` | `compute.fleet.get` / `compute.quotas.update` |
+| POST | `/admin/compute/vps/:vpsID/abuse/suspend` · `/abuse/resume` · `/terminate` · `/attach` | `compute.customerVps.suspend` · `.resume` · `.terminate` · `.attach` |
+| GET | `/admin/compute/provider-mails` | `compute.fleet.get` |
+| POST | `/admin/compute/provider-mails/:mailID/handled` | `compute.providerMails.update` |
 | POST | `/organizations/:id/compute/vps/:vpsID/rescue` | `compute.vps.rescue` |
 | POST | `/organizations/:id/compute/vps/:vpsID/rescue/exit` | `compute.vps.rescue` |
 | POST | `/organizations/:id/compute/vps/:vpsID/rescue/password` | `compute.vps.rescue` |
@@ -407,10 +407,10 @@ prix. Emplacements autorisés : `gra`, `rbx`, `sbg` ; images : `ubuntu-24.04`,
 | POST | `/organizations/:id/compute/vps/:vpsID/snapshot/revert` | `compute.vps.restore` |
 | POST | `/organizations/:id/compute/vps/:vpsID/snapshot/subscribe` | `billing.payments.create` |
 | POST | `/organizations/:id/compute/vps/:vpsID/snapshot/unsubscribe` | `billing.payments.create` |
-| GET | `/admin/compute/vps` | `platform.compute.get` |
-| POST | `/admin/compute/reconcile` | `platform.compute.manage` |
-| POST | `/admin/compute/ping` | `platform.compute.manage` |
-| GET | `/admin/compute/requests/:requestID` | `platform.compute.get` |
+| GET | `/admin/compute/vps` | `compute.fleet.get` |
+| POST | `/admin/compute/reconcile` | `compute.fleet.reconcile` |
+| POST | `/admin/compute/ping` | `compute.fleet.reconcile` |
+| GET | `/admin/compute/requests/:requestID` | `compute.fleet.get` |
 
 `POST /admin/compute/ping` dépose une demande `compute.ping` : elle traverse
 toute la chaîne (outbox → relais → Temporal → mode compute → `done`) sans

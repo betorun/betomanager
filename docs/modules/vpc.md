@@ -174,7 +174,7 @@ Configuration :
 | `GET` | `/projects/:id/network/vpc` | `compute.vps.get` | Plage, VPS rattachés (adresse, nom `.internal`, état, `connected` vu par le réseau, dernier contact). Outil Copilot `get_project_vpc`. |
 | `POST` | `/organizations/:id/compute/vps/:vpsID/vpc` | `compute.vps.network` (sur le projet du VPS) | Rattacher ; `enrollment` (`token`, `expires_at`, `command` à lancer en root) seulement si le VPS doit s'inscrire. Copilot : renvoi vers l'écran (jeton montré une fois). |
 | `DELETE` | `/organizations/:id/compute/vps/:vpsID/vpc` | `compute.vps.network` | Détacher (`204`). |
-| `GET` | `/admin/vpc/traffic?month=AAAA-MM` | `platform.compute.get` | Trafic du réseau privé par projet sur un mois (mois en cours par défaut) : projet, organisation, `from_vps_bytes`, `to_vps_bytes`, totaux. Mesure seulement. Outil de l'Opérateur `get_private_network_traffic`. |
+| `GET` | `/admin/vpc/traffic?month=AAAA-MM` | `compute.fleet.get` | Trafic du réseau privé par projet sur un mois (mois en cours par défaut) : projet, organisation, `from_vps_bytes`, `to_vps_bytes`, totaux. Mesure seulement. Outil de l'Opérateur `get_private_network_traffic`. |
 | `POST` | `/vpc/enroll` | publique (jeton d'inscription) | Inscription par le VPS ; route interne, hors de la doc publique. |
 | `GET` | `/vpc/enroll.sh` | publique | Script d'inscription, sans jeton (donné en argument) ; `404` sans mise en œuvre qui en a besoin. Route interne. |
 

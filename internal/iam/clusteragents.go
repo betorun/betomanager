@@ -139,7 +139,7 @@ type CreateClusterKeyRequest struct {
 }
 
 // CreateKey : crée au besoin le compte système du cluster, puis une clé
-// limitée à platform.clusters.report.
+// limitée à clusters.clusters.report.
 func (a *ClusterAgents) CreateKey(ctx context.Context, caller Principal, req CreateClusterKeyRequest) (*CreatedClusterKey, error) {
 	clusterID := strings.TrimSpace(req.ClusterID)
 	if !clusterIDRe.MatchString(clusterID) {

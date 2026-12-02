@@ -131,7 +131,7 @@ L'attribut l'impose. Ce n'est plus le câblage de chaque route qui doit y penser
 
 ### 5. Les permissions de l'exploitant, renommées par service
 
-Les permissions `platform.*` sont renommées dans le service qui les possède. L'ancien nom reste un alias pendant la migration (§11).
+Les permissions `platform.*` sont renommées dans le service qui les possède. L'ancien nom est resté un alias pendant la migration ; les alias sont retirés depuis le 2026-12-02 (§11, étape 5). Le tableau ci-dessous garde la correspondance pour l'historique.
 
 Colonnes : **S** sensible ; **G** garde-fou (`É` élévation, `2` validation à deux, `2>` au-delà d'un seuil) ; **D** accès aux données (`c` contenu).
 
@@ -353,6 +353,7 @@ Une condition illisible fait toujours **refuser** (échec fermé, comme aujourd'
 3. **Annuaire.** `iam.platform_admins` devient la liste des propriétaires ; `iam.platform_support` est repris dans l'annuaire avec `roles/platform.support`.
 4. **Garde-fous**, dans l'ordre : MFA, puis élévation, puis validation à deux. Chacun passe d'abord une semaine en mode « avertir seulement » : le journal note ce qui aurait été refusé.
 5. **Nettoyage.** Les alias `platform.*` et `roles/platform.admin` disparaissent. Les noms de §5 sont alors **figés**.
+   - *Fait le 2026-12-02 pour les alias* : la console n'utilise plus que les noms par service, un geste par permission ; la migration 000087 réécrit les clés restreintes à un ancien nom (chaque ancien nom → toutes ses remplaçantes, les droits ne changent pas). `roles/platform.admin` reste jusqu'à ce que l'annuaire n'en ait plus besoin.
 
 ### 12. Interfaces
 

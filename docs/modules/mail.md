@@ -59,7 +59,7 @@ Webhook, « Signed Event Webhook ») ; vide : webhook désactivé (404). Dans
 SendGrid, cocher au moins Bounced, Dropped et Spam Reports, URL
 `https://<api>/kmanager/v1/mail/webhooks/sendgrid`.
 
-**Équipe** (`platform.mailSuppressions.manage`, rôle `roles/platform.admin`) :
+**Équipe** (`mail.suppressions.update`, rôle `roles/platform.admin`) :
 
 | Méthode | Chemin | Description |
 |---|---|---|
