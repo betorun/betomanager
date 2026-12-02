@@ -82,6 +82,8 @@ projects/{project}/serviceAccounts/{sa}/keys/{key}
 - `{…}` = **UUID** interne, immuable. Les noms lisibles (`sunupay-prod`) sont des attributs modifiables, jamais des identifiants.
 - L'ascendance (projet → organisation) est stockée et mise en cache : la vérification d'une permission sur `projects/X/sites/Y` remonte `projects/X` puis `organizations/O` puis `platform`.
 
+**Plan exploitant (ADR 0021 §2).** Sous `platform` : `platform/regions/{code}`, `platform/clusters/{clusterID}` (parent résolu : sa région), `platform/privateClouds/{id}` et `platform/privateClouds/{id}/regions/{code}`. L'héritage descend de `platform`, **sauf** dans un cloud privé : sa racine est une frontière, `platform` n'y donne aucun droit. Rôles de l'exploitant et rôles clients ne se croisent jamais : chacun n'agit que dans son plan.
+
 ## 4. Principals
 
 | Principal | Format | Usage |

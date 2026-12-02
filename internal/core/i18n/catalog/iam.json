@@ -24,6 +24,10 @@
   "en": "%w: role %q cannot be granted on %s"
  },
  {
+  "fr": "%s : le rôle sur mesure %s ne peut pas être accordé sur %s",
+  "en": "%w: custom role %q cannot be granted on %s"
+ },
+ {
   "fr": "%s : permission inconnue %s",
   "en": "%w: unknown permission %q"
  },

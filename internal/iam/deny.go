@@ -152,7 +152,7 @@ func (e *Engine) denyPolicies(ctx context.Context, ancestry []ResourceName, forc
 	var missing []ResourceName
 	e.mu.Lock()
 	for _, r := range ancestry {
-		if r == Platform {
+		if r.IsOperator() {
 			continue
 		}
 		if c, ok := e.denies[r]; ok && !force && now.Before(c.expires) {
@@ -191,7 +191,7 @@ func (e *Engine) denyPolicies(ctx context.Context, ancestry []ResourceName, forc
 func applyDenies(out []Decision, perms []Permission, denies []DenyPolicy, principals []Principal, now time.Time) bool {
 	hit := false
 	for i, perm := range perms {
-		if !out[i].Allowed || out[i].Resource == Platform {
+		if !out[i].Allowed || out[i].Resource.IsOperator() {
 			continue
 		}
 		if d := firstDeny(denies, principals, perm, now); d != nil {

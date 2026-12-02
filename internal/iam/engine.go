@@ -35,6 +35,14 @@ type GroupResolver interface {
 	GroupsOf(ctx context.Context, p Principal) ([]Principal, error)
 }
 
+// ClusterResolver : parent d'un cluster dans la hiérarchie de l'exploitant
+// (platform, une région ou une région de cloud privé) ; platform pour un
+// cluster inconnu ou sans région. Optionnel : sans lui, tout cluster est
+// rattaché à platform.
+type ClusterResolver interface {
+	ClusterParent(ctx context.Context, clusterID string) (ResourceName, error)
+}
+
 // CustomRoleResolver : rôles personnalisés existants parmi names (optionnel).
 type CustomRoleResolver interface {
 	CustomRoles(ctx context.Context, names []string) (map[string]Role, error)
@@ -65,7 +73,13 @@ type Engine struct {
 	mu       sync.Mutex
 	bindings map[Principal]cachedBindings
 	orgs     map[uuid.UUID]cachedOrg
+	clusters map[string]cachedParent
 	denies   map[ResourceName]cachedDenies
+}
+
+type cachedParent struct {
+	parent  ResourceName
+	expires time.Time
 }
 
 type cachedBindings struct {
@@ -102,6 +116,7 @@ func NewEngine(store Store, cacheTTL time.Duration) *Engine {
 		now:      time.Now,
 		bindings: map[Principal]cachedBindings{},
 		orgs:     map[uuid.UUID]cachedOrg{},
+		clusters: map[string]cachedParent{},
 		denies:   map[ResourceName]cachedDenies{},
 	}
 }
@@ -111,10 +126,10 @@ func (e *Engine) Ancestry(ctx context.Context, r ResourceName) ([]ResourceName, 
 	if err := r.Validate(); err != nil {
 		return nil, err
 	}
-	out := r.localAncestry()
-	if r == Platform {
-		return out, nil
+	if r.IsOperator() {
+		return e.operatorAncestry(ctx, r)
 	}
+	out := r.localAncestry()
 	if projectID, ok := r.Project(); ok {
 		orgID, err := e.projectOrganization(ctx, projectID)
 		if err != nil {
@@ -206,7 +221,7 @@ func decide(c cachedBindings, ancestry []ResourceName, perm Permission, now time
 	byResource := c.byResource
 	info, _ := Info(perm)
 	for _, res := range ancestry {
-		if info.PlatformOnly && res != Platform {
+		if info.PlatformOnly && !res.IsOperator() {
 			continue
 		}
 		for _, b := range byResource[res] {
@@ -217,8 +232,8 @@ func decide(c cachedBindings, ancestry []ResourceName, perm Permission, now time
 			if !ok || !role.has(perm) {
 				continue
 			}
-			if role.PlatformOnly && res != Platform {
-				continue // rôle staff accordé hors platform : ignoré
+			if role.PlatformOnly != res.IsOperator() {
+				continue // rôle d'un plan accordé dans l'autre : ignoré
 			}
 			if !conditionHolds(b.Condition, now) {
 				continue
@@ -288,6 +303,69 @@ func (e *Engine) principalBindings(ctx context.Context, p Principal, force bool)
 		e.mu.Unlock()
 	}
 	return c, false, nil
+}
+
+// operatorAncestry (ADR 0021 §2) : l'héritage descend de platform, sauf dans
+// un cloud privé, dont la racine est la frontière : platform n'y figure pas.
+func (e *Engine) operatorAncestry(ctx context.Context, r ResourceName) ([]ResourceName, error) {
+	switch r.operatorKind() {
+	case opPlatform:
+		return []ResourceName{Platform}, nil
+	case opRegion:
+		return []ResourceName{r, Platform}, nil
+	case opPrivateCloud:
+		return []ResourceName{r}, nil
+	case opPrivateCloudRegion:
+		return []ResourceName{r, PrivateCloudName(r.segment(0))}, nil
+	case opCluster:
+		parent, err := e.clusterParent(ctx, r.segment(0))
+		if err != nil {
+			return nil, err
+		}
+		up, err := e.operatorAncestry(ctx, parent)
+		if err != nil {
+			return nil, err
+		}
+		return append([]ResourceName{r}, up...), nil
+	}
+	return nil, ErrInvalidResourceName
+}
+
+// clusterParent : un parent illisible fait échouer la décision (échec fermé),
+// jamais retomber sur platform, qui ouvrirait la frontière d'un cloud privé.
+func (e *Engine) clusterParent(ctx context.Context, clusterID string) (ResourceName, error) {
+	cr, ok := e.store.(ClusterResolver)
+	if !ok {
+		return Platform, nil
+	}
+	now := e.now()
+	e.mu.Lock()
+	c, hit := e.clusters[clusterID]
+	e.mu.Unlock()
+	if hit && now.Before(c.expires) {
+		return c.parent, nil
+	}
+	parent, err := cr.ClusterParent(ctx, clusterID)
+	if err != nil {
+		return "", err
+	}
+	if !clusterParentValid(parent) {
+		return "", fmt.Errorf("iam: invalid parent %q for cluster %q", parent, clusterID)
+	}
+	// Un cluster peut changer de région : même durée que les décisions.
+	if e.cacheTTL > 0 {
+		e.mu.Lock()
+		e.clusters[clusterID] = cachedParent{parent: parent, expires: now.Add(e.cacheTTL)}
+		e.mu.Unlock()
+	}
+	return parent, nil
+}
+
+// InvalidateCluster : à appeler quand un cluster change de région.
+func (e *Engine) InvalidateCluster(clusterID string) {
+	e.mu.Lock()
+	delete(e.clusters, clusterID)
+	e.mu.Unlock()
 }
 
 func (e *Engine) projectOrganization(ctx context.Context, projectID uuid.UUID) (uuid.UUID, error) {
@@ -367,7 +445,7 @@ func (e *Engine) Holdings(ctx context.Context, p Principal, perm Permission) (Ho
 	}
 	now := e.now()
 	for res := range cached.byResource {
-		if res == Platform {
+		if res.IsOperator() {
 			continue
 		}
 		// decide sur la ressource seule : même règle que Check (rôle connu,

@@ -87,8 +87,12 @@ func addClusterRoutes(app *App) {
 	adminClusters := RootGroup.NewGroup("/admin/clusters", "Admin — registre des clusters et leur santé").Internal()
 	// Une permission par geste (ADR 0021) : lire, déclarer, modifier, retirer,
 	// déposer l'accès, relever la santé ; régions à part.
+	// Ressource la plus précise (ADR 0021 §2) : un cluster, une région ; les
+	// listes, le cluster par défaut, le catalogue et la table pays → région
+	// restent sur platform.
+	cluster := security.ClusterResource("clusterID")
 	list := g.Perm(iam.ClustersList, security.PlatformResource)
-	get := g.Perm(iam.ClustersGet, security.PlatformResource)
+	get := g.Perm(iam.ClustersGet, cluster)
 	setRegions := g.Perm(iam.LocationsRegionsUpdate, security.PlatformResource)
 	reg, ok := r.(*clusters.Controller)
 	if !ok || reg.Registry == nil {
@@ -119,7 +123,7 @@ func addClusterRoutes(app *App) {
 		rg.AddRoute("", http.MethodPost, "Ajouter une région au catalogue (code définitif, zone, pays, ville, adresse de mesure facultative)",
 			setRegions, tonic.Handler(reg.CreateRegion, http.StatusCreated))
 		rg.AddRoute("/:code", http.MethodPut, "Modifier la zone, le pays, la ville ou l'adresse de mesure d'une région (champs absents : inchangés ; adresse vide : retirée)",
-			setRegions, tonic.Handler(reg.UpdateRegion, http.StatusOK))
+			g.Perm(iam.LocationsRegionsUpdate, security.RegionResource("code")), tonic.Handler(reg.UpdateRegion, http.StatusOK))
 		rg.AddRoute("/:code", http.MethodDelete, "Retirer une région du catalogue (refusé tant qu'un cluster la porte ou qu'un pays la suggère)",
 			setRegions, tonic.Handler(reg.DeleteRegion, http.StatusNoContent))
 	}
@@ -128,25 +132,25 @@ func addClusterRoutes(app *App) {
 		list, tonic.Handler(reg.RegistryList, http.StatusOK))
 	adminClusters.AddRoute("", http.MethodPost,
 		"Déclarer un cluster (sans accès : le kubeconfig se dépose ensuite)",
-		g.Perm(iam.ClustersCreate, security.PlatformResource), tonic.Handler(reg.RegistryDeclare, http.StatusCreated))
+		g.Perm(iam.ClustersCreate, security.RegionInBody("region")), tonic.Handler(reg.RegistryDeclare, http.StatusCreated))
 	adminClusters.AddRoute("/:clusterID", http.MethodGet,
 		"Un cluster du registre et son dernier relevé de santé",
 		get, tonic.Handler(reg.RegistryGet, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID", http.MethodPatch,
 		"Modifier un cluster : nom, fournisseur, distribution, région, état (active, closed, disabled), notes",
-		g.Perm(iam.ClustersUpdate, security.PlatformResource), tonic.Handler(reg.RegistryUpdate, http.StatusOK))
+		g.Perm(iam.ClustersUpdate, security.ClusterUnlessMoved("clusterID", "region")), tonic.Handler(reg.RegistryUpdate, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID", http.MethodDelete,
 		"Retirer un cluster du registre (jamais le cluster par défaut)",
-		g.Perm(iam.ClustersDelete, security.PlatformResource), tonic.Handler(reg.RegistryDelete, http.StatusNoContent))
+		g.Perm(iam.ClustersDelete, cluster), tonic.Handler(reg.RegistryDelete, http.StatusNoContent))
 	adminClusters.AddRoute("/:clusterID/kubeconfig", http.MethodPut,
 		"Déposer l'accès du cluster : vérifié (le cluster doit répondre), chiffré, jamais rendu",
-		g.Perm(iam.ClustersSetCredentials, security.PlatformResource), tonic.Handler(reg.RegistrySetKubeconfig, http.StatusOK))
+		g.Perm(iam.ClustersSetCredentials, cluster), tonic.Handler(reg.RegistrySetKubeconfig, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID/default", http.MethodPost,
 		"Faire de ce cluster le cluster par défaut",
 		g.Perm(iam.ClustersUpdate, security.PlatformResource), tonic.Handler(reg.RegistrySetDefault, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID/check", http.MethodPost,
 		"Relever la santé du cluster tout de suite",
-		g.Perm(iam.ClustersCheck, security.PlatformResource), tonic.Handler(reg.RegistryCheck, http.StatusOK))
+		g.Perm(iam.ClustersCheck, cluster), tonic.Handler(reg.RegistryCheck, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID/nodes", http.MethodGet,
 		"Nœuds du cluster lus à l'instant : prêt, rôles, allouable, demandes",
 		get, tonic.Handler(reg.RegistryNodes, http.StatusOK))
@@ -155,13 +159,13 @@ func addClusterRoutes(app *App) {
 	}
 	adminClusters.AddRoute("/:clusterID/bootstrap", http.MethodPost,
 		"Préparer le cluster avec un kubeconfig administrateur, utilisé le temps de l'appel et jamais enregistré : compte restreint de la plateforme, agent et son fichier de clé ; seul l'accès restreint est gardé",
-		g.Perm(iam.ClustersSetCredentials, security.PlatformResource), tonic.Handler(reg.AgentBootstrap, http.StatusOK))
+		g.Perm(iam.ClustersSetCredentials, cluster), tonic.Handler(reg.AgentBootstrap, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID/agent", http.MethodGet,
 		"Agent du cluster : installé, image, instances prêtes, dernier signe de vie",
 		get, tonic.Handler(reg.AgentState, http.StatusOK))
 	adminClusters.AddRoute("/:clusterID/agent", http.MethodPost,
 		"Mettre à jour l'agent par l'accès restreint : nouvelle image ou nouveau fichier de clé (l'ancien est révoqué)",
-		g.Perm(iam.ClustersUpdate, security.PlatformResource), tonic.Handler(reg.AgentUpdate, http.StatusOK))
+		g.Perm(iam.ClustersUpdate, cluster), tonic.Handler(reg.AgentUpdate, http.StatusOK))
 }
 
 func addRealtimeRoutes(app *App) {

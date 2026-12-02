@@ -55,11 +55,15 @@ Le personnel n'a **aucun droit** sur les ressources d'un client. Agir chez un cl
 
 ```
 platform
-├── platform/regions/{region}                     région publique (dkr, abj, …)
-│   └── platform/regions/{region}/clusters/{id}   un cluster
+├── platform/regions/{code}                       région publique (code du catalogue, ADR 0018)
+│   └── platform/clusters/{clusterID}             un cluster (parent : sa région)
 └── platform/privateClouds/{id}                   cloud privé ou souverain
-    └── platform/privateClouds/{id}/regions/{r}
+    └── platform/privateClouds/{id}/regions/{code}
+        └── platform/clusters/{clusterID}         un cluster du cloud privé
 ```
+
+- **Noms stables.** Une région est nommée par son code définitif du catalogue (ADR 0018). Un cluster est nommé `platform/clusters/{clusterID}` (identifiant logique, celui du watcher), **quelle que soit sa région** : son parent est lu au moment de la décision, comme l'organisation d'un projet. Changer la région d'un cluster ne renomme donc ni ses liaisons ni son journal. Un cluster sans région, ou inconnu, se rattache à `platform`.
+- **Grammaire fermée.** Seules ces cinq formes sont valides ; tout autre nom sous `platform/` est refusé.
 
 - **L'héritage descend.** Un rôle posé sur `platform` vaut partout. Posé sur `platform/regions/dkr`, il ne vaut que pour Dakar et ses clusters. Une équipe d'astreinte peut donc être cantonnée à une région.
 - **Le service n'est pas un niveau de la hiérarchie : il est porté par le rôle.** Un rôle `roles/llm.operator` ne contient que des permissions `llm.*`. Une équipe « LLM à Dakar » reçoit donc `roles/llm.operator` sur `platform/regions/dkr`. On évite ainsi de croiser régions et services en arborescence, ce qui exploserait.
@@ -70,7 +74,20 @@ platform
   Un cloud privé peut aussi avoir ses **propres opérateurs** (personnel du client ou d'un partenaire), qui n'ont rien hors de ce cloud.
 - Les ressources de l'exploitant (cluster, offre, file de tickets d'une région…) se rattachent à leur nœud. Une ressource sans région se rattache à `platform`.
 
-Le moteur sait déjà remonter une ascendance jusqu'à `platform` (`Engine.Ancestry`) : il s'agit d'y ajouter ces collections et la frontière des clouds privés.
+**Mise en œuvre (lot 2).**
+- `internal/iam/operator_names.go` : noms et grammaire ; `Engine.Ancestry` calcule l'ascendance de l'exploitant. Le parent d'un cluster vient du store (`ClusterParent` : la colonne `clusters.region`), en cache pour la durée des décisions (5 s). Un parent illisible ou une panne fait **refuser** : on ne retombe jamais sur `platform`, ce qui ouvrirait la frontière d'un cloud privé.
+- Un rôle de l'exploitant n'agit que sur une ressource de l'exploitant, un rôle client que sur une ressource client ; un rôle sur mesure de client ne se pose pas sous `platform`. Les politiques de refus des clients ne s'appliquent pas au plan exploitant, et l'API des policies ne l'expose pas (le lot 3 l'ouvre au personnel).
+- Chaque route vise la ressource la plus précise :
+
+| Route | Ressource vérifiée |
+|---|---|
+| `GET/PATCH/DELETE /admin/clusters/{id}`, kubeconfig, bootstrap, check, nodes, agent, IP de sortie | `platform/clusters/{id}` |
+| `PATCH /admin/clusters/{id}` qui change la région | `platform` : déplacer un cluster change qui le gouverne |
+| `POST /admin/clusters` | `platform/regions/{region du corps}`, `platform` sans région |
+| `PUT /admin/regions/{code}` | `platform/regions/{code}` |
+| Listes, cluster par défaut, création et retrait d'une région, pays → région, clés d'agent | `platform` |
+
+  Toutes les liaisons actuelles étant sur `platform`, rien ne change pour l'équipe. Les listes filtrées par portée (une personne cantonnée à Dakar ne voit que Dakar) viennent avec le lot 3, quand on peut poser une liaison sous `platform`.
 
 ### 3. Chaque service déclare son IAM : le manifeste
 
@@ -316,7 +333,7 @@ Une condition illisible fait toujours **refuser** (échec fermé, comme aujourd'
 ### 11. Migration
 
 1. **Catalogue et manifestes.** Les attributs (§4) sont ajoutés aux permissions existantes. Les permissions exploitant sont renommées par service ; les anciens noms deviennent des alias. Les routes passent sur les permissions découpées. `roles/platform.admin` reçoit toutes les nouvelles permissions : aucun droit ne change.
-2. **Hiérarchie.** Les régions et les clusters sont rattachés sous `platform/regions/…`. Les liaisons existantes restent sur `platform`.
+2. **Hiérarchie.** Les régions et les clusters ont leur nom sous `platform/` ; les routes vérifient le cluster ou la région visés. Les liaisons existantes restent sur `platform`.
 3. **Annuaire.** `iam.platform_admins` devient la liste des propriétaires ; `iam.platform_support` est repris dans l'annuaire avec `roles/platform.support`.
 4. **Garde-fous**, dans l'ordre : MFA, puis élévation, puis validation à deux. Chacun passe d'abord une semaine en mode « avertir seulement » : le journal note ce qui aurait été refusé.
 5. **Nettoyage.** Les alias `platform.*` et `roles/platform.admin` disparaissent. Les noms de §5 sont alors **figés**.
@@ -374,4 +391,4 @@ Chaque lot teste, rôle par rôle, la liste exacte de ce qui est permis **et** d
 2. Les seuils des crédits et ajustements : 50 000 XAF/XOF proposés.
 3. Les durées d'élévation (15 min, 1 h, 4 h) et la revue tous les 90 jours.
 4. Le changement de plan d'une organisation doit-il demander une validation à deux ?
-5. Les codes de région de la hiérarchie : reprendre ceux du catalogue des régions (ADR 0018) ?
+5. ~~Les codes de région de la hiérarchie ?~~ **Décidé au lot 2 : ceux du catalogue des régions (ADR 0018)**, définitifs par construction.

@@ -87,9 +87,9 @@ func addEgressRoutes(app *App) {
 
 	admin := RootGroup.NewGroup("/admin/clusters/:clusterID/egress-addresses", "Admin — IP de sortie d'un cluster").Internal()
 	admin.AddRoute("", http.MethodGet, "Réserve d'IP de sortie du cluster, avec le projet qui tient chacune",
-		g.Perm(iam.ClustersGet, security.PlatformResource), tonic.Handler(ctrl.AdminList, http.StatusOK))
+		g.Perm(iam.ClustersGet, security.ClusterResource("clusterID")), tonic.Handler(ctrl.AdminList, http.StatusOK))
 	admin.AddRoute("", http.MethodPost, "Ajouter une IP à la réserve (déjà montée sur l'interface du nœud passerelle)",
-		g.Perm(iam.NetworkClusterEgressUpdate, security.PlatformResource), tonic.Handler(ctrl.AdminDeclare, http.StatusCreated))
+		g.Perm(iam.NetworkClusterEgressUpdate, security.ClusterResource("clusterID")), tonic.Handler(ctrl.AdminDeclare, http.StatusCreated))
 	admin.AddRoute("/:addressID", http.MethodDelete, "Retirer une IP libre de la réserve",
-		g.Perm(iam.NetworkClusterEgressUpdate, security.PlatformResource), tonic.Handler(ctrl.AdminRemove, http.StatusNoContent))
+		g.Perm(iam.NetworkClusterEgressUpdate, security.ClusterResource("clusterID")), tonic.Handler(ctrl.AdminRemove, http.StatusNoContent))
 }

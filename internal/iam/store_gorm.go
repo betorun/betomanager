@@ -85,6 +85,24 @@ func (s *GormStore) ProjectOrganization(ctx context.Context, projectID uuid.UUID
 	return org, nil
 }
 
+// ClusterParent (ClusterResolver) : région du cluster, platform s'il est
+// inconnu ou sans région. Un cluster inconnu est ainsi décidé au niveau de
+// platform, et la route répond 404 comme avant.
+func (s *GormStore) ClusterParent(ctx context.Context, clusterID string) (ResourceName, error) {
+	var region string
+	err := s.DB.WithContext(ctx).Raw(`SELECT region FROM clusters WHERE cluster_id = ?`, clusterID).Row().Scan(&region)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && region == "") {
+		return Platform, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !ValidOperatorSegment(region) {
+		return "", fmt.Errorf("iam: cluster %q has an invalid region %q", clusterID, region)
+	}
+	return RegionName(region), nil
+}
+
 // ── Écritures ────────────────────────────────────────────────────────────
 // Fonctions sur *gorm.DB pour se composer avec les transactions des modules
 // (ex : création d'un projet + binding owner, atomiquement).
@@ -101,6 +119,10 @@ func ValidateBinding(b Binding) error {
 		return err
 	}
 	if IsCustomRoleName(b.Role) {
+		// Les rôles sur mesure de l'exploitant viendront au lot 8 (ADR 0021).
+		if b.Resource.IsOperator() {
+			return fmt.Errorf("%w: custom role %q cannot be granted on %s", ErrInvalidBinding, b.Role, b.Resource)
+		}
 		// Existence et portée vérifiées par PolicyService (base, ancêtres).
 		return ValidateCondition(b.Condition)
 	}
@@ -108,7 +130,7 @@ func ValidateBinding(b Binding) error {
 	if !ok {
 		return fmt.Errorf("%w: unknown role %q", ErrInvalidBinding, b.Role)
 	}
-	if role.PlatformOnly != (b.Resource == Platform) {
+	if role.PlatformOnly != b.Resource.IsOperator() {
 		return fmt.Errorf("%w: role %q cannot be granted on %s", ErrInvalidBinding, b.Role, b.Resource)
 	}
 	return ValidateCondition(b.Condition)

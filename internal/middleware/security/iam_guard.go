@@ -1,11 +1,9 @@
 package security
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -218,18 +216,14 @@ func projectRef(raw string) (iam.ResourceName, error) {
 }
 
 func peekJSONString(c *gin.Context, field string) (string, error) {
-	if c.Request.Body == nil {
-		return "", ErrResourceRefInvalid
+	payload, err := peekJSONObject(c)
+	if err != nil {
+		return "", err
 	}
-	body, err := io.ReadAll(io.LimitReader(c.Request.Body, maxPeekBody+1))
-	if err != nil || len(body) > maxPeekBody {
-		return "", ErrResourceRefInvalid
-	}
-	c.Request.Body = io.NopCloser(bytes.NewReader(body))
-	var payload map[string]json.RawMessage
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return "", ErrResourceRefInvalid
-	}
+	return jsonString(payload, field)
+}
+
+func jsonString(payload map[string]json.RawMessage, field string) (string, error) {
 	var raw string
 	if err := json.Unmarshal(payload[field], &raw); err != nil {
 		return "", ErrResourceRefInvalid
