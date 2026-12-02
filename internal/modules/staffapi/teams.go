@@ -20,11 +20,11 @@ func (ctrl *Controller) ListTeams(c *gin.Context) (*TeamList, error) {
 }
 
 type TeamPath struct {
-	TeamID uuid.UUID `path:"teamID" binding:"required"`
+	TeamID string `path:"teamID" validate:"uuid"`
 }
 
 func (ctrl *Controller) GetTeam(c *gin.Context, in *TeamPath) (*iam.Team, error) {
-	t, err := ctrl.Teams.Get(c.Request.Context(), in.TeamID)
+	t, err := ctrl.Teams.Get(c.Request.Context(), uuid.MustParse(in.TeamID))
 	return &t, err
 }
 
@@ -45,9 +45,9 @@ func (ctrl *Controller) CreateTeam(c *gin.Context, in *CreateTeamInput) (*iam.Te
 }
 
 type UpdateTeamInput struct {
-	TeamID      uuid.UUID `path:"teamID" binding:"required"`
-	DisplayName string    `json:"display_name" binding:"required" description:"Nom affiché (100 caractères au plus)"`
-	Description string    `json:"description" description:"À quoi sert l'équipe (500 caractères au plus)"`
+	TeamID      string `path:"teamID" validate:"uuid"`
+	DisplayName string `json:"display_name" binding:"required" description:"Nom affiché (100 caractères au plus)"`
+	Description string `json:"description" description:"À quoi sert l'équipe (500 caractères au plus)"`
 }
 
 func (ctrl *Controller) UpdateTeam(c *gin.Context, in *UpdateTeamInput) (*iam.Team, error) {
@@ -55,7 +55,7 @@ func (ctrl *Controller) UpdateTeam(c *gin.Context, in *UpdateTeamInput) (*iam.Te
 	if err != nil {
 		return nil, err
 	}
-	t, err := ctrl.Teams.Update(c.Request.Context(), p, in.TeamID, in.DisplayName, in.Description)
+	t, err := ctrl.Teams.Update(c.Request.Context(), p, uuid.MustParse(in.TeamID), in.DisplayName, in.Description)
 	return &t, err
 }
 
@@ -64,11 +64,11 @@ func (ctrl *Controller) DeleteTeam(c *gin.Context, in *TeamPath) error {
 	if err != nil {
 		return err
 	}
-	return ctrl.Teams.Delete(c.Request.Context(), p, in.TeamID)
+	return ctrl.Teams.Delete(c.Request.Context(), p, uuid.MustParse(in.TeamID))
 }
 
 type SetTeamMembersInput struct {
-	TeamID  uuid.UUID   `path:"teamID" binding:"required"`
+	TeamID  string      `path:"teamID" validate:"uuid"`
 	Members []uuid.UUID `json:"members" description:"Personnes de l'équipe Bisorun (user_id), en entier ; 200 au plus"`
 }
 
@@ -77,12 +77,12 @@ func (ctrl *Controller) SetTeamMembers(c *gin.Context, in *SetTeamMembersInput) 
 	if err != nil {
 		return nil, err
 	}
-	t, err := ctrl.Teams.SetMembers(c.Request.Context(), p, in.TeamID, in.Members)
+	t, err := ctrl.Teams.SetMembers(c.Request.Context(), p, uuid.MustParse(in.TeamID), in.Members)
 	return &t, err
 }
 
 type SetTeamBindingsInput struct {
-	TeamID   uuid.UUID          `path:"teamID" binding:"required"`
+	TeamID   string             `path:"teamID" validate:"uuid"`
 	Bindings []iam.StaffBinding `json:"bindings" description:"Rôles de l'équipe, en entier (50 au plus)"`
 }
 
@@ -91,6 +91,6 @@ func (ctrl *Controller) SetTeamBindings(c *gin.Context, in *SetTeamBindingsInput
 	if err != nil {
 		return nil, err
 	}
-	t, err := ctrl.Teams.SetBindings(c.Request.Context(), p, in.TeamID, in.Bindings)
+	t, err := ctrl.Teams.SetBindings(c.Request.Context(), p, uuid.MustParse(in.TeamID), in.Bindings)
 	return &t, err
 }
