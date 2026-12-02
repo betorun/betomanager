@@ -30,8 +30,8 @@ Comme la liaison est posée chez le client, ses **politiques de refus s'applique
 
 | Permission | Qui | Sensible |
 |---|---|---|
-| `platform.assistance.request` | support, administrateurs | non |
-| `platform.assistance.breakglass` | administrateurs | oui (double authentification) |
+| `support.assistance.request` | support, administrateurs | non |
+| `support.assistance.breakglass` | administrateurs | oui (double authentification) |
 | `resourcemanager.organizations.grantAssistance` | propriétaire, `roles/iam.securityAdmin` | oui |
 | `resourcemanager.organizations.revokeAssistance` | propriétaire, `roles/iam.securityAdmin` | non : retirer ne doit jamais être plus difficile qu'accorder |
 
@@ -51,10 +51,10 @@ Client (`/organizations/:id/assistance`) :
 
 | Méthode | Chemin | Permission | Corps |
 |---|---|---|---|
-| POST | `/admin/support/tickets/:ticketID/assistance` | `platform.assistance.request` | `{reason, hours}` (défaut 4 h) |
-| POST | `/admin/support/tickets/:ticketID/assistance/breakglass` | `platform.assistance.breakglass` | `{reason, minutes}` (5 à 60, défaut 60) |
-| GET | `/admin/assistance` | `platform.support.get` | → `{items}` : les accès de la personne seulement |
-| POST | `/admin/assistance/:grantID/close` | `platform.assistance.request` | `{note}` : clore son accès ou retirer sa demande |
+| POST | `/admin/support/tickets/:ticketID/assistance` | `support.assistance.request` | `{reason, hours}` (défaut 4 h) |
+| POST | `/admin/support/tickets/:ticketID/assistance/breakglass` | `support.assistance.breakglass` | `{reason, minutes}` (5 à 60, défaut 60) |
+| GET | `/admin/assistance` | `support.queue.get` | → `{items}` : les accès de la personne seulement |
+| POST | `/admin/assistance/:grantID/close` | `support.assistance.request` | `{note}` : clore son accès ou retirer sa demande |
 
 Erreurs : le champ `message` est traduit dans la langue de la requête ; un client compare `code` et `reason` (stable, jamais traduit), jamais le message.
 

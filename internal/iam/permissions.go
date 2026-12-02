@@ -186,60 +186,6 @@ const (
 	BillingPaymentsCreate Permission = "billing.payments.create"
 	AuditLogsRead         Permission = "logging.auditLogs.read"
 
-	// platform : réservées au staff betorun, attribuables seulement sur "platform".
-	PlatformClustersList Permission = "platform.clusters.list"
-	// PlatformClustersManage : déclarer un cluster, déposer son accès,
-	// choisir le cluster par défaut, le fermer ou le retirer.
-	PlatformClustersManage    Permission = "platform.clusters.manage"
-	PlatformClusterKeysList   Permission = "platform.clusterKeys.list"
-	PlatformClusterKeysCreate Permission = "platform.clusterKeys.create"
-	PlatformClusterKeysRotate Permission = "platform.clusterKeys.rotate"
-	PlatformClusterKeysRevoke Permission = "platform.clusterKeys.revoke"
-	// PlatformProjectsSetLimits : changer les plafonds de ressources d'un
-	// projet (jamais fixés par le client).
-	PlatformProjectsSetLimits Permission = "platform.projects.setLimits"
-	// PlatformBillingCatalogsGet / Update : grilles de prix de la facturation
-	// (jamais fixées dans le code).
-	PlatformBillingCatalogsGet    Permission = "platform.billingCatalogs.get"
-	PlatformBillingCatalogsUpdate Permission = "platform.billingCatalogs.update"
-	// PlatformBillingAccountsGet / Update : comptes de facturation des
-	// clients (solde, crédits offerts, ajustements, activation).
-	PlatformBillingAccountsGet    Permission = "platform.billingAccounts.get"
-	PlatformBillingAccountsUpdate Permission = "platform.billingAccounts.update"
-	// PlatformClustersReport : le watcher d'un cluster rend compte de son
-	// cluster (enrôlement, configuration, événements des pods).
-	PlatformClustersReport Permission = "platform.clusters.report"
-	// PlatformMailSuppressionsManage : adresses e-mail mises de côté (rebonds,
-	// refus) : les voir et les relâcher.
-	PlatformMailSuppressionsManage Permission = "platform.mailSuppressions.manage"
-	// PlatformComputeGet / Manage : VPS de tous les clients, relevé du
-	// fournisseur et réconciliation (les prix des offres restent sous
-	// PlatformBillingCatalogs*).
-	PlatformComputeGet    Permission = "platform.compute.get"
-	PlatformComputeManage Permission = "platform.compute.manage"
-	// PlatformLegalManage : conditions de vente et politique d'usage :
-	// brouillons, publication, statistiques d'acceptation.
-	PlatformLegalManage Permission = "platform.legal.manage"
-	// PlatformStatusManage : incidents et maintenances de la page de statut.
-	PlatformStatusManage Permission = "platform.status.manage"
-	// PlatformStatusGet : état des composants et incidents, en lecture.
-	PlatformStatusGet Permission = "platform.status.get"
-	// PlatformSupportManage : tickets de tous les clients, réponses de
-	// l'équipe, réponses types.
-	PlatformSupportManage Permission = "platform.support.manage"
-	// PlatformSupportGet : tickets de tous les clients, en lecture (ouverte à
-	// un jeton délégué en lecture, comme celui de l'Opérateur).
-	PlatformSupportGet Permission = "platform.support.get"
-	// PlatformOperatorUse : utiliser l'Opérateur, l'agent d'exploitation de
-	// l'équipe (ADR 0016). Il agit avec les droits de la personne, jamais plus.
-	PlatformOperatorUse Permission = "platform.operator.use"
-	// PlatformAssistanceRequest : demander à un client un accès d'assistance
-	// depuis un ticket (ADR 0017) ; voir et clore ses propres accès.
-	PlatformAssistanceRequest Permission = "platform.assistance.request"
-	// PlatformAssistanceBreakglass : ouvrir un accès d'assistance sans
-	// l'accord du client (incident, 1 h au plus, propriétaires prévenus).
-	PlatformAssistanceBreakglass Permission = "platform.assistance.breakglass"
-
 	// OrganizationsGrantAssistance : accorder, refuser ou révoquer un accès
 	// d'assistance de l'équipe betorun sur l'organisation (ADR 0017).
 	OrganizationsGrantAssistance Permission = "resourcemanager.organizations.grantAssistance"
@@ -259,6 +205,43 @@ type PermissionInfo struct {
 	// une personne doit s'être authentifiée récemment avec double
 	// authentification (step-up, iam.md §9).
 	Sensitive bool
+	// Irreversible : le geste ne peut pas être défait (données perdues).
+	Irreversible bool
+	// Guard, DataAccess : plan exploitant seulement (ADR 0021 §4) ; toute
+	// permission de l'exploitant les déclare (operator_permissions.go).
+	Guard      Guard
+	DataAccess DataAccess
+	// ContentByRequest : accès au contenu d'un client sans motif ni élévation,
+	// parce que le client l'a envoyé pour être lu (ticket de support).
+	// Exception déclarée, listée et testée.
+	ContentByRequest bool
+}
+
+// Plane : plan de la permission : "operator" (équipe Bisorun, attribuable
+// seulement sur platform) ou "customer".
+func (i PermissionInfo) Plane() string {
+	if i.PlatformOnly {
+		return "operator"
+	}
+	return "customer"
+}
+
+// Service : premier segment du nom ("compute.fleet.get" → "compute").
+func (p Permission) Service() string {
+	s := string(p)
+	if i := strings.IndexByte(s, '.'); i > 0 {
+		return s[:i]
+	}
+	return s
+}
+
+// Family : service et ressource ("compute.fleet.get" → "compute.fleet").
+func (p Permission) Family() string {
+	s := string(p)
+	if i := strings.LastIndexByte(s, '.'); i > 0 {
+		return s[:i]
+	}
+	return s
 }
 
 var catalog = map[Permission]PermissionInfo{
@@ -387,29 +370,6 @@ var catalog = map[Permission]PermissionInfo{
 	SupportTicketsGet:    {Title: "Voir un ticket de support", CustomRoles: true},
 	SupportTicketsCreate: {Title: "Ouvrir un ticket de support et y répondre", CustomRoles: true},
 
-	PlatformClustersList:           {Title: "Lister les clusters de la plateforme", PlatformOnly: true},
-	PlatformClustersManage:         {Title: "Gérer les clusters de la plateforme : déclaration, accès, cluster par défaut, fermeture", PlatformOnly: true, Sensitive: true},
-	PlatformClusterKeysList:        {Title: "Lister les clés de cluster", PlatformOnly: true},
-	PlatformClusterKeysCreate:      {Title: "Créer une clé de cluster", PlatformOnly: true, Sensitive: true},
-	PlatformClusterKeysRotate:      {Title: "Faire tourner une clé de cluster", PlatformOnly: true, Sensitive: true},
-	PlatformClusterKeysRevoke:      {Title: "Révoquer une clé de cluster", PlatformOnly: true, Sensitive: true},
-	PlatformClustersReport:         {Title: "Rendre compte de son cluster (watcher)", PlatformOnly: true},
-	PlatformProjectsSetLimits:      {Title: "Changer les limites de ressources d'un projet", PlatformOnly: true, Sensitive: true},
-	PlatformBillingCatalogsGet:     {Title: "Voir les grilles de prix", PlatformOnly: true},
-	PlatformBillingCatalogsUpdate:  {Title: "Modifier les grilles de prix", PlatformOnly: true, Sensitive: true},
-	PlatformBillingAccountsGet:     {Title: "Voir les comptes de facturation des clients", PlatformOnly: true},
-	PlatformBillingAccountsUpdate:  {Title: "Offrir un crédit, corriger un solde, activer la facturation", PlatformOnly: true, Sensitive: true},
-	PlatformMailSuppressionsManage: {Title: "Voir et relâcher les adresses e-mail mises de côté", PlatformOnly: true},
-	PlatformComputeGet:             {Title: "Voir les VPS de tous les clients et la réconciliation", PlatformOnly: true},
-	PlatformComputeManage:          {Title: "Gérer les VPS des clients : abus, port 25, résiliation, rattachement, réconciliation", PlatformOnly: true, Sensitive: true},
-	PlatformLegalManage:            {Title: "Rédiger et publier les conditions de vente et la politique d'usage", PlatformOnly: true},
-	PlatformStatusManage:           {Title: "Annoncer les incidents et les maintenances sur la page de statut", PlatformOnly: true},
-	PlatformSupportManage:          {Title: "Traiter les tickets de support de tous les clients", PlatformOnly: true},
-	PlatformSupportGet:             {Title: "Lire les tickets de support de tous les clients", PlatformOnly: true},
-	PlatformStatusGet:              {Title: "Voir l'état des composants et les incidents", PlatformOnly: true},
-	PlatformOperatorUse:            {Title: "Utiliser l'Opérateur, l'agent d'exploitation de l'équipe", PlatformOnly: true},
-	PlatformAssistanceRequest:      {Title: "Demander un accès d'assistance à un client", PlatformOnly: true},
-	PlatformAssistanceBreakglass:   {Title: "Ouvrir un accès d'assistance sans l'accord du client (incident)", PlatformOnly: true, Sensitive: true},
 	OrganizationsGrantAssistance:   {Title: "Accorder un accès d'assistance à l'équipe Bisorun", CustomRoles: true, Sensitive: true},
 	OrganizationsRevokeAssistance:  {Title: "Refuser ou retirer un accès d'assistance de l'équipe Bisorun", CustomRoles: true},
 }

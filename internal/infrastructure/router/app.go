@@ -155,6 +155,8 @@ func (a *App) RunServer(ctx context.Context) error {
 	// Projets dont le délai de grâce est écoulé : effacement définitif.
 	a.startProjectPurge(ctx)
 	a.startStorageUsage(ctx)
+	// Revue des accès de l'équipe : rappels et échéances (ADR 0021 §7.4).
+	a.startAccessReviews(ctx)
 	<-ctx.Done()
 
 	a.Logger.Infow("server shutdown signal received")

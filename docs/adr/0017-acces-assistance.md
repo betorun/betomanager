@@ -51,13 +51,13 @@ Aucune permission du rôle n'est `Sensitive` : un jeton délégué en écriture 
 
 ### 3. Deux manières d'ouvrir l'accès
 
-**a. Le client accorde (voie normale).** Une personne de l'équipe **demande** l'accès depuis un ticket. Il faut `platform.assistance.request` (support et administrateurs), un motif et une durée souhaitée. La demande apparaît dans la console du client, sur le ticket et dans un bandeau de l'organisation. Les propriétaires sont prévenus par e-mail.
+**a. Le client accorde (voie normale).** Une personne de l'équipe **demande** l'accès depuis un ticket. Il faut `support.assistance.request` (support et administrateurs), un motif et une durée souhaitée. La demande apparaît dans la console du client, sur le ticket et dans un bandeau de l'organisation. Les propriétaires sont prévenus par e-mail.
 
 Un propriétaire, ou un administrateur de la sécurité, **accepte** (`resourcemanager.organizations.grantAssistance`, `Sensitive`). Il choisit la durée : 4 h par défaut, 24 h au plus. Il peut aussi refuser. Il peut enfin accorder de lui-même, depuis un ticket, sans demande préalable : l'accès va à l'agent assigné au ticket. Une demande sans réponse expire après 72 h.
 
 **b. Bris de glace (incident).** Une personne de l'équipe ouvre l'accès sans accord quand le client est injoignable et que sa ressource menace la plateforme ou ses propres données : boucle de redémarrages qui sature un nœud, base qui remplit un disque partagé. Il faut :
 
-- `platform.assistance.breakglass` (`Sensitive` : double authentification récente ; administrateurs seulement) ;
+- `support.assistance.breakglass` (`Sensitive` : double authentification récente ; administrateurs seulement) ;
 - un motif de 20 caractères au moins ;
 - un ticket (le bris de glace part d'un ticket, comme la demande).
 

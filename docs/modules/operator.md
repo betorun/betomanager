@@ -10,11 +10,11 @@ L'Opérateur est un **binaire à part** (`cmd/operator`) qui tourne sur le serve
 
 La console du back-office parle **directement** à l'Opérateur (son propre tunnel SSH), jamais à travers l'API :
 
-1. La console demande un jeton à l'API : `POST /kmanager/v1/admin/operator/token` (session de la personne, permission `platform.operator.use`). Réponse : `{"token": "…", "expires_at": "…"}`. Jeton délégué de **15 minutes**, en lecture, acteur `betorun:operator` ; la console en redemande un avant l'expiration.
+1. La console demande un jeton à l'API : `POST /kmanager/v1/admin/operator/token` (session de la personne, permission `operator.agent.use`). Réponse : `{"token": "…", "expires_at": "…"}`. Jeton délégué de **15 minutes**, en lecture, acteur `betorun:operator` ; la console en redemande un avant l'expiration.
 2. La console appelle l'Opérateur avec `Authorization: Bearer <jeton>`.
 3. L'Opérateur demande à l'API qui est derrière : `GET /kmanager/v1/admin/operator/me` avec ce jeton. L'API refuse tout autre jeton (session, Copilot) et revérifie la permission à chaque appel. Réponse gardée **1 minute** par l'Opérateur.
 
-`platform.operator.use` est donnée aux rôles `roles/platform.admin` et `roles/platform.support`. Les **outils d'infrastructure** (clusters) ne sont proposés à l'agent que pour une personne qui a `platform.clusters.manage` (`capabilities.infrastructure`).
+`operator.agent.use` est donnée aux rôles `roles/platform.admin` et `roles/platform.support`. Les **outils d'infrastructure** (clusters) ne sont proposés à l'agent que pour une personne qui a `clusters.clusters.update` (`capabilities.infrastructure`).
 
 Si l'API ne répond pas, l'Opérateur renvoie `503 API_UNAVAILABLE` : l'équipe passe par l'accès de secours.
 
@@ -109,7 +109,7 @@ L'Opérateur ne fabrique aucune URL de l'API :
 - `GET /kmanager/v1/admin/operator/tools` (jeton de l'Opérateur) : outils ouverts à la personne, filtrés par ses permissions ; `{items: [{name, description, parameters}]}` (schéma JSON des arguments, tiré de la spécification) ;
 - `POST /kmanager/v1/admin/operator/tools/{name}` `{arguments}` : l'API rejoue la route avec le **jeton délégué** de la personne et l'en-tête `X-Betorun-Justification` reçu (le **motif du dossier**). Gardes, justification et audit s'appliquent comme pour la console ; un refus revient en résultat d'erreur `{content, is_error, truncated, status}`.
 
-Les lectures du support et de la page de statut sont gardées par `platform.support.get` et `platform.status.get` (permissions de lecture, données aux deux rôles plateforme) : un jeton délégué en lecture ne peut pas satisfaire une permission `manage`. Les écritures gardent `manage`.
+Les lectures du support et de la page de statut sont gardées par `support.queue.get` et `status.incidents.get` (permissions de lecture, données aux deux rôles plateforme) : un jeton délégué en lecture ne peut pas satisfaire une permission `manage`. Les écritures gardent `manage`.
 
 À chaque question, l'Opérateur recharge ce catalogue (droits à jour). La console doit donc fournir un jeton **frais** (un tour dure jusqu'à 10 min, le jeton 15 min) ; un jeton expiré en cours de tour donne « jeton expiré » sur les outils du back-office.
 

@@ -15,7 +15,7 @@ deux déploiements.
 
 - Le tri se fait sur le groupe de premier niveau (`ServedIn`,
   `internal/infrastructure/router/wrapper.go`). Les routes des watchers
-  (`platform.clusters.report`) restent dans `server` : les clusters rendent
+  (`clusters.clusters.report`) restent dans `server` : les clusters rendent
   compte à l'API des clients.
 - Le Copilot n'est pas monté en `platform` (ses outils viennent des routes des clients).
 - Garde-fous (tests `platform_mode_test.go`) : toute route qui exige une
@@ -50,7 +50,7 @@ Le back-office tourne sur le poste, à côté de l'environnement de développeme
 2. `make dev-platform` : `kubemanager-platform` (`APP_MODE=platform`, `127.0.0.1:8081`, sans migrations, origines `localhost:3001`) ;
 3. dans `kweb` : `npm run dev:platform` → <http://localhost:3001> (console plateforme sur l'API 8081) ; `npm run dev` reste la console des clients (port 3000).
 
-Un compte staff (`roles/platform.admin`, liste `iam.platform_admins` de la configuration) se connecte sur le port 3001.
+Un propriétaire (`roles/platform.owner`, liste `iam.platform_owners` de la configuration, ou l’ancienne `iam.platform_admins`) se connecte sur le port 3001 ; il invite le reste de l’équipe depuis la page Personnel.
 
 ## Déploiement (plus tard)
 

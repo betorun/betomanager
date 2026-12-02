@@ -68,7 +68,7 @@ compte, ni auteur.
 7 jours, les plus récents d'abord ; `updates` du plus récent au plus ancien.
 `maintenances` : maintenances programmées pas encore commencées.
 
-### Équipe (`/admin/status`, interne, `platform.status.manage`)
+### Équipe (`/admin/status`, interne, `status.incidents.manage`)
 
 | Méthode | Chemin | Rôle |
 |---|---|---|

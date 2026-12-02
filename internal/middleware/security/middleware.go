@@ -96,6 +96,8 @@ type MiddlewareManager struct {
 	clusterAgents  ClusterAgentResolver
 	sts            TokenVerifier
 	mfa            *MFAConfig
+	elevation      *ElevationConfig
+	approval       *ApprovalConfig
 	dataAccess     DataAccessPolicy
 	projectState   ProjectStateChecker
 }

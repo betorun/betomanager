@@ -30,7 +30,7 @@ func TestE2E_PlatformRoles(t *testing.T) {
 	assert.Equal(t, []string{"roles/platform.admin " + string(iam.UserPrincipal(staff))}, res.Added)
 	assert.Equal(t, []string{"nobody-yet@betorun.app"}, res.UnknownEmails, "signalé, pas une erreur")
 
-	assert.True(t, allowed(t, engine, staff, iam.PlatformClusterKeysCreate, iam.Platform))
+	assert.True(t, allowed(t, engine, staff, iam.ClusterAgentKeysCreate, iam.Platform))
 	assert.False(t, allowed(t, engine, staff, iam.ProjectsGet, client), "aucun accès implicite aux projets clients")
 
 	res, err = iam.ReconcilePlatformRoles(ctx, db, desired, "system:config")
@@ -43,7 +43,7 @@ func TestE2E_PlatformRoles(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"roles/platform.admin " + string(iam.UserPrincipal(staff))}, res.Removed)
 	engine.Invalidate(iam.UserPrincipal(staff))
-	assert.False(t, allowed(t, engine, staff, iam.PlatformClustersList, iam.Platform))
+	assert.False(t, allowed(t, engine, staff, iam.ClustersList, iam.Platform))
 
 	_, err = iam.ReconcilePlatformRoles(ctx, db, []iam.PlatformRoleAssignment{{Role: "roles/owner"}}, "system:config")
 	assert.Error(t, err, "seuls les rôles plateforme sont réconciliables")

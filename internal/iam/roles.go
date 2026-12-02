@@ -116,18 +116,6 @@ var (
 		AddonsList, AddonsGet,
 		VPSList, VPSGet, VPSStart, VPSStop, VPSReboot,
 	}
-
-	platformAdminPerms = []Permission{
-		PlatformClustersList, PlatformClustersManage, PlatformClusterKeysList, PlatformClusterKeysCreate, PlatformClusterKeysRotate,
-		PlatformClusterKeysRevoke, PlatformProjectsSetLimits, PlatformBillingCatalogsGet, PlatformBillingCatalogsUpdate,
-		PlatformBillingAccountsGet, PlatformBillingAccountsUpdate,
-		PlatformMailSuppressionsManage,
-		PlatformComputeGet, PlatformComputeManage,
-		PlatformSupportManage,
-		PlatformLegalManage, PlatformStatusManage,
-		PlatformOperatorUse, PlatformSupportGet, PlatformStatusGet,
-		PlatformAssistanceRequest, PlatformAssistanceBreakglass,
-	}
 )
 
 var predefinedRoles = []Role{
@@ -197,23 +185,11 @@ var predefinedRoles = []Role{
 		Description: "Lit le journal d'audit.",
 		Permissions: []Permission{AuditLogsRead}},
 
-	{Name: RolePlatformAdmin, Title: "Administrateur plateforme",
-		Description: "Staff Bisorun : opère la flotte de clusters.",
-		Permissions: platformAdminPerms, PlatformOnly: true},
-	{Name: RolePlatformSupport, Title: "Support plateforme",
-		Description: "Staff Bisorun : consulte la flotte et traite les tickets de support.",
-		Permissions: []Permission{PlatformClustersList, PlatformClusterKeysList, PlatformSupportManage, PlatformSupportGet, PlatformStatusGet, PlatformOperatorUse,
-			PlatformAssistanceRequest}, PlatformOnly: true},
 	// Accès d'assistance d'une personne de l'équipe sur une organisation
 	// (ADR 0017) : posé et retiré par le service d'assistance seulement.
 	{Name: RoleSupportAssistant, Title: "Assistance Bisorun",
 		Description: "Accès temporaire d'une personne de l'équipe Bisorun : lecture et actions réversibles (redémarrer, revenir en arrière, arrêter).",
 		Permissions: assistantPerms, Reserved: true},
-	// Attribué par la plateforme au compte de service système d'un cluster,
-	// jamais à une personne (iam.md §7.4).
-	{Name: RoleClusterAgent, Title: "Agent de cluster",
-		Description: "Compte système du watcher d'un cluster : rend compte de ce seul cluster.",
-		Permissions: []Permission{PlatformClustersReport}, PlatformOnly: true},
 }
 
 // RoleSupportAssistant : rôle des accès d'assistance (ADR 0017).

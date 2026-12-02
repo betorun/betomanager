@@ -14,6 +14,7 @@ import (
 //	organizations/{org}
 //	projects/{project}
 //	projects/{project}/sites/{site}/domains/{domain}
+//	platform/regions/{code}, platform/clusters/{id}… (exploitant, operator_names.go)
 type ResourceName string
 
 // Platform : racine, porte les rôles du staff betorun.
@@ -36,10 +37,14 @@ func (n ResourceName) Child(collection string, id uuid.UUID) ResourceName {
 	return ResourceName(string(n) + "/" + collection + "/" + id.String())
 }
 
-// Validate : "platform" ou suite de paires collection/UUID, en commençant par
-// organizations ou projects.
+// Validate : un nom de l'exploitant (grammaire fermée, operator_names.go) ou
+// une suite de paires collection/UUID, en commençant par organizations ou
+// projects.
 func (n ResourceName) Validate() error {
-	if n == Platform {
+	if n.IsOperator() {
+		if n.operatorKind() == opInvalid {
+			return ErrInvalidResourceName
+		}
 		return nil
 	}
 	parts := strings.Split(string(n), "/")

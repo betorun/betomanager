@@ -1,11 +1,9 @@
 package security
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -218,18 +216,14 @@ func projectRef(raw string) (iam.ResourceName, error) {
 }
 
 func peekJSONString(c *gin.Context, field string) (string, error) {
-	if c.Request.Body == nil {
-		return "", ErrResourceRefInvalid
+	payload, err := peekJSONObject(c)
+	if err != nil {
+		return "", err
 	}
-	body, err := io.ReadAll(io.LimitReader(c.Request.Body, maxPeekBody+1))
-	if err != nil || len(body) > maxPeekBody {
-		return "", ErrResourceRefInvalid
-	}
-	c.Request.Body = io.NopCloser(bytes.NewReader(body))
-	var payload map[string]json.RawMessage
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return "", ErrResourceRefInvalid
-	}
+	return jsonString(payload, field)
+}
+
+func jsonString(payload map[string]json.RawMessage, field string) (string, error) {
 	var raw string
 	if err := json.Unmarshal(payload[field], &raw); err != nil {
 		return "", ErrResourceRefInvalid
@@ -359,6 +353,12 @@ func (m *MiddlewareManager) RequireFor(permFor func(iam.ResourceName) (iam.Permi
 		if !m.checkMFA(c, perm, resource) {
 			return
 		}
+		if !m.checkElevation(c, principal, perm, resource) {
+			return
+		}
+		if !m.checkApproval(c, principal, perm, resource) {
+			return
+		}
 		if !m.checkProjectState(c, perm, resource) {
 			return
 		}
@@ -394,6 +394,7 @@ func (m *MiddlewareManager) AuditMiddleware(w audit.Writer) gin.HandlerFunc {
 		ctx, rec := audit.WithRecorder(c.Request.Context())
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
+		m.finishApproval(c)
 
 		denied := c.GetString(ctxIAMDecision) == audit.DecisionDeny
 		staffTarget := c.GetString(ctxStaffTarget)

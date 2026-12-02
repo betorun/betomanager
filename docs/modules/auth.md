@@ -37,10 +37,10 @@ Clés des watchers — `/kmanager/v1/admin/cluster-keys`, route interne, contrô
 
 | Méthode | Chemin | Permission | Description |
 |---------|--------|-----------|-------------|
-| `POST` | `/admin/cluster-keys` | `platform.clusterKeys.create` | Crée une clé de watcher (et le compte de service système du cluster au besoin) ; secret affiché une fois |
-| `GET` | `/admin/cluster-keys` | `platform.clusterKeys.list` | Liste les clés (v2 et legacy : active, expiring, expired, revoked) |
-| `POST` | `/admin/cluster-keys/:keyID/rotate` | `platform.clusterKeys.rotate` | Rotation avec période de grâce |
-| `DELETE` | `/admin/cluster-keys/:keyID` | `platform.clusterKeys.revoke` | Révocation immédiate |
+| `POST` | `/admin/cluster-keys` | `clusters.agentKeys.create` | Crée une clé de watcher (et le compte de service système du cluster au besoin) ; secret affiché une fois |
+| `GET` | `/admin/cluster-keys` | `clusters.agentKeys.list` | Liste les clés (v2 et legacy : active, expiring, expired, revoked) |
+| `POST` | `/admin/cluster-keys/:keyID/rotate` | `clusters.agentKeys.rotate` | Rotation avec période de grâce |
+| `DELETE` | `/admin/cluster-keys/:keyID` | `clusters.agentKeys.revoke` | Révocation immédiate |
 
 Déclarations : `addAPIKeyRoutes`, `addRBACRoutes` et `addIAMRoutes` dans [internal/infrastructure/router/route.go](../../internal/infrastructure/router/route.go).
 

@@ -82,6 +82,8 @@ projects/{project}/serviceAccounts/{sa}/keys/{key}
 - `{…}` = **UUID** interne, immuable. Les noms lisibles (`sunupay-prod`) sont des attributs modifiables, jamais des identifiants.
 - L'ascendance (projet → organisation) est stockée et mise en cache : la vérification d'une permission sur `projects/X/sites/Y` remonte `projects/X` puis `organizations/O` puis `platform`.
 
+**Plan exploitant (ADR 0021 §2).** Sous `platform` : `platform/regions/{code}`, `platform/clusters/{clusterID}` (parent résolu : sa région), `platform/privateClouds/{id}` et `platform/privateClouds/{id}/regions/{code}`. L'héritage descend de `platform`, **sauf** dans un cloud privé : sa racine est une frontière, `platform` n'y donne aucun droit. Rôles de l'exploitant et rôles clients ne se croisent jamais : chacun n'agit que dans son plan.
+
 ## 4. Principals
 
 | Principal | Format | Usage |
@@ -128,12 +130,14 @@ workloads.variables.*   workloads.domains.*   workloads.builds.*   workloads.git
 workloads.registries.*
 databases.databases.list/get/create/delete/connect/import/reset
 iam.groups.*
-platform.clusters.*   platform.clusterKeys.*   platform.projects.setLimits
+clusters.clusters.*   clusters.agentKeys.*   resourcemanager.projectQuotas.update   (plan exploitant, voir ci-dessous)
 ```
+
+**Plan exploitant ([ADR 0021](../adr/0021-personnel-et-roles-plateforme.md)).** Les permissions du personnel Bisorun sont nommées par le service qui possède le geste, jamais `platform.*` : `clusters.clusters.*`, `clusters.agentKeys.*`, `locations.regions.update`, `network.clusterEgress.update`, `compute.fleet.*`, `compute.customerVPS.*`, `billing.customerAccounts.get`, `billing.credits.grant`, `support.queue.*`, `status.incidents.*`, `operator.agent.use`… Chacune porte un garde-fou (`Guard`), un accès aux données (`DataAccess`) et, le cas échéant, `Irreversible`. Les anciens `platform.*` ont été **retirés** le 2026-12-02 (ADR 0021 §11, étape 5) : la migration 000087 a remplacé, dans les clés restreintes, chaque ancien nom par toutes ses remplaçantes ; un ancien nom est désormais une permission inconnue. Une famille `<service>.<ressource>` appartient à un seul plan.
 
 - Le **catalogue** est un fichier Go unique (`internal/iam/permissions.go`), source de vérité, exporté pour la doc et l'UI.
 - **Chaque route déclare une permission** (`.Permission(iam.SitesDeploymentsCreate, resolver)`). Un test parcourt toutes les routes enregistrées et échoue si l'une n'en a pas (exceptions explicites et listées : login, health, edge…).
-- Une permission n'est **jamais supprimée** ni renommée une fois publiée (les rôles personnalisés des clients la référencent). Elle peut être dépréciée.
+- Une permission **client** n'est **jamais supprimée** ni renommée une fois publiée (les rôles personnalisés des clients la référencent). Elle peut être dépréciée. Seule exception : les anciens noms du plan exploitant, qui n'entraient dans aucun rôle client (ADR 0021 §11).
 
 ## 6. Rôles et policies
 
@@ -242,9 +246,9 @@ Les composants de la plateforme ont leurs propres SA, sans clé longue durée : 
 
 **Fait pour les clusters** (`internal/iam/clusteragents.go`, migration 000008) :
 
-- Un compte `cluster-agent` par cluster, rattaché à la plateforme (pas à un projet ; `service_accounts.project_id` XOR `cluster_id`), avec `roles/platform.clusterAgent` (seule permission : `platform.clusters.report`) sur `platform`.
+- Un compte `cluster-agent` par cluster, rattaché à la plateforme (pas à un projet ; `service_accounts.project_id` XOR `cluster_id`), avec `roles/platform.clusterAgent` (seule permission : `clusters.clusters.report`) sur `platform`.
 - Garde des routes du watcher (`ClusterAgent(ref)`) : l'appelant doit être **le compte du cluster visé** (`:clusterID` ou `cluster_id` du corps) **et** avoir la permission. Avant : n'importe quelle clé de cluster pouvait parler au nom de n'importe quel cluster.
-- Clés v2 `btr_live_…` restreintes à `platform.clusters.report`, 90 jours au plus. API staff : `POST/GET /admin/cluster-keys`, `POST /admin/cluster-keys/{keyID}/rotate` (`grace_days` 0–30, défaut 7, ou `immediate`), `DELETE /admin/cluster-keys/{keyID}`.
+- Clés v2 `btr_live_…` restreintes à `clusters.clusters.report`, 90 jours au plus. API staff : `POST/GET /admin/cluster-keys`, `POST /admin/cluster-keys/{keyID}/rotate` (`grace_days` 0–30, défaut 7, ou `immediate`), `DELETE /admin/cluster-keys/{keyID}`.
 - Migration : les clés `km_…` de cluster sont rattachées au compte de leur cluster et expirent sous 90 jours ; celles **sans `cluster_id` sont révoquées** (sans compte, elles agissaient comme l'administrateur qui les avait créées, sur toute l'API).
 - `ReconcilePlatformRoles` refuse `roles/platform.clusterAgent` (sinon la réconciliation effacerait les comptes système).
 - Phase B : clés asymétriques + STS pour supprimer le secret longue durée du watcher ; comptes système du worker Temporal et de l'edge.
@@ -305,6 +309,13 @@ Les clés existantes (`km_…`, rattachées à des utilisateurs) restent valides
 - **`iam.requireMfa`** : politique d'organisation (`GET/PUT /organizations/{id}/securityPolicy`). Toute action d'une personne sur l'organisation ou ses projets exige un MFA, sans contrainte de fraîcheur. La modifier est sensible, donc personne ne l'active sans être en MFA. Prise d'effet en 30 s au plus sur les autres réplicas.
 - **Refus** : RFC 9470. Réponse 401, `WWW-Authenticate: Bearer error="insufficient_user_authentication", acr_values="gold"[, max_age=600]`, corps `code: STEP_UP_REQUIRED`. La console relance la connexion avec `GET /identity/oidc/authorize?step_up=true` (`acr_values` + `max_age=0`, ré-authentification forcée), puis l'utilisateur refait l'action.
 - **Console** : `GET /iam/session` indique l'état MFA de la session, la validité du step-up et le lien vers la page Sécurité du compte Keycloak (gestion TOTP/passkeys).
+- **Plan exploitant** (ADR 0021 §7.3) : toute permission `PlatformOnly` demandée par une personne exige une session MFA, sans contrainte de fraîcheur. `iam.operator_mfa` : `warn` (journal `mfa_warning`) puis `enforce` (refus, `requirement: "operator"`). Obligatoire en production avec `iam.mfa_acr_values`.
+- **Élévation de l'exploitant** (ADR 0021 §7.1) : une permission `GuardElevation` exige en plus une élévation en cours de la personne (`platform_elevations`), activée depuis Mon accès avec un motif et un MFA récent. `iam.operator_elevation` : `warn` puis `enforce` (403 `ELEVATION_REQUIRED`).
+- **Validation à deux de l'exploitant** (ADR 0021 §7.2) : un geste `GuardApproval` (ou `GuardApprovalAbove` au-delà du seuil) d'une personne crée une demande (`platform_approvals`, empreinte et résumé sans secret) ; une autre personne qui détient le geste l'approuve ; le même geste refait passe une fois. `iam.operator_approval` : `warn` puis `enforce`.
+- **Équipes de l'exploitant** (ADR 0021 §8) : `platform_teams`, principal `group:{id}` résolu par `GroupsOf` comme les groupes d'organisation ; rôles sous `platform` valables pour chaque membre ; membres = personnes actives, retirées à la suspension.
+- **Rôles sur mesure de l'exploitant** (ADR 0021 §6) : `platform/roles/{id}` dans `iam_custom_roles` (parent `platform`), appliqués dans le plan exploitant seulement ; permissions `PlatformOnly` hors gestion des accès. `iam.staff.invite` et `iam.staff.setIamPolicy` portent `GuardApprovalIf` : validation à deux seulement quand la requête donne un rôle qui porte un geste `2` (`ApprovalConfig.Conditional`).
+- **Souveraineté** (ADR 0021 §9) : attributs `location` et `clearances` de `platform_staff` ; `constraints/operatorLocations` (liste de pays) refuse et ferme les accès d'assistance des personnes hors liste.
+- **Revue des accès de l'exploitant** (ADR 0021 §7.4) : chaque liaison donnée depuis le back-office est confirmée tous les 90 jours (`platform_access_reviews`) ; rappel 14 jours avant, échéance retirée (`enforce`) ou signalée (`warn`) par le passage horaire ; usage lu dans le journal d'audit. `iam.operator_access_review` : `warn` puis `enforce`.
 - **Limite connue** : le login direct email/mot de passe (`POST /identity/login`, ROPC) ne produit pas de session MFA. Ces sessions ne passent ni le step-up ni `iam.requireMfa`. À retirer (OAuth 2.1).
 
 **Configuration du realm Keycloak (prod)**, à faire avant d'activer `mfaAcrValues` :
@@ -349,8 +360,10 @@ Les clés existantes (`km_…`, rattachées à des utilisateurs) restent valides
 
 Les rôles Keycloak `SUPER_ADMIN`/`ADMIN` ne donnent plus de contournement global :
 
-- Le staff a des **rôles plateforme** explicites sur la ressource `platform` (`roles/platform.support` : lecture de la flotte et tickets de support, `roles/platform.admin`), vérifiés par le même `iam.Check`. Ils sont attribués par la configuration (`iam.platform_admins`, `iam.platform_support` : listes d'e-mails), réconciliée toutes les 10 min ; un e-mail retiré perd son rôle.
-- `roles/platform.admin` porte les clés de cluster et `platform.projects.setLimits` : `PATCH /admin/projects/{id}/limits` (CPU, mémoire, stockage ; sensible). Un client ne choisit pas ses limites : un projet naît avec les valeurs par défaut, seul le staff les change.
+- Le staff a des **rôles de l'exploitant** explicites sur `platform` ou une ressource en dessous (rôles métier et par service, [ADR 0021](../adr/0021-personnel-et-roles-plateforme.md) §6), vérifiés par le même `iam.Check`.
+  - Les **propriétaires** (`roles/platform.owner`) sont déclarés par la configuration (`iam.platform_owners` ; `iam.platform_admins`, l'ancien nom, reste lu), réconciliée toutes les 10 min : un e-mail retiré perd son rôle. `iam.platform_support` déclare aussi `roles/platform.support`.
+  - Le reste de l'équipe est **invité depuis le back-office** (`/admin/staff`, ADR 0021 §8) ; la réconciliation ne touche jamais à ces rôles-là.
+- `roles/platform.admin` porte les clés de cluster (`clusters.agentKeys.*`) et `resourcemanager.projectQuotas.update` : `PATCH /admin/projects/{id}/limits` (CPU, mémoire, stockage ; sensible). Un client ne choisit pas ses limites : un projet naît avec les valeurs par défaut, seul le staff les change.
 - Accéder aux données d'un client exige une **justification** (ticket) et produit une entrée d'audit **visible par le client** (équivalent « Access Transparency » de Google).
 - **Accès d'assistance** (fait, [ADR 0017](../adr/0017-acces-assistance.md), [module](../modules/assistance.md)) : pour agir chez un client, une personne nommée reçoit une liaison temporaire `roles/support.assistant` sur l'organisation (rôle réservé, lecture et actions réversibles). Le client accorde depuis un ticket (4 h par défaut, 24 h au plus), refuse ou retire d'un clic. Ses politiques de refus s'appliquent.
 - Accès d'urgence (*break-glass*) : même mécanisme, sans l'accord du client, 1 h au plus ; administrateurs seulement, double authentification, propriétaires prévenus immédiatement.
@@ -415,7 +428,8 @@ api_keys_v2            (id, public_id, service_account_id, hmac, restrictions JS
                         expires_at, revoked_at, last_used_at, last_used_ip, created_by)
 
 org_policies       (resource_name, constraint, enforced, list_values JSONB)  -- 000011 + 000054 :
-                   --   iam.requireMfa, iam.allowedMemberDomains (liste), iam.disableServiceAccountKeyCreation, logging.dataAccessLogs
+                   --   iam.requireMfa, iam.allowedMemberDomains (liste), iam.disableServiceAccountKeyCreation, logging.dataAccessLogs,
+                   --   constraints/operatorLocations (liste)
 org_sso            (organization_id PK, issuer, client_id, secret_sealed, enabled, enforced, jit_role, tested_at…)  -- 000055
 org_sso_domains    (organization_id, domain, token, verified_at)  -- domaine vérifié unique entre organisations
 audit_log          (partitionné par mois, append-only)

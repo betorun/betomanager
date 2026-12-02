@@ -260,3 +260,75 @@ func withoutRole(in []iam.PolicyBinding, role string) []iam.PolicyBinding {
 	}
 	return out
 }
+
+// fakeLocations : personnes résidant dans un pays permis.
+type fakeLocations struct {
+	mu      sync.Mutex
+	allowed map[uuid.UUID]bool
+}
+
+func (f *fakeLocations) OperatorLocationAllowed(_ context.Context, _, staff uuid.UUID) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.allowed[staff], nil
+}
+
+func (f *fakeLocations) set(u uuid.UUID, ok bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.allowed[u] = ok
+}
+
+// constraints/operatorLocations (ADR 0021 §9) : demande, secours, accord et
+// balayage respectent les pays choisis par le client.
+func TestE2E_AssistanceOperatorLocations(t *testing.T) {
+	db := open(t)
+	ctx := context.Background()
+	owner, awa, moussa := user(t, db, "owner@loc.test"), user(t, db, "awa@betorun.test"), user(t, db, "moussa@betorun.test")
+	org := uuid.New()
+	require.NoError(t, db.Exec(`INSERT INTO organizations (id, display_name) VALUES (?, 'Souverain')`, org).Error)
+	orgRes := iam.OrganizationName(org)
+	require.NoError(t, iam.AddBinding(ctx, db, iam.Binding{Resource: orgRes, Role: iam.RoleOwner, Principal: iam.UserPrincipal(owner)}, "test"))
+	// Le balayage ne regarde que les organisations qui posent la contrainte.
+	require.NoError(t, db.Exec(`INSERT INTO iam_org_policies (resource_name, constraint_name, enforced, list_values, updated_by, updated_at)
+		VALUES (?, ?, true, '["SN"]'::jsonb, 'test', now())`, string(orgRes), iam.ConstraintOperatorLocations).Error)
+
+	now := time.Now().UTC()
+	loc := &fakeLocations{allowed: map[uuid.UUID]bool{awa: true}}
+	s := &assistance.Service{DB: db, Audit: &audit.GormWriter{DB: db}, Notify: &notices{}, Now: func() time.Time { return now },
+		Locations: loc}
+	awaP, moussaP := assistance.Person{ID: awa, Email: "awa@betorun.test"}, assistance.Person{ID: moussa, Email: "moussa@betorun.test"}
+	ownerP := assistance.Person{ID: owner, Email: "owner@loc.test"}
+	reason := "Le site du client ne répond plus depuis ce matin, il faut regarder les journaux du conteneur."
+
+	_, err := s.Request(ctx, moussaP, org, nil, reason, 2)
+	require.ErrorIs(t, err, assistance.ErrLocationNotAllowed)
+	_, err = s.BreakGlass(ctx, moussaP, org, nil, reason, time.Hour)
+	require.ErrorIs(t, err, assistance.ErrLocationNotAllowed, "même l'accès de secours")
+
+	// Demande faite, la personne change de pays avant l'accord : refusée.
+	g, err := s.Request(ctx, awaP, org, nil, reason, 2)
+	require.NoError(t, err)
+	loc.set(awa, false)
+	_, err = s.Approve(ctx, org, g.ID, ownerP, 0)
+	require.ErrorIs(t, err, assistance.ErrLocationNotAllowed)
+	require.NoError(t, s.Reap(ctx))
+	var status string
+	require.NoError(t, db.Raw(`SELECT status FROM assistance_grants WHERE id = ?`, g.ID).Row().Scan(&status))
+	require.Equal(t, assistance.StatusDenied, status, "demande close par le balayage")
+
+	// Accès ouvert puis pays changé : fermé par le balayage.
+	loc.set(awa, true)
+	g, err = s.Request(ctx, awaP, org, nil, reason, 2)
+	require.NoError(t, err)
+	g, err = s.Approve(ctx, org, g.ID, ownerP, 0)
+	require.NoError(t, err)
+	require.True(t, can(t, db, awa, iam.WorkloadsRestart, orgRes))
+	require.NoError(t, s.Reap(ctx))
+	require.True(t, can(t, db, awa, iam.WorkloadsRestart, orgRes), "toujours permise")
+	loc.set(awa, false)
+	require.NoError(t, s.Reap(ctx))
+	require.NoError(t, db.Raw(`SELECT status FROM assistance_grants WHERE id = ?`, g.ID).Row().Scan(&status))
+	require.Equal(t, assistance.StatusRevoked, status)
+	require.False(t, can(t, db, awa, iam.WorkloadsRestart, orgRes), "accès retiré")
+}

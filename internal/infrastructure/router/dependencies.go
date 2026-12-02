@@ -322,7 +322,7 @@ func (a *App) initSecurity() error {
 	a.ServiceAccounts.KeyPolicy = a.OrgPolicies
 	a.Security.Middleware.SetDataAccessPolicy(a.OrgPolicies)
 	a.Security.Middleware.SetMFA(security.MFAConfig{ACRValues: a.Config.IAM.MFAACRValues,
-		MaxAge: a.stepUpMaxAge(), Policy: a.OrgPolicies})
+		MaxAge: a.stepUpMaxAge(), Policy: a.OrgPolicies, OperatorMode: a.Config.IAM.OperatorMFAMode()})
 	if len(a.Config.IAM.MFAACRValues) == 0 {
 		a.Logger.Warnw("iam: mfa_acr_values is empty — step-up and organization MFA requirement are disabled")
 	}

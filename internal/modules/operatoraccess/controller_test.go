@@ -62,7 +62,7 @@ func TestMe(t *testing.T) {
 	user := uuid.New()
 	base := map[string]string{"authMethod": "delegated", "delegationActor": sts.ActorOperator, "delegationScope": "read",
 		"internalUserID": user.String(), "iamPrincipal": string(iam.UserPrincipal(user)), "email": "awa@betorun.test"}
-	h := &Controller{IAM: authz{grant: []iam.Permission{iam.PlatformOperatorUse, iam.PlatformSupportManage}}}
+	h := &Controller{IAM: authz{grant: []iam.Permission{iam.OperatorAgentUse, iam.SupportQueueManage}}}
 	out, err := h.Me(ctx(base))
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestMe(t *testing.T) {
 	if _, err := h.Me(ctx(session)); err == nil {
 		t.Fatal("session accepté sans délégation")
 	}
-	withdrawn := &Controller{IAM: authz{grant: []iam.Permission{iam.PlatformSupportManage}}}
+	withdrawn := &Controller{IAM: authz{grant: []iam.Permission{iam.SupportQueueManage}}}
 	if _, err := withdrawn.Me(ctx(base)); err == nil {
 		t.Fatal("accès retiré accepté")
 	}

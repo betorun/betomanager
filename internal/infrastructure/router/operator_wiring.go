@@ -53,7 +53,7 @@ func addOperatorRoutes(app *App) {
 	g := newGuards(app)
 	admin := RootGroup.NewGroup("/admin/operator", "Admin — Opérateur").Internal()
 	admin.AddRoute("/token", http.MethodPost, "Jeton délégué (15 min, lecture) à présenter à l'Opérateur ; la personne elle-même seulement",
-		g.Perm(iam.PlatformOperatorUse, security.PlatformResource), tonic.Handler(r.Token, http.StatusOK))
+		g.Perm(iam.OperatorAgentUse, security.PlatformResource), tonic.Handler(r.Token, http.StatusOK))
 	// Appelée par l'Opérateur avec ce jeton : la garde est dans le handler
 	// (jeton délégué à l'Opérateur exigé, permission vérifiée à chaque appel).
 	admin.AddRoute("/me", http.MethodGet, "La personne derrière un jeton de l'Opérateur, et les domaines qui lui sont ouverts",
@@ -75,7 +75,7 @@ func addOperatorRoutes(app *App) {
 	admin.AddRoute("/cards/:cardID", http.MethodGet, "État d'une carte de l'Opérateur et issue de l'action",
 		AuthenticatedDelegable(), tonic.Handler(r.Card, http.StatusOK))
 	admin.AddRoute("/cards/:cardID/approve", http.MethodPost, "Validation d'une carte par la personne (sa session) : l'action est jouée une fois ; carte sensible : double authentification",
-		g.Perm(iam.PlatformOperatorUse, security.PlatformResource), r.Approve)
+		g.Perm(iam.OperatorAgentUse, security.PlatformResource), r.Approve)
 	admin.AddRoute("/cards/:cardID/reject", http.MethodPost, "Refus d'une carte, par la personne ou relayé par l'Opérateur",
 		AuthenticatedDelegable(), tonic.Handler(r.Reject, http.StatusOK))
 }

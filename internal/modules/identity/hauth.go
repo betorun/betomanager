@@ -1,6 +1,9 @@
 package identity
 
 import (
+	"context"
+	"slices"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	betoerrors "github.com/thekrauss/beto-shared/pkg/errors"
@@ -17,6 +20,11 @@ import (
 // AuthController : connexion, sessions, second facteur, emails.
 type AuthController struct {
 	service identitysvc.Service
+	// StaffMFA : mode d'exigence du second facteur si la personne est membre
+	// actif de l'équipe ("" sinon). Absent : jamais renseigné.
+	StaffMFA func(ctx context.Context, userID uuid.UUID) (string, error)
+	// MFAACRValues : niveaux de session qui attestent un second facteur.
+	MFAACRValues []string
 }
 
 func NewAuthController(service identitysvc.Service) *AuthController {
@@ -89,7 +97,20 @@ func (a *AuthController) MFAStatus(c *gin.Context) (*auth.FactorStatus, error) {
 	if err != nil {
 		return nil, err
 	}
-	return a.service.MFAStatus(c.Request.Context(), user)
+	st, err := a.service.MFAStatus(c.Request.Context(), user)
+	if err != nil || st == nil {
+		return st, err
+	}
+	if _, acr, ok := security.PersonSession(c); ok {
+		st.SessionMFA = slices.Contains(a.MFAACRValues, acr)
+	}
+	if a.StaffMFA != nil {
+		// Indication pour la console : une erreur ici ne doit pas masquer l'état des facteurs.
+		if mode, err := a.StaffMFA(c.Request.Context(), user); err == nil {
+			st.StaffRequirement = mode
+		}
+	}
+	return st, nil
 }
 
 func (a *AuthController) StartTOTP(c *gin.Context) (*auth.TOTPEnrollment, error) {

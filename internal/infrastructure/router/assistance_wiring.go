@@ -23,6 +23,9 @@ func (a *App) newAssistanceController() *assistance.Controller {
 		return nil
 	}
 	s := &assistance.Service{DB: a.DB, Audit: &audit.GormWriter{DB: a.DB}}
+	if a.OrgPolicies != nil { // pas d'interface non nulle autour d'un nil
+		s.Locations = a.OrgPolicies
+	}
 	if n := a.alertNotifier(); n != nil { // pas d'interface non nulle autour d'un nil
 		s.Notify = n
 	}
@@ -57,14 +60,14 @@ func addAssistanceRoutes(app *App) {
 	tickets := RootGroup.NewGroup("/admin/support/tickets/:ticketID/assistance", "Admin — accès d'assistance").Internal()
 	onTicket := staffAssistanceTicket(r)
 	tickets.AddRoute("", http.MethodPost, "Demander au client un accès d'assistance (il accepte depuis sa console)",
-		g.Perm(iam.PlatformAssistanceRequest, security.PlatformResource).Staff(onTicket), tonic.Handler(r.Request, http.StatusCreated))
+		g.Perm(iam.SupportAssistanceRequest, security.PlatformResource).Staff(onTicket), tonic.Handler(r.Request, http.StatusCreated))
 	tickets.AddRoute("/breakglass", http.MethodPost, "Bris de glace : accès d'1 h au plus sans l'accord du client (incident ; propriétaires prévenus)",
-		g.Perm(iam.PlatformAssistanceBreakglass, security.PlatformResource).Staff(onTicket), tonic.Handler(r.BreakGlass, http.StatusCreated))
+		g.Perm(iam.SupportAssistanceBreakglass, security.PlatformResource).Staff(onTicket), tonic.Handler(r.BreakGlass, http.StatusCreated))
 	admin := RootGroup.NewGroup("/admin/assistance", "Admin — accès d'assistance").Internal()
 	admin.AddRoute("", http.MethodGet, "Mes accès d'assistance (ouverts d'abord)",
-		g.Perm(iam.PlatformSupportGet, security.PlatformResource), tonic.Handler(r.Mine, http.StatusOK))
+		g.Perm(iam.SupportQueueGet, security.PlatformResource), tonic.Handler(r.Mine, http.StatusOK))
 	admin.AddRoute("/:grantID/close", http.MethodPost, "Clore son accès d'assistance, ou retirer sa demande",
-		g.Perm(iam.PlatformAssistanceRequest, security.PlatformResource).Staff(staffAssistanceGrant(r)), tonic.Handler(r.Close, http.StatusOK))
+		g.Perm(iam.SupportAssistanceRequest, security.PlatformResource).Staff(staffAssistanceGrant(r)), tonic.Handler(r.Close, http.StatusOK))
 }
 
 // staffAssistanceTicket : organisation du ticket (journal du client).

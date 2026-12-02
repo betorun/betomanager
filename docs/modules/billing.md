@@ -53,8 +53,8 @@ Le worker relève l'état réservé toutes les 5 minutes (`Service.Run`, lancé 
 |---|---|---|---|
 | GET | `/organizations/:id/billing/estimate?month=AAAA-MM` | `billing.accounts.get` | Coût estimé : par projet, par ressource, brut, offre gratuite, total, projection |
 | GET | `/billing/catalog?currency=XAF` | publique | Grille en vigueur (page Tarifs du site, formulaires : « ≈ 3 000 FCFA/mois ») |
-| GET | `/admin/billing/catalogs` | `platform.billingCatalogs.get` | Grilles en vigueur, une par monnaie |
-| PUT | `/admin/billing/catalogs/:currency` | `platform.billingCatalogs.update` (sensible) | Nouvelle version d'une grille ; validée, appliquée au relevé suivant |
+| GET | `/admin/billing/catalogs` | `billing.priceCatalogs.get` | Grilles en vigueur, une par monnaie |
+| PUT | `/admin/billing/catalogs/:currency` | `billing.priceCatalogs.update` (sensible) | Nouvelle version d'une grille ; validée, appliquée au relevé suivant |
 
 Erreurs : `INVALID_INPUT` (mois), `UNKNOWN_CURRENCY` (404), `INVALID_CATALOG` (400, avec la raison).
 
@@ -90,12 +90,12 @@ Erreurs : `INVALID_INPUT` (mois), `UNKNOWN_CURRENCY` (404), `INVALID_CATALOG` (4
 | GET / POST | `/organizations/:id/billing/topups` | get / `billing.payments.create` (sensible) | Recharges récentes / nouvelle recharge |
 | GET | `/organizations/:id/billing/topups/:topupID` | `billing.accounts.get` | Une recharge (relue si elle attend) |
 | POST | `/billing/webhooks/xykpay` | publique, signée | Signal de paiement |
-| GET | `/admin/billing/organizations?q=` | `platform.billingAccounts.get` | Recherche d'organisations |
-| GET | `/admin/billing/organizations/:id` | `platform.billingAccounts.get` | Fiche : projets, wallet, coût du mois, mouvements, recharges |
-| POST | `/admin/billing/organizations/:id/credits` | `platform.billingAccounts.update` (sensible) | Offrir un crédit (montant, jours, motif) |
-| POST | `/admin/billing/organizations/:id/adjustments` | idem | Corriger l'argent (signé, motif) |
-| PUT | `/admin/billing/organizations/:id/charging` | idem | Activer / suspendre la facturation réelle |
-| GET | `/admin/billing/revenue?days=` | `platform.billingAccounts.get` | Recettes par jour et par monnaie |
+| GET | `/admin/billing/organizations?q=` | `billing.customerAccounts.get` | Recherche d'organisations |
+| GET | `/admin/billing/organizations/:id` | `billing.customerAccounts.get` | Fiche : projets, wallet, coût du mois, mouvements, recharges |
+| POST | `/admin/billing/organizations/:id/credits` | `billing.credits.grant` (sensible) | Offrir un crédit (montant, jours, motif) |
+| POST | `/admin/billing/organizations/:id/adjustments` | `billing.adjustments.create` (sensible) | Corriger l'argent (signé, motif) |
+| PUT | `/admin/billing/organizations/:id/charging` | `billing.paymentTerms.update` (sensible) | Activer / suspendre la facturation réelle |
+| GET | `/admin/billing/revenue?days=` | `billing.customerAccounts.get` | Recettes par jour et par monnaie |
 
 ## Phase 4 (migration 000036)
 
@@ -128,7 +128,7 @@ Erreurs : `INVALID_INPUT` (mois), `UNKNOWN_CURRENCY` (404), `INVALID_CATALOG` (4
 
 ## Plans (phase 5, migration 000037)
 
-Un **plan** fixe les limites de **chaque projet** de l'organisation (CPU, mémoire, stockage) et un **abonnement mensuel** par monnaie. Table `billing_plans`, modifiable par l'équipe (`PUT /admin/billing/plans/:planID`, droit `platform.billingCatalogs.update`) ; amorcée avec Gratuit (limites par défaut des projets, 0), Starter et Pro. `billing_accounts.plan_id` (défaut `free`).
+Un **plan** fixe les limites de **chaque projet** de l'organisation (CPU, mémoire, stockage) et un **abonnement mensuel** par monnaie. Table `billing_plans`, modifiable par l'équipe (`PUT /admin/billing/plans/:planID`, droit `billing.priceCatalogs.update`) ; amorcée avec Gratuit (limites par défaut des projets, 0), Starter et Pro. `billing_accounts.plan_id` (défaut `free`).
 
 - **Abonnement mesuré comme une ressource** (compteur `plan`, réservation de l'organisation, projet nul) : à l'heure, plafonné au mois, hors offre gratuite ; il apparaît dans l'estimation, le débit et la facture (« Abonnement »).
 - **Changer de plan** (`PUT /organizations/:id/billing/plan`) : contrôle de **tous** les projets d'abord (réservation selon les règles des quotas) ; un projet au-dessus des nouvelles limites refuse le changement (`PLAN_BELOW_USAGE`, projets nommés), rien n'est appliqué à moitié. Puis les limites de chaque projet passent par le service des projets (base, puis quota Kubernetes).
@@ -141,9 +141,9 @@ Un **plan** fixe les limites de **chaque projet** de l'organisation (CPU, mémoi
 |---|---|---|---|
 | GET | `/billing/plans?currency=` | publique | Plans proposés (page Tarifs) |
 | GET / PUT | `/organizations/:id/billing/plan` | `billing.accounts.get` / `billing.accounts.update` (sensible) | Plan de l'organisation / changer de plan |
-| GET / PUT | `/admin/billing/plans[/:planID]` | `platform.billingCatalogs.get` / `update` | Catalogue des plans |
-| PUT | `/admin/billing/organizations/:id/plan` | `platform.billingAccounts.update` | Attribuer un plan |
-| DELETE | `/admin/billing/projects/:id/limits-override` | `platform.projects.setLimits` | Retirer l'exception : retour aux limites du plan |
+| GET / PUT | `/admin/billing/plans[/:planID]` | `billing.priceCatalogs.get` / `.update` | Catalogue des plans |
+| PUT | `/admin/billing/organizations/:id/plan` | `billing.customerPlans.update` | Attribuer un plan |
+| DELETE | `/admin/billing/projects/:id/limits-override` | `resourcemanager.projectAddons.update` | Retirer l'exception : retour aux limites du plan |
 
 ## Postpayé (phase 5, migration 000039)
 
@@ -156,8 +156,8 @@ Pour les entreprises, activé par l'équipe (`PUT /admin/billing/organizations/:
 
 | Méthode | Chemin | Permission | Description |
 |---|---|---|---|
-| PUT | `/admin/billing/organizations/:id/postpaid` | `platform.billingAccounts.update` | Postpayé (plafond, échéance) ou prépayé |
-| POST | `/admin/billing/organizations/:id/payments` | `platform.billingAccounts.update` | Virement reçu |
+| PUT | `/admin/billing/organizations/:id/postpaid` | `billing.paymentTerms.update` | Postpayé (plafond, échéance) ou prépayé |
+| POST | `/admin/billing/organizations/:id/payments` | `billing.customerPayments.record` | Virement reçu |
 
 Le wallet (`GET …/billing/wallet`) porte alors `postpaid` : plafond, échéance, dette, disponible, factures à payer.
 
