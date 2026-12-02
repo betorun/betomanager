@@ -332,6 +332,15 @@ func (h *Controller) AdminPostpaid(c *gin.Context, in *domain.PostpaidRequest) (
 	return h.Service.SetPostpaid(c.Request.Context(), org, *in, principal(c))
 }
 
+// AdminCurrency : monnaie d'un compte sans mouvement (équipe).
+func (h *Controller) AdminCurrency(c *gin.Context, in *domain.CurrencyRequest) (*domain.Wallet, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return h.Service.AdminSetCurrency(c.Request.Context(), org, *in, principal(c))
+}
+
 // AdminPayment : virement reçu.
 func (h *Controller) AdminPayment(c *gin.Context, in *domain.PaymentRequest) (*domain.Wallet, error) {
 	org, err := parseOrg(in.OrganizationID)

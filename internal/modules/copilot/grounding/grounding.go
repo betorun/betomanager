@@ -161,7 +161,7 @@ type Rules struct {
 
 var (
 	// amountRe : nombre accolé à une monnaie (avant ou après).
-	amountRe = regexp.MustCompile(`(?i)(?:(?:XAF|FCFA|CFA|EUR|USD|€|\$)\s?(\d[\d\x{00A0}\x{202F}\x{2009} .,']*\d|\d))|(?:(\d[\d\x{00A0}\x{202F}\x{2009} .,']*\d|\d)\s?(?:XAF|FCFA|F\s?CFA|CFA|EUR|USD|€|\$|euros?|dollars?|francs?))`)
+	amountRe = regexp.MustCompile(`(?i)(?:(?:XAF|XOF|FCFA|CFA|EUR|USD|€|\$)\s?(\d[\d\x{00A0}\x{202F}\x{2009} .,']*\d|\d))|(?:(\d[\d\x{00A0}\x{202F}\x{2009} .,']*\d|\d)\s?(?:XAF|XOF|FCFA|F\s?CFA|CFA|EUR|USD|€|\$|euros?|dollars?|francs?))`)
 	// linkRe : lien Markdown relatif [texte](/chemin).
 	linkRe = regexp.MustCompile(`\]\((/[^)\s]*)\)`)
 	urlRe  = regexp.MustCompile(`(?i)\bhttps?://([a-z0-9.-]+)`)

@@ -132,6 +132,7 @@ var operatorDecisions = map[string]operatorDecision{
 	"POST /admin/billing/organizations/:id/adjustments":  opStrong("add_billing_adjustment", "get_organization_account"),
 	"POST /admin/billing/organizations/:id/payments":     opStrong("record_payment", "get_organization_account"),
 	"PUT /admin/billing/organizations/:id/postpaid":      opStrong("set_postpaid", "get_organization_account"),
+	"PUT /admin/billing/organizations/:id/currency":      opStrong("set_billing_currency", "get_organization_account"),
 	"PUT /admin/billing/organizations/:id/charging":      opStrong("set_charging", "get_organization_account"),
 	"PUT /admin/billing/organizations/:id/plan":          opStrong("change_organization_plan", "get_organization_account"),
 	"PUT /admin/billing/plans/:planID":                   opOut("tarifs : décision de l'équipe, jamais proposée par l'agent"),
