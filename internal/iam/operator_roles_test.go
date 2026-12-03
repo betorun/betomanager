@@ -35,7 +35,7 @@ func TestBusinessRoles_Exact(t *testing.T) {
 			"operator.agent.use", "resourcemanager.organizationQuotas.update", "resourcemanager.projectAddons.update",
 			"resourcemanager.projectQuotas.update", "status.incidents.get", "support.assistance.request",
 			"support.macros.update", "support.queue.get", "support.queue.manage"},
-		RolePlatformBilling: {"billing.adjustments.create", "billing.credits.grant", "billing.customerAccounts.get",
+		RolePlatformBilling: {"billing.adjustments.create", "billing.creditNotes.create", "billing.credits.grant", "billing.customerAccounts.get",
 			"billing.customerPayments.record", "billing.customerPlans.update", "billing.paymentTerms.update",
 			"billing.priceCatalogs.get", "billing.promoCodes.list", "billing.promoCodes.manage", "iam.approvals.approve", "iam.approvals.list", "operator.agent.use"},
 		RolePlatformPricing: {"billing.priceCatalogs.get", "billing.priceCatalogs.update", "iam.approvals.approve",

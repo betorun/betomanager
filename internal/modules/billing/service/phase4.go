@@ -412,6 +412,7 @@ func (s *Service) Profile(ctx context.Context, org uuid.UUID) (*domain.Profile, 
 	}
 	p := acc.Profile
 	p.Currency, p.CurrencyLocked = acc.Currency, locked
+	p.TaxIDLabel = domain.TaxIDLabel(p.Country)
 	return &p, nil
 }
 
@@ -496,6 +497,7 @@ func (s *Service) orgName(ctx context.Context, org uuid.UUID) string {
 func (s *Service) IssueDocuments(ctx context.Context) {
 	s.issueReceipts(ctx)
 	s.issueInvoices(ctx)
+	s.issueStatements(ctx)
 }
 
 // issueInvoices : facture du mois précédent pour chaque organisation

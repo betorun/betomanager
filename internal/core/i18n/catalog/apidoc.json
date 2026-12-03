@@ -1840,12 +1840,12 @@
   "en": "true: stop the project's containers once the budget is reached; false: alert only"
  },
  {
-  "fr": "Factures mensuelles et reçus de recharge",
-  "en": "Monthly invoices and top-up receipts"
+  "fr": "Factures mensuelles, reçus de recharge, avoirs, relevés mensuels et pro forma",
+  "en": "Monthly invoices, top-up receipts, credit notes, monthly statements and pro forma invoices"
  },
  {
-  "fr": "Le PDF d'une facture ou d'un reçu, tel qu'émis",
-  "en": "The PDF of an invoice or a receipt, as issued"
+  "fr": "Le PDF d'un document, tel qu'émis",
+  "en": "The PDF of a document, as issued"
  },
  {
   "fr": "Identifiant de la facture ou du reçu",
@@ -3346,5 +3346,33 @@
  {
   "fr": "Jour, AAAA-MM-JJ (UTC)",
   "en": "Day, YYYY-MM-DD (UTC)"
+ },
+ {
+  "fr": "Pro forma d'une recharge, à payer par virement",
+  "en": "Pro forma invoice for a top-up, to pay by bank transfer"
+ },
+ {
+  "fr": "Pro forma d'une recharge, à payer par virement (ce n'est pas une facture) ; 20 par jour au plus",
+  "en": "Pro forma invoice for a top-up, to pay by bank transfer (not an invoice); at most 20 per day"
+ },
+ {
+  "fr": "Montant de la recharge, en unités de la monnaie",
+  "en": "Top-up amount, in currency units"
+ },
+ {
+  "fr": "Mouvements du solde sur une période",
+  "en": "Balance movements over a period"
+ },
+ {
+  "fr": "Mouvements du solde sur une période (un an au plus), en CSV pour la comptabilité",
+  "en": "Balance movements over a period (at most one year), as CSV for accounting"
+ },
+ {
+  "fr": "Premier jour (AAAA-MM-JJ, UTC) ; défaut : il y a 30 jours",
+  "en": "First day (YYYY-MM-DD, UTC); default: 30 days ago"
+ },
+ {
+  "fr": "Dernier jour inclus (AAAA-MM-JJ, UTC) ; défaut : aujourd'hui",
+  "en": "Last day, included (YYYY-MM-DD, UTC); default: today"
  }
 ]

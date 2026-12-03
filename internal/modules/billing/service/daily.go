@@ -27,7 +27,7 @@ func (s *Service) Daily(ctx context.Context, org uuid.UUID, days int) (*domain.D
 	}
 	now := s.now().UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	from, to := today.AddDate(0, 0, -(days - 1)), today.AddDate(0, 0, 1)
+	from, to := today.AddDate(0, 0, -(days-1)), today.AddDate(0, 0, 1)
 	amounts, err := s.Store.DailyAmounts(ctx, org, from, to)
 	if err != nil {
 		return nil, err

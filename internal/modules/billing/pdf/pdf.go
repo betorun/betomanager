@@ -16,7 +16,7 @@ import (
 
 // Doc : ce qu'il faut pour rendre un document.
 type Doc struct {
-	Kind     string // domain.DocInvoice ou domain.DocReceipt
+	Kind     string // domain.DocInvoice, DocReceipt, DocCreditNote, DocStatement ou DocProforma
 	Number   string
 	Period   string
 	Currency string
@@ -27,7 +27,19 @@ type Doc struct {
 	VAT       domain.Milli
 	VATRateBP int
 	// DueAt : échéance (postpayé) ; nil : déjà réglée par le solde prépayé.
+	// Pro forma : fin de validité.
 	DueAt *time.Time
+	// Statement : contenu du relevé mensuel (DocStatement).
+	Statement *domain.StatementData
+}
+
+// titles : nature du document, en tête.
+var titles = map[string]string{
+	domain.DocInvoice:    "Facture",
+	domain.DocReceipt:    "Reçu",
+	domain.DocCreditNote: "Avoir",
+	domain.DocStatement:  "Relevé de compte",
+	domain.DocProforma:   "Pro forma",
 }
 
 // Couleurs (marque betorun, sobres à l'impression).
@@ -99,16 +111,16 @@ func Render(d Doc) ([]byte, error) {
 	p.SetFont("Helvetica", "B", 16)
 	color(accent)
 	p.CellFormat(100, 8, tr(d.Data.Issuer.Name), "", 0, "L", false, 0, "")
-	title := "Facture"
-	if d.Kind == domain.DocReceipt {
-		title = "Reçu"
+	title := titles[d.Kind]
+	if title == "" {
+		title = "Facture"
 	}
 	p.CellFormat(0, 8, tr(title), "", 1, "R", false, 0, "")
 	p.SetFont("Helvetica", "", 9.5)
 	color(muted)
 	issuer := []string{d.Data.Issuer.Address}
 	if d.Data.Issuer.TaxID != "" {
-		issuer = append(issuer, "N° fiscal : "+d.Data.Issuer.TaxID)
+		issuer = append(issuer, domain.TaxIDLabel(d.Data.Issuer.Country)+" : "+d.Data.Issuer.TaxID)
 	}
 	y := p.GetY()
 	p.MultiCell(100, 4.6, tr(strings.Join(issuer, "\n")), "", "L", false)
@@ -118,7 +130,12 @@ func Render(d Doc) ([]byte, error) {
 	if d.Period != "" {
 		meta = append(meta, "Période : "+periodLabel(d.Period))
 	}
-	if d.DueAt != nil {
+	if d.Data.SourceNumber != "" {
+		meta = append(meta, "Facture corrigée : "+d.Data.SourceNumber)
+	}
+	if d.DueAt != nil && d.Kind == domain.DocProforma {
+		meta = append(meta, "Valable jusqu'au "+dateFR(*d.DueAt))
+	} else if d.DueAt != nil {
 		meta = append(meta, "À payer avant le "+dateFR(*d.DueAt))
 	}
 	p.MultiCell(0, 4.6, tr(strings.Join(meta, "\n")), "", "R", false)
@@ -142,7 +159,7 @@ func Render(d Doc) ([]byte, error) {
 		lines = append(lines, cust.Country)
 	}
 	if cust.TaxID != "" {
-		lines = append(lines, "N° fiscal : "+cust.TaxID)
+		lines = append(lines, domain.TaxIDLabel(cust.Country)+" : "+cust.TaxID)
 	}
 	if cust.LegalName != "" && d.Data.OrgName != "" && d.Data.OrgName != cust.LegalName {
 		lines = append(lines, "Organisation Bisorun : "+d.Data.OrgName)
@@ -150,8 +167,13 @@ func Render(d Doc) ([]byte, error) {
 	p.MultiCell(0, 5, tr(strings.Join(lines, "\n")), "", "L", false)
 	p.Ln(6)
 
-	// Lignes.
 	p.SetDrawColor(line[0], line[1], line[2])
+	if d.Kind == domain.DocStatement && d.Statement != nil {
+		statement(p, tr, d)
+		return output(p)
+	}
+
+	// Lignes.
 	p.SetFont("Helvetica", "B", 9.5)
 	color(muted)
 	p.CellFormat(130, 7, tr("Désignation"), "B", 0, "L", false, 0, "")
@@ -197,6 +219,14 @@ func Render(d Doc) ([]byte, error) {
 			row("dont montant HT", money(ht, d.Currency), false)
 			row(fmt.Sprintf("dont TVA %s %%", rate(d.VATRateBP)), money(d.VAT, d.Currency), false)
 		}
+	} else if d.Kind == domain.DocCreditNote {
+		row("Montant de l'avoir TTC", money(d.Total, d.Currency), true)
+		if d.VATRateBP > 0 {
+			row("dont montant HT", money(d.Total-d.VAT, d.Currency), false)
+			row(fmt.Sprintf("dont TVA %s %%", rate(d.VATRateBP)), money(d.VAT, d.Currency), false)
+		}
+	} else if d.Kind == domain.DocProforma {
+		row("Montant à verser", money(d.Total, d.Currency), true)
 	} else {
 		row("Montant reçu", money(d.Total, d.Currency), true)
 		if d.Data.Payment != "" {
@@ -216,15 +246,68 @@ func Render(d Doc) ([]byte, error) {
 		}
 	} else if d.Kind == domain.DocInvoice {
 		text(4.2, "Facture de la consommation du mois, déjà réglée par le solde prépayé du compte (aucun paiement à effectuer). Prix TTC.")
+	} else if d.Kind == domain.DocCreditNote {
+		text(4.2, "Avoir sur la facture "+d.Data.SourceNumber+", qui reste inchangée. Le montant a été reporté sur le solde du compte. Motif : "+d.Data.Reason)
+	} else if d.Kind == domain.DocProforma {
+		text(4.2, "Document pro forma : ce n'est pas une facture et il ne vaut pas reçu. Le solde du compte est crédité à réception du paiement ; la TVA figure sur les factures mensuelles de consommation.")
+		if d.Data.Issuer.PaymentInstructions != "" {
+			p.Ln(2)
+			text(4.2, d.Data.Issuer.PaymentInstructions)
+		}
+		p.Ln(2)
+		text(4.2, "Référence à indiquer avec le paiement : "+d.Number)
 	} else {
 		text(4.2, "Reçu d'une recharge du solde prépayé. Le solde est consommé selon l'usage ; la TVA figure sur les factures mensuelles de consommation.")
 	}
+	return output(p)
+}
 
+func output(p *fpdf.Fpdf) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := p.Output(&buf); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// statement : corps du relevé mensuel (soldes, mouvements, projets).
+func statement(p *fpdf.Fpdf, tr func(string) string, d Doc) {
+	st := d.Statement
+	head := func(label, right string) {
+		p.SetFont("Helvetica", "B", 9.5)
+		p.SetTextColor(muted[0], muted[1], muted[2])
+		p.CellFormat(130, 7, tr(label), "B", 0, "L", false, 0, "")
+		p.CellFormat(0, 7, tr(right), "B", 1, "R", false, 0, "")
+	}
+	item := func(label string, amount domain.Milli, bold bool) {
+		style := ""
+		if bold {
+			style = "B"
+		}
+		p.SetFont("Helvetica", style, 10)
+		p.SetTextColor(ink[0], ink[1], ink[2])
+		p.CellFormat(130, 7, tr(label), "B", 0, "L", false, 0, "")
+		p.CellFormat(0, 7, tr(money(amount, d.Currency)), "B", 1, "R", false, 0, "")
+	}
+	head("Mouvements du mois", "Montant")
+	item("Solde au début du mois", st.Opening, true)
+	for _, m := range st.Movements {
+		item(m.Label, m.Amount, false)
+	}
+	item("Solde à la fin du mois", st.Closing, true)
+	if len(st.Projects) > 0 {
+		p.Ln(6)
+		head("Consommation mesurée par projet", "Montant TTC")
+		for _, l := range st.Projects {
+			item(l.Label, l.Amount, false)
+		}
+	}
+	p.Ln(10)
+	p.SetFont("Helvetica", "", 8.5)
+	p.SetTextColor(muted[0], muted[1], muted[2])
+	p.MultiCell(0, 4.2, tr("Relevé des mouvements du solde (argent et crédits offerts), en temps universel. Ce n'est pas une facture : "+
+		"la consommation est facturée par la facture mensuelle. La consommation par projet est mesurée avant offre gratuite et crédits ; "+
+		"un débit relevé après la fin du mois figure sur le relevé suivant."), "", "L", false)
 }
 
 // rate : 1890 → "18,90".

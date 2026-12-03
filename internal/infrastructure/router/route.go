@@ -711,9 +711,13 @@ func addBillingRoutes(app *App) {
 	org.AddRoute("/profile", http.MethodGet, "Informations portées sur les factures (raison sociale, numéro fiscal, adresse)", view, tonic.Handler(r.Profile, http.StatusOK))
 	org.AddRoute("/profile", http.MethodPut, "Modifier les informations de facturation (prochaines factures)",
 		g.Perm(iam.BillingAccountsUpdate, security.OrganizationParam("id")), tonic.Handler(r.SetProfile, http.StatusOK))
-	org.AddRoute("/documents", http.MethodGet, "Factures mensuelles et reçus de recharge", view, tonic.Handler(r.Documents, http.StatusOK))
-	org.AddRoute("/documents/:documentID/pdf", http.MethodGet, "Le PDF d'une facture ou d'un reçu, tel qu'émis", view,
+	org.AddRoute("/documents", http.MethodGet, "Factures mensuelles, reçus de recharge, avoirs, relevés mensuels et pro forma", view, tonic.Handler(r.Documents, http.StatusOK))
+	org.AddRoute("/documents/:documentID/pdf", http.MethodGet, "Le PDF d'un document, tel qu'émis", view,
 		wrapRawHandler(r.DocumentPDF)).Documented(RawDoc{Input: billingDomain.DocumentPath{}, Produces: "application/pdf"})
+	org.AddRoute("/proformas", http.MethodPost, "Pro forma d'une recharge, à payer par virement (ce n'est pas une facture) ; 20 par jour au plus",
+		g.Perm(iam.BillingAccountsUpdate, security.OrganizationParam("id")), tonic.Handler(r.Proforma, http.StatusCreated))
+	org.AddRoute("/transactions.csv", http.MethodGet, "Mouvements du solde sur une période (un an au plus), en CSV pour la comptabilité", view,
+		wrapRawHandler(r.ExportCSV)).Documented(RawDoc{Input: billingDomain.ExportRequest{}, Produces: "text/csv"})
 	org.AddRoute("/plan", http.MethodGet, "Plan de l'organisation (limites des projets, abonnement) et plans proposés", view, tonic.Handler(r.OrgPlan, http.StatusOK))
 	org.AddRoute("/plan", http.MethodPut, "Changer de plan : les limites de tous les projets suivent (refusé si un projet réserve déjà plus)",
 		g.Perm(iam.BillingAccountsUpdate, security.OrganizationParam("id")), tonic.Handler(r.ChangePlan, http.StatusOK))
@@ -764,6 +768,8 @@ func addBillingRoutes(app *App) {
 	accounts.AddRoute("/organizations/:id/postpaid", http.MethodPut, "Passer une organisation en postpayé (plafond de crédit, échéance) ou au prépayé", edit(iam.BillingPaymentTermsUpdate).Staff(orgTarget), tonic.Handler(r.AdminPostpaid, http.StatusOK))
 	accounts.AddRoute("/organizations/:id/currency", http.MethodPut, "Corriger la monnaie d'un compte (XAF ou XOF), seulement si son wallet n'a aucun mouvement, avec un motif", edit(iam.BillingPaymentTermsUpdate).Staff(orgTarget), tonic.Handler(r.AdminCurrency, http.StatusOK))
 	accounts.AddRoute("/organizations/:id/payments", http.MethodPost, "Enregistrer un virement reçu (réduit la dette, solde les factures les plus anciennes)", edit(iam.BillingCustomerPaymentsRecord).Staff(orgTarget), tonic.Handler(r.AdminPayment, http.StatusOK))
+	accounts.AddRoute("/organizations/:id/credit-notes", http.MethodPost, "Émettre un avoir sur une facture (montant TTC, motif) : l'argent revient au solde, la facture reste inchangée",
+		edit(iam.BillingCreditNotesCreate).Staff(orgTarget), tonic.Handler(r.AdminCreditNote, http.StatusCreated))
 	accounts.AddRoute("/promo-codes", http.MethodGet, "Codes d'invitation (jamais en clair) et leurs utilisations",
 		g.Perm(iam.BillingPromoCodesList, security.PlatformResource), tonic.Handler(r.AdminPromos, http.StatusOK))
 	accounts.AddRoute("/promo-codes", http.MethodPost, "Créer un code d'invitation (montant, monnaie, validité du crédit, fin, utilisations) ; le code n'est montré qu'une fois",

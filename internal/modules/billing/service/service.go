@@ -71,8 +71,11 @@ type Service struct {
 	// (dérivée du pepper des clés API ; jamais changée).
 	Promos   repository.Promos
 	PromoKey []byte
-	Now      func() time.Time
-	Logger   *zap.SugaredLogger
+	// Avoirs, relevés mensuels, pro forma, export (ADR 0022, lot B ; nil :
+	// rien de tout cela).
+	Docs   repository.Documents
+	Now    func() time.Time
+	Logger *zap.SugaredLogger
 }
 
 func (s *Service) now() time.Time {
