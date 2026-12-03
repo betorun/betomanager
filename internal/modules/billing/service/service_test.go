@@ -105,6 +105,41 @@ func (m *memStore) HourAmounts(_ context.Context, org uuid.UUID, hour time.Time)
 	return out, nil
 }
 
+func (m *memStore) DailyAmounts(_ context.Context, org uuid.UUID, from, to time.Time) ([]domain.DailyAmount, error) {
+	acc := map[string]*domain.DailyAmount{}
+	for k, l := range m.rows {
+		if l.OrganizationID != org || k.hour.Before(from) || !k.hour.Before(to) {
+			continue
+		}
+		day := k.hour.UTC().Truncate(24 * time.Hour)
+		id := day.Format("2006-01-02") + l.ProjectID.String() + string(k.meter)
+		if acc[id] == nil {
+			acc[id] = &domain.DailyAmount{Day: day, ProjectID: l.ProjectID, Meter: k.meter}
+		}
+		acc[id].Amount += l.Amount
+	}
+	var out []domain.DailyAmount
+	for _, a := range acc {
+		out = append(out, *a)
+	}
+	return out, nil
+}
+
+func (m *memStore) HourlyWindow(_ context.Context, org uuid.UUID, from, to time.Time) (domain.Milli, time.Time, error) {
+	var sum domain.Milli
+	var first time.Time
+	for k, l := range m.rows {
+		if l.OrganizationID != org || !k.meter.Hourly() || k.hour.Before(from) || !k.hour.Before(to) {
+			continue
+		}
+		sum += l.Amount
+		if first.IsZero() || k.hour.Before(first) {
+			first = k.hour
+		}
+	}
+	return sum, first, nil
+}
+
 func (m *memStore) Currency(context.Context, uuid.UUID) (string, error) {
 	if m.currency == "" {
 		return domain.DefaultCurrency, nil

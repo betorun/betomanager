@@ -61,6 +61,14 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("factures")
 	assert.Contains(t, out, "list_billing_documents")
 
+	// ADR 0022, lot A : consommation jour par jour (outil), code d'invitation
+	// (saisi par la personne dans la page Facturation).
+	out = find("consommation par jour")
+	assert.Contains(t, out, "get_daily_consumption")
+
+	out = find("code d'invitation")
+	assert.Contains(t, out, "/billing")
+
 	out = find("prix")
 	assert.Contains(t, out, "get_price_catalog")
 

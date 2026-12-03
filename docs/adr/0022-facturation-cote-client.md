@@ -1,6 +1,6 @@
 # ADR 0022 — Facturation côté client : payer, comprendre, justifier
 
-Statut : proposé. Date : 2026-12-02.
+Statut : accepté. Date : 2026-12-02. Lot A codé le 2026-12-03 (migration 000096).
 Complète l'[ADR 0012](0012-facturation.md) (facturation prépayée), qui reste la
 référence pour la mesure, les prix, le grand livre et la suspension.
 
@@ -38,8 +38,9 @@ reçoit. On ajoute des **codes d'invitation**, qui marchent dès maintenant.
   0/O, 1/I), saisi sans tenir compte de la casse. Le code est stocké sous
   forme d'empreinte : la table ne permet pas de les relire.
 - **Utilisation par le client** : champ « J'ai un code » dans la page
-  Facturation. Permission `billing.accounts.update` (pas de double
-  authentification : l'action ne fait qu'ajouter un crédit).
+  Facturation. Permission `billing.accounts.update`, avec la double
+  authentification récente qu'elle exige comme toute modification de la
+  facturation (la console la demande puis rejoue la requête).
 - **Effet** : un crédit offert (`CreditGrant`, motif `promo:<id du code>`),
   écrit au grand livre comme les autres crédits offerts, consommé avant
   l'argent payé, qui expire à la fin de sa validité.

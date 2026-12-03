@@ -161,6 +161,33 @@ Pour les entreprises, activé par l'équipe (`PUT /admin/billing/organizations/:
 
 Le wallet (`GET …/billing/wallet`) porte alors `postpaid` : plafond, échéance, dette, disponible, factures à payer.
 
+## Codes d'invitation et consommation (ADR 0022, lot A, migration 000096)
+
+[ADR 0022](../adr/0022-facturation-cote-client.md). Sans agrégateur, le crédit d'essai (première recharge) n'est donné à personne : l'équipe crée des **codes d'invitation**, que le client saisit dans la page Facturation.
+
+| Table | Rôle |
+|---|---|
+| `billing_promo_codes` | un code : empreinte HMAC (clé dérivée du pepper des clés API, jamais en clair), fin du code (`…K7QZ`), campagne, monnaie, montant, validité du crédit, date de fin, utilisations |
+| `billing_promo_redemptions` | une utilisation : unique par (code, organisation) et par personne (un seul crédit de bienvenue par personne) |
+| `billing_promo_attempts` | essais de la dernière journée : 5 par heure et par organisation, 300 par heure en tout |
+
+- Format `BISO-XXXX-XXXX`, alphabet sans 0/O ni 1/I/L ; saisie libre (casse, tirets, espaces).
+- Effet : un crédit offert (`CreditGrant`, motif `promo:<id du code>`), écrit au grand livre dans la même transaction que l'utilisation et le compteur ; consommé avant l'argent payé, expire à sa date.
+- Refusé si la facturation de l'organisation n'est pas active (le crédit expirerait sans servir), pour une clé API, ou si le code est d'une autre monnaie.
+- Le journal de l'organisation garde l'utilisation (code, campagne, montant).
+
+**Jours restants** : `per_day` du wallet est désormais le rythme moyen des 7 derniers jours (heures écoulées depuis le premier usage de la fenêtre, builds exclus) ; avec moins d'un jour d'historique, l'heure en cours × 24.
+
+**Crédits offerts** : chaque crédit du wallet porte sa nature (`trial`, `promo`, `gift`) et sa date ; le motif n'est montré que pour un geste de l'équipe.
+
+| Méthode | Chemin | Accès | Rôle |
+|---|---|---|---|
+| GET | `/organizations/:id/billing/daily?days=30` | `billing.accounts.get` | Jours (UTC) du plus ancien au plus récent : usage brut par projet et type de ressource, débité du jour, rythme moyen |
+| POST | `/organizations/:id/billing/promo-codes` | `billing.accounts.update` | Utiliser un code |
+| GET | `/admin/billing/promo-codes` | `billing.promoCodes.list` | Codes (jamais en clair), utilisations |
+| POST | `/admin/billing/promo-codes` | `billing.promoCodes.manage` (élévation) | Créer un code ; montré une seule fois |
+| POST | `/admin/billing/promo-codes/:codeID/disable` | `billing.promoCodes.manage` (élévation) | Désactiver, avec un motif |
+
 ## Organisation suspendue : sites et suppression des données (migration 000041)
 
 **Sites** : vue `edge_suspended_projects` (projets des organisations facturées et suspendues, rien d'autre). `static-edge` la lit avec son rôle en lecture seule (`GRANT SELECT … edge_suspended_projects TO edge_ro`) et sert une page neutre « Site temporairement indisponible » (503, `Retry-After: 3600`, `noindex`). Le cache de l'edge (TTL court) retarde au plus d'autant la bascule.

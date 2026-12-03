@@ -88,13 +88,35 @@ func (s *Service) Wallet(ctx context.Context, org uuid.UUID) (*domain.Wallet, er
 		}
 	}
 	for _, g := range grants {
-		w.Credits = append(w.Credits, domain.CreditView{Amount: g.Amount.Units(), Remaining: g.Remaining.Units(), ExpiresAt: g.ExpiresAt, Reason: g.Reason})
+		v := domain.CreditView{Amount: g.Amount.Units(), Remaining: g.Remaining.Units(), ExpiresAt: g.ExpiresAt,
+			Kind: domain.CreditKind(g.Reason), GrantedAt: g.CreatedAt}
+		if v.Kind == domain.CreditKindGift {
+			v.Reason = g.Reason // le motif d'un code ou de l'essai n'apprend rien au client
+		}
+		w.Credits = append(w.Credits, v)
 	}
 	return w, nil
 }
 
-// perDay : coût de l'heure en cours (sinon de la précédente) × 24.
+// perDay : rythme moyen des 7 derniers jours (ADR 0022, décision 4), sur les
+// heures écoulées depuis le premier usage de la fenêtre. Moins d'un jour
+// d'historique : coût de l'heure en cours (sinon de la précédente) × 24.
 func (s *Service) perDay(ctx context.Context, org uuid.UUID, now time.Time) (domain.Milli, error) {
+	hour := now.Truncate(time.Hour)
+	sum, first, err := s.Store.HourlyWindow(ctx, org, hour.Add(-averageWindow+time.Hour), hour.Add(time.Hour))
+	if err != nil {
+		return 0, err
+	}
+	if !first.IsZero() {
+		if hours := int64(hour.Sub(first)/time.Hour) + 1; hours >= 24 {
+			return sum * 24 / domain.Milli(hours), nil
+		}
+	}
+	return s.currentPerDay(ctx, org, now)
+}
+
+// currentPerDay : coût de l'heure en cours (sinon de la précédente) × 24.
+func (s *Service) currentPerDay(ctx context.Context, org uuid.UUID, now time.Time) (domain.Milli, error) {
 	for _, h := range []time.Time{now.Truncate(time.Hour), now.Truncate(time.Hour).Add(-time.Hour)} {
 		amounts, err := s.Store.HourAmounts(ctx, org, h)
 		if err != nil {

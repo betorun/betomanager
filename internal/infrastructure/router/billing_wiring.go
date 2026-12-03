@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 
 	"github.com/google/uuid"
@@ -60,6 +61,13 @@ func (a *App) billingService() *billingSvc.Service {
 		if ps, ok := a.Services.Project.(*projectSvc.ProjectService); ok && ps != nil {
 			svc.Limits = projectLimiter{ps}
 		}
+	}
+	// Codes d'invitation : empreinte HMAC, clé dérivée du pepper des clés API
+	// (jamais changé) ; sans pepper (développement), clé fixe du service.
+	svc.Promos = billingRepo.NewPromos(a.DB)
+	if p := a.Config.IAM.APIKeyPepper; p != "" {
+		k := sha256.Sum256([]byte("bisorun-billing-promo-codes:" + p))
+		svc.PromoKey = k[:]
 	}
 	is := a.Config.Billing.Issuer
 	svc.Issuer = billingDomain.Issuer{Name: is.Name, Address: is.Address, TaxID: is.TaxID, Country: is.Country,
