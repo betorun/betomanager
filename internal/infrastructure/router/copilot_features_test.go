@@ -69,6 +69,12 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("code d'invitation")
 	assert.Contains(t, out, "/billing")
 
+	// ADR 0022, lot B : pro forma et export CSV, depuis la page Facturation.
+	out = find("pro forma virement")
+	assert.Contains(t, out, "/billing")
+	out = find("export csv des mouvements")
+	assert.Contains(t, out, "/billing")
+
 	out = find("prix")
 	assert.Contains(t, out, "get_price_catalog")
 

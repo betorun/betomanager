@@ -66,6 +66,8 @@ const (
 	// Codes d'invitation (ADR 0022) : crédit de bienvenue.
 	BillingPromoCodesList   Permission = "billing.promoCodes.list"
 	BillingPromoCodesManage Permission = "billing.promoCodes.manage"
+	// Avoirs (ADR 0022, lot B) : corriger une facture émise.
+	BillingCreditNotesCreate Permission = "billing.creditNotes.create"
 
 	// support : file des tickets de tous les clients et accès d'assistance.
 	SupportQueueGet             Permission = "support.queue.get"
@@ -187,6 +189,7 @@ var operatorCatalog = map[Permission]PermissionInfo{
 	BillingPriceCatalogsUpdate:    {Title: "Modifier les grilles de prix, les plans et les offres VPS", Sensitive: true, Guard: GuardApproval, DataAccess: DataAccessNone},
 	BillingPromoCodesList:         {Title: "Voir les codes d'invitation et leurs utilisations", Guard: GuardNone, DataAccess: DataAccessNone},
 	BillingPromoCodesManage:       {Title: "Créer ou désactiver un code d'invitation (crédit de bienvenue)", Sensitive: true, Guard: GuardElevation, DataAccess: DataAccessNone},
+	BillingCreditNotesCreate:      {Title: "Émettre un avoir sur la facture d'un client", Sensitive: true, Guard: GuardApprovalAbove, DataAccess: DataAccessMetadata},
 
 	SupportQueueGet:             {Title: "Lire les tickets de support de tous les clients", Guard: GuardNone, DataAccess: DataAccessContent, ContentByRequest: true},
 	SupportQueueManage:          {Title: "Traiter les tickets : répondre, noter, assigner, classer", Guard: GuardNone, DataAccess: DataAccessContent, ContentByRequest: true},

@@ -166,32 +166,22 @@ func (s *phase4Store) IssueDocument(ctx context.Context, d *domain.Document, pre
 		if err := lockOrg(tx, d.OrganizationID); err != nil {
 			return err
 		}
-		var exists int64
-		q := tx.Model(&domain.Document{}).Where("organization_id = ? AND kind = ?", d.OrganizationID, d.Kind)
-		if d.Kind == domain.DocInvoice {
-			q = q.Where("period = ?", d.Period)
-		} else {
-			q = q.Where("topup_id = ?", d.TopupID)
+		// Un document par facture ou relevé mensuel, par recharge (reçu) ;
+		// le pro forma n'a pas de doublon à éviter.
+		var q *gorm.DB
+		switch d.Kind {
+		case domain.DocInvoice, domain.DocStatement:
+			q = tx.Model(&domain.Document{}).Where("organization_id = ? AND kind = ? AND period = ?", d.OrganizationID, d.Kind, d.Period)
+		case domain.DocReceipt:
+			q = tx.Model(&domain.Document{}).Where("organization_id = ? AND kind = ? AND topup_id = ?", d.OrganizationID, d.Kind, d.TopupID)
 		}
-		if err := q.Count(&exists).Error; err != nil || exists > 0 {
-			return err
+		if q != nil {
+			var exists int64
+			if err := q.Count(&exists).Error; err != nil || exists > 0 {
+				return err
+			}
 		}
-		// Compteur pris sous verrou de ligne : la transaction annulée rend
-		// le numéro, il n'y a jamais de trou.
-		var n int
-		year := d.IssuedAt.UTC().Year()
-		if err := tx.Raw(`INSERT INTO billing_number_counters (prefix, year, last) VALUES (?, ?, 1)
-			ON CONFLICT (prefix, year) DO UPDATE SET last = billing_number_counters.last + 1 RETURNING last`, prefix, year).
-			Scan(&n).Error; err != nil {
-			return err
-		}
-		d.Number = domain.DocumentNumber(prefix, year, n)
-		pdf, err := render(d.Number)
-		if err != nil {
-			return err
-		}
-		d.PDF = pdf
-		if err := tx.Create(d).Error; err != nil {
+		if err := writeDocument(tx, d, prefix, render); err != nil {
 			return err
 		}
 		if vat != nil {

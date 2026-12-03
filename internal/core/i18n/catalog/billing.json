@@ -194,5 +194,29 @@
  {
   "fr": "Vous avez déjà reçu un crédit de bienvenue",
   "en": "you have already received a welcome credit"
+ },
+ {
+  "fr": "Le montant de l'avoir doit être positif et au plus ce qui reste sur la facture",
+  "en": "the credit note amount must be positive and at most what remains on the invoice"
+ },
+ {
+  "fr": "Un avoir porte sur une facture de cette organisation",
+  "en": "a credit note applies to an invoice of this organization"
+ },
+ {
+  "fr": "Les documents de facturation ne sont pas encore configurés",
+  "en": "billing documents are not configured yet"
+ },
+ {
+  "fr": "Montant du pro forma invalide",
+  "en": "invalid pro forma amount"
+ },
+ {
+  "fr": "Trop de pro forma aujourd'hui : réessayez demain",
+  "en": "too many pro forma invoices today: try again tomorrow"
+ },
+ {
+  "fr": "Période d'export invalide : un an au plus, début avant la fin",
+  "en": "invalid export period: at most one year, start before end"
  }
 ]

@@ -98,8 +98,11 @@ func (c Catalog) InvoiceLines(totals []Total) []DocLine {
 type Profile struct {
 	LegalName string `json:"legal_name"`
 	TaxID     string `json:"tax_id"`
-	Address   string `json:"address"`
-	Country   string `json:"country"`
+	// TaxIDLabel : nom de l'identifiant fiscal du pays (NIU, NINEA, IFU…),
+	// déduit du pays, non enregistré.
+	TaxIDLabel string `json:"tax_id_label"`
+	Address    string `json:"address"`
+	Country    string `json:"country"`
 	// Currency : monnaie du compte (déduite du pays tant que le wallet n'a
 	// aucun mouvement) ; CurrencyLocked : elle ne peut plus changer.
 	Currency       string `json:"currency"`
@@ -193,6 +196,9 @@ type DocData struct {
 	PaidByCash    Milli `json:"paid_by_cash"`
 	// Payment : moyen de paiement (reçu), ex. "MTN Mobile Money +242 •••• 4567".
 	Payment string `json:"payment,omitempty"`
+	// SourceNumber / Reason : facture corrigée et motif (avoir).
+	SourceNumber string `json:"source_number,omitempty"`
+	Reason       string `json:"reason,omitempty"`
 }
 
 // Document : facture ou reçu émis (immuable).
@@ -212,13 +218,17 @@ type Document struct {
 	IssuedAt       time.Time  `gorm:"not null"`
 	// DueAt : échéance (postpayé) ; nil : facture déjà réglée par le solde.
 	DueAt *time.Time
+	// SourceDocumentID : facture corrigée (avoir).
+	SourceDocumentID *uuid.UUID `gorm:"type:uuid"`
 }
 
 func (Document) TableName() string { return "billing_documents" }
 
 // DocumentView : document vu par le client (sans le PDF).
 type DocumentView struct {
-	ID       string    `json:"id"`
+	ID string `json:"id"`
+	// Kind : invoice, receipt, credit_note (avoir), statement (relevé
+	// mensuel) ou proforma.
 	Kind     string    `json:"kind"`
 	Number   string    `json:"number"`
 	Period   string    `json:"period,omitempty"`
@@ -226,12 +236,18 @@ type DocumentView struct {
 	Total    int64     `json:"total"`
 	VAT      int64     `json:"vat"`
 	IssuedAt time.Time `json:"issued_at"`
+	// SourceID : facture corrigée (avoir).
+	SourceID string `json:"source_id,omitempty"`
 }
 
 // View : vue client.
 func (d Document) View() DocumentView {
-	return DocumentView{ID: d.ID.String(), Kind: d.Kind, Number: d.Number, Period: d.Period, Currency: d.Currency,
+	v := DocumentView{ID: d.ID.String(), Kind: d.Kind, Number: d.Number, Period: d.Period, Currency: d.Currency,
 		Total: d.Total.Units(), VAT: d.VAT.Units(), IssuedAt: d.IssuedAt}
+	if d.SourceDocumentID != nil {
+		v.SourceID = d.SourceDocumentID.String()
+	}
+	return v
 }
 
 // DocumentsResponse : factures et reçus.

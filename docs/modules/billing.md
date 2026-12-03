@@ -115,6 +115,13 @@ Erreurs : `INVALID_INPUT` (mois), `UNKNOWN_CURRENCY` (404), `INVALID_CATALOG` (4
 - profil de facturation du client (raison sociale, numéro fiscal, adresse, pays) : `PUT /organizations/:id/billing/profile` ; s'applique aux prochaines factures ;
 - sans entité configurée (`billing.issuer.name` et `address`), rien n'est émis.
 
+**Avoirs, relevés, pro forma, export** (ADR 0022, lot B, migration 000097) :
+- **avoir** (`credit_note`, préfixe `AV`) : émis par l'équipe sur une facture de l'organisation (`source_document_id`, contrainte en base), montant TTC au plus égal à ce qui reste de la facture (avoirs précédents déduits, sous le verrou de l'organisation), motif obligatoire. TVA au prorata de la facture d'origine. Écriture `credit_note` : l'argent revient au wallet, `platform:revenue` et `platform:vat` diminuent d'autant ; puis le compte est réglé (fin de grâce, reprise, dette réduite). La facture ne change jamais ;
+- **relevé mensuel** (`statement`, préfixe `REL`, un par organisation et par mois) : émis avec les factures pour toute organisation qui a eu un mouvement le mois écoulé. Solde d'ouverture et de clôture (argent + crédits, par date des transactions), mouvements par nature, consommation mesurée par projet (avant offre gratuite). Un débit relevé après la fin du mois figure sur le relevé suivant. `total` = solde de clôture (peut être négatif) ;
+- **pro forma** (`proforma`, préfixe `PF`) : demandé par le client pour payer une recharge par virement ; montant dans les bornes de recharge de la grille (sinon 1 à 50 000 000), 20 par jour, valable 30 jours, sans TVA ni écriture ; le PDF porte les instructions de paiement et sa référence ;
+- **export CSV** (`GET …/transactions.csv?from&to`, dates UTC, fin incluse, 30 jours par défaut, un an au plus, 50 000 lignes) : une ligne par transaction, colonnes `date_utc, nature, libelle_nature, reference, description, argent, credits, total, monnaie`, montants en unités, UTF-8 avec BOM ; un texte qui commencerait comme une formule est préfixé d'une apostrophe ;
+- **libellé de l'identifiant fiscal** selon le pays (NIU au Congo et au Cameroun, NINEA au Sénégal, NCC en Côte d'Ivoire, IFU au Bénin et au Burkina Faso, NIF ailleurs dans la zone ; « N° fiscal » sinon) : renvoyé par le profil (`tax_id_label`) et porté sur les PDF, pour le client et pour l'émetteur.
+
 **Configuration** : `KUBEMANAGER_BILLING_ISSUER_{NAME,ADDRESS,TAX_ID,COUNTRY,VAT_RATE_BP,INVOICE_PREFIX,RECEIPT_PREFIX}`.
 
 ### Endpoints (phase 4)
@@ -122,8 +129,11 @@ Erreurs : `INVALID_INPUT` (mois), `UNKNOWN_CURRENCY` (404), `INVALID_CATALOG` (4
 | Méthode | Chemin | Permission | Description |
 |---|---|---|---|
 | GET / PUT | `/organizations/:id/billing/profile` | `billing.accounts.get` / `billing.accounts.update` (sensible) | Informations de facturation |
-| GET | `/organizations/:id/billing/documents` | `billing.accounts.get` | Factures et reçus |
+| GET | `/organizations/:id/billing/documents` | `billing.accounts.get` | Factures, reçus, avoirs (`source_id`), relevés, pro forma |
 | GET | `/organizations/:id/billing/documents/:documentID/pdf` | `billing.accounts.get` | PDF tel qu'émis |
+| POST | `/organizations/:id/billing/proformas` | `billing.accounts.update` (sensible) | Pro forma d'une recharge par virement |
+| GET | `/organizations/:id/billing/transactions.csv` | `billing.accounts.get` | Export CSV des mouvements |
+| POST | `/admin/billing/organizations/:id/credit-notes` | `billing.creditNotes.create` (sensible, validation à deux au-delà de 50 000) | Avoir sur une facture ; la fiche admin liste les documents |
 | GET / PUT | `/projects/:id/billing/budget` | `billing.accounts.get` / `billing.accounts.update` | Budget mensuel du projet (0 : retiré) |
 
 ## Plans (phase 5, migration 000037)
@@ -207,8 +217,8 @@ Gardé : organisation, projets, grand livre, factures, domaines achetés.
 - `domain/` : tailles, prix, plafond, offre gratuite, projection, validation d'une grille.
 - `service/` : relevé idempotent, plus grande taille de l'heure, nouvelle version de grille, monnaie inconnue.
 - `xykpay/` : signature des webhooks, client (faux serveur).
-- `pdf/` : rendu d'une facture et d'un reçu (`PDF_OUT=… go test ./internal/modules/billing/pdf/` écrit l'exemple).
-- `repository/` (vrai Postgres, `IAM_E2E=1` après `bash scripts/iam_e2e_db.sh`) : relevé et estimation de bout en bout, versions de grille ; grand livre équilibré et immuable ; activation, crédit d'essai, débit (crédits d'abord, idempotent), recharge par webhook signé (créditée une fois), ajustement, expiration, historique, administration ; grâce puis suspension, reprise après recharge (seuls les conteneurs arrêtés par elle), crédit d'essai une fois par numéro, budget avec arrêt puis relance, facture et reçu (numéros, TVA, PDF, immuables) ; plans (offre publique, plan payant sans facturation refusé, limites appliquées à tous les projets, abonnement mesuré, descente refusée sans rien appliquer, nouveau projet aligné, plan modifié appliqué aussitôt avec les projets en retard signalés, exception respectée puis retirée) ; postpayé (dette sous le plafond, facture à échéance, suspension après le retard, virement qui solde et relance) ; suppression après suspension (vue de l'edge, avertissements une fois chacun, échec repris, copies gardées `purge_days` jours, jamais sans dernier avertissement depuis deux jours, reprise qui remet à zéro).
+- `pdf/` : rendu d'une facture et d'un reçu (`PDF_OUT=… go test ./internal/modules/billing/pdf/` écrit l'exemple), d'un avoir, d'un pro forma et d'un relevé (`PDF_OUT_B=/chemin/prefixe`).
+- `repository/` (vrai Postgres, `IAM_E2E=1` après `bash scripts/iam_e2e_db.sh`) : relevé et estimation de bout en bout, versions de grille ; grand livre équilibré et immuable ; activation, crédit d'essai, débit (crédits d'abord, idempotent), recharge par webhook signé (créditée une fois), ajustement, expiration, historique, administration ; grâce puis suspension, reprise après recharge (seuls les conteneurs arrêtés par elle), crédit d'essai une fois par numéro, budget avec arrêt puis relance, facture et reçu (numéros, TVA, PDF, immuables) ; avoirs (facture de l'organisation seulement, reste à corriger, TVA au prorata, argent rendu, facture inchangée), relevé mensuel unique, pro forma (bornes, 20 par jour, sans écriture), export CSV ; plans (offre publique, plan payant sans facturation refusé, limites appliquées à tous les projets, abonnement mesuré, descente refusée sans rien appliquer, nouveau projet aligné, plan modifié appliqué aussitôt avec les projets en retard signalés, exception respectée puis retirée) ; postpayé (dette sous le plafond, facture à échéance, suspension après le retard, virement qui solde et relance) ; suppression après suspension (vue de l'edge, avertissements une fois chacun, échec repris, copies gardées `purge_days` jours, jamais sans dernier avertissement depuis deux jours, reprise qui remet à zéro).
 - `databases/archive_test.go` : copie finale puis suppression ; copie impossible ou non enregistrée : la base reste ; copies expirées effacées.
 - `internal/edge/server_test.go` : site suspendu → 503 neutre.
 
