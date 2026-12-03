@@ -27,6 +27,11 @@ type Store interface {
 	Totals(ctx context.Context, org uuid.UUID, from, to time.Time) ([]domain.Total, error)
 	// HourAmounts : montant de chaque ressource horaire pour une heure.
 	HourAmounts(ctx context.Context, org uuid.UUID, hour time.Time) (map[uuid.UUID]map[domain.Meter]domain.Milli, error)
+	// DailyAmounts : usage par jour (UTC), projet et compteur sur [from, to).
+	DailyAmounts(ctx context.Context, org uuid.UUID, from, to time.Time) ([]domain.DailyAmount, error)
+	// HourlyWindow : somme des ressources horaires sur [from, to) et première
+	// heure facturée de la fenêtre (zéro sans usage).
+	HourlyWindow(ctx context.Context, org uuid.UUID, from, to time.Time) (domain.Milli, time.Time, error)
 	// Currency : monnaie du compte de l'organisation (défaut sans compte).
 	Currency(ctx context.Context, org uuid.UUID) (string, error)
 	// ActiveCatalog : grille en vigueur d'une monnaie (domain.ErrUnknownCurrency
@@ -128,6 +133,43 @@ func (s *gormStore) HourAmounts(ctx context.Context, org uuid.UUID, hour time.Ti
 		out[r.ResourceID][domain.Meter(r.Meter)] = domain.Milli(r.Amount)
 	}
 	return out, nil
+}
+
+func (s *gormStore) DailyAmounts(ctx context.Context, org uuid.UUID, from, to time.Time) ([]domain.DailyAmount, error) {
+	var rows []struct {
+		Day       time.Time
+		ProjectID uuid.UUID
+		Meter     string
+		Amount    int64
+	}
+	err := s.db.WithContext(ctx).Raw(`
+		SELECT date_trunc('day', hour AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS day,
+		       project_id, meter, SUM(amount) AS amount
+		FROM billing_usage
+		WHERE organization_id = ? AND hour >= ? AND hour < ?
+		GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, org, from, to).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.DailyAmount, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, domain.DailyAmount{Day: r.Day.UTC(), ProjectID: r.ProjectID, Meter: domain.Meter(r.Meter), Amount: domain.Milli(r.Amount)})
+	}
+	return out, nil
+}
+
+func (s *gormStore) HourlyWindow(ctx context.Context, org uuid.UUID, from, to time.Time) (domain.Milli, time.Time, error) {
+	var r struct {
+		Sum   int64
+		First *time.Time
+	}
+	err := s.db.WithContext(ctx).Raw(`SELECT COALESCE(SUM(amount), 0) AS sum, MIN(hour) AS first FROM billing_usage
+		WHERE organization_id = ? AND hour >= ? AND hour < ? AND meter <> ?`,
+		org, from, to, domain.MeterBuildMinutes).Scan(&r).Error
+	if err != nil || r.First == nil {
+		return 0, time.Time{}, err
+	}
+	return domain.Milli(r.Sum), r.First.UTC(), nil
 }
 
 func (s *gormStore) Currency(ctx context.Context, org uuid.UUID) (string, error) {

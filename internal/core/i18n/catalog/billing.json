@@ -154,5 +154,45 @@
  {
   "fr": "Monnaie invalide : XAF ou XOF, avec un motif",
   "en": "invalid billing currency: XAF or XOF, with a reason"
+ },
+ {
+  "fr": "Un code d'invitation s'utilise par une personne, pas par une clé API",
+  "en": "an invitation code is used by a person, not an API key"
+ },
+ {
+  "fr": "Identifiant de code invalide",
+  "en": "invalid code id"
+ },
+ {
+  "fr": "Réglages du code d'invitation invalides",
+  "en": "invalid invitation code settings"
+ },
+ {
+  "fr": "Code d'invitation introuvable",
+  "en": "invitation code not found"
+ },
+ {
+  "fr": "Les codes d'invitation fonctionnent une fois la facturation activée pour cette organisation",
+  "en": "invitation codes work once billing is active for this organization"
+ },
+ {
+  "fr": "Ce code d'invitation a déjà été utilisé par cette organisation",
+  "en": "this invitation code has already been used by this organization"
+ },
+ {
+  "fr": "Ce code d'invitation est prévu pour une autre monnaie",
+  "en": "this invitation code is for another currency"
+ },
+ {
+  "fr": "Ce code d'invitation n'est pas valable",
+  "en": "this invitation code is not valid"
+ },
+ {
+  "fr": "Trop d'essais : réessayez dans une heure",
+  "en": "too many attempts: try again in an hour"
+ },
+ {
+  "fr": "Vous avez déjà reçu un crédit de bienvenue",
+  "en": "you have already received a welcome credit"
  }
 ]

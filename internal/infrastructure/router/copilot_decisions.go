@@ -132,6 +132,8 @@ var copilotDecisions = map[string]copilotDecision{
 	"GET /organizations/:id/billing/topups":                    asTool(CopilotTool{Name: "list_topups"}),
 	"GET /organizations/:id/billing/topups/:topupID":           asTool(CopilotTool{Name: "get_topup"}),
 	"POST /organizations/:id/billing/topups":                   asGuide("/billing"),
+	"GET /organizations/:id/billing/daily":                     asTool(CopilotTool{Name: "get_daily_consumption"}),
+	"POST /organizations/:id/billing/promo-codes":              asGuide("/billing", "le code d'invitation se saisit dans la page Facturation"),
 	"PUT /organizations/:id/billing/plan":                      asStrong("change_billing_plan", "", false, "Give the plan price from list_billing_plans first."),
 	"PUT /organizations/:id/billing/profile":                   asStrong("update_billing_profile", "", false),
 	"GET /projects/:id/billing/budget":                         asTool(CopilotTool{Name: "get_project_budget"}),

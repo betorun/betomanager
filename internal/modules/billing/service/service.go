@@ -67,8 +67,12 @@ type Service struct {
 	Purges      repository.Purges
 	Purger      DataPurger
 	PurgeAlerts PurgeAlerter
-	Now         func() time.Time
-	Logger      *zap.SugaredLogger
+	// Codes d'invitation (ADR 0022). PromoKey : clé des empreintes des codes
+	// (dérivée du pepper des clés API ; jamais changée).
+	Promos   repository.Promos
+	PromoKey []byte
+	Now      func() time.Time
+	Logger   *zap.SugaredLogger
 }
 
 func (s *Service) now() time.Time {

@@ -71,7 +71,11 @@ type CreditView struct {
 	Amount    int64     `json:"amount"`
 	Remaining int64     `json:"remaining"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// Kind : trial (première recharge), promo (code d'invitation) ou gift
+	// (geste de l'équipe, avec son motif).
+	Kind      string    `json:"kind"`
 	Reason    string    `json:"reason,omitempty"`
+	GrantedAt time.Time `json:"granted_at"`
 }
 
 // Wallet : solde d'une organisation. Montants en unités de la monnaie.

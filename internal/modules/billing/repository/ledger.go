@@ -45,6 +45,9 @@ type Ledger interface {
 	GrantCredit(ctx context.Context, g *domain.CreditGrant, reference, by string, now time.Time) (bool, error)
 	// ExpireCredits : retire le reste des crédits expirés ; rend leur nombre.
 	ExpireCredits(ctx context.Context, now time.Time) (int, error)
+	// DailyCharges : débits d'usage par jour (UTC) sur [from, to), crédits
+	// et argent confondus, en positif.
+	DailyCharges(ctx context.Context, org uuid.UUID, from, to time.Time) (map[string]domain.Milli, error)
 	// Transactions : historique, du plus récent au plus ancien.
 	Transactions(ctx context.Context, org uuid.UUID, before *Cursor, limit int) ([]domain.TransactionView, error)
 
@@ -276,18 +279,27 @@ func (s *ledgerStore) GrantCredit(ctx context.Context, g *domain.CreditGrant, re
 		if err := lockOrg(tx, g.OrganizationID); err != nil {
 			return err
 		}
-		t, err := domain.NewTransaction(g.OrganizationID, domain.TxCreditGrant, reference, g.Currency, g.Reason, by,
-			map[string]domain.Milli{domain.CreditAccount(g.OrganizationID): g.Amount, domain.AccountPromotions: -g.Amount}, now)
-		if err != nil {
-			return err
-		}
-		if written, err = post(tx, t); err != nil || !written {
-			return err
-		}
-		g.TransactionID, g.Remaining, g.CreatedBy, g.CreatedAt = t.ID, g.Amount, by, now
-		return tx.Create(g).Error
+		var err error
+		written, err = grantCredit(tx, g, reference, by, now)
+		return err
 	})
 	return written, err
+}
+
+// grantCredit : transaction et lot d'un crédit offert, dans une transaction
+// SQL déjà ouverte (verrou de l'organisation pris par l'appelant).
+func grantCredit(tx *gorm.DB, g *domain.CreditGrant, reference, by string, now time.Time) (bool, error) {
+	t, err := domain.NewTransaction(g.OrganizationID, domain.TxCreditGrant, reference, g.Currency, g.Reason, by,
+		map[string]domain.Milli{domain.CreditAccount(g.OrganizationID): g.Amount, domain.AccountPromotions: -g.Amount}, now)
+	if err != nil {
+		return false, err
+	}
+	written, err := post(tx, t)
+	if err != nil || !written {
+		return written, err
+	}
+	g.TransactionID, g.Remaining, g.CreatedBy, g.CreatedAt = t.ID, g.Amount, by, now
+	return true, tx.Create(g).Error
 }
 
 func (s *ledgerStore) ExpireCredits(ctx context.Context, now time.Time) (int, error) {
@@ -473,4 +485,25 @@ func (s *ledgerStore) DebitCash(ctx context.Context, org uuid.UUID, amount, allo
 		return err
 	})
 	return written, err
+}
+
+func (s *ledgerStore) DailyCharges(ctx context.Context, org uuid.UUID, from, to time.Time) (map[string]domain.Milli, error) {
+	var rows []struct {
+		Day    string
+		Amount int64
+	}
+	// Référence d'un débit d'usage : usage:<organisation>:<heure 2006-01-02T15>.
+	err := s.db.WithContext(ctx).Raw(`SELECT left(split_part(t.reference, ':', 3), 10) AS day, COALESCE(-SUM(e.amount), 0) AS amount
+		FROM billing_transactions t JOIN billing_ledger_entries e ON e.transaction_id = t.id
+		WHERE t.organization_id = ? AND t.kind = ? AND t.created_at >= ? AND t.created_at < ?
+		  AND e.account IN (?, ?)
+		GROUP BY 1`, org, domain.TxUsage, from, to.Add(2*time.Hour), domain.CashAccount(org), domain.CreditAccount(org)).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]domain.Milli, len(rows))
+	for _, r := range rows {
+		out[r.Day] += domain.Milli(r.Amount)
+	}
+	return out, nil
 }

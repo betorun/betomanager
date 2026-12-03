@@ -63,6 +63,9 @@ const (
 	BillingCustomerPlansUpdate    Permission = "billing.customerPlans.update"
 	BillingPriceCatalogsGet       Permission = "billing.priceCatalogs.get"
 	BillingPriceCatalogsUpdate    Permission = "billing.priceCatalogs.update"
+	// Codes d'invitation (ADR 0022) : crédit de bienvenue.
+	BillingPromoCodesList   Permission = "billing.promoCodes.list"
+	BillingPromoCodesManage Permission = "billing.promoCodes.manage"
 
 	// support : file des tickets de tous les clients et accès d'assistance.
 	SupportQueueGet             Permission = "support.queue.get"
@@ -182,6 +185,8 @@ var operatorCatalog = map[Permission]PermissionInfo{
 	BillingCustomerPlansUpdate:    {Title: "Changer le plan d'un client", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
 	BillingPriceCatalogsGet:       {Title: "Voir les grilles de prix, les plans et les offres VPS", Guard: GuardNone, DataAccess: DataAccessNone},
 	BillingPriceCatalogsUpdate:    {Title: "Modifier les grilles de prix, les plans et les offres VPS", Sensitive: true, Guard: GuardApproval, DataAccess: DataAccessNone},
+	BillingPromoCodesList:         {Title: "Voir les codes d'invitation et leurs utilisations", Guard: GuardNone, DataAccess: DataAccessNone},
+	BillingPromoCodesManage:       {Title: "Créer ou désactiver un code d'invitation (crédit de bienvenue)", Sensitive: true, Guard: GuardElevation, DataAccess: DataAccessNone},
 
 	SupportQueueGet:             {Title: "Lire les tickets de support de tous les clients", Guard: GuardNone, DataAccess: DataAccessContent, ContentByRequest: true},
 	SupportQueueManage:          {Title: "Traiter les tickets : répondre, noter, assigner, classer", Guard: GuardNone, DataAccess: DataAccessContent, ContentByRequest: true},
