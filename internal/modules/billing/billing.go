@@ -349,3 +349,42 @@ func (h *Controller) AdminPayment(c *gin.Context, in *domain.PaymentRequest) (*d
 	}
 	return h.Service.RecordPayment(c.Request.Context(), org, *in, principal(c))
 }
+
+// ── Codes d'invitation et consommation (ADR 0022, lot A) ──────────────
+
+// RedeemPromo : utiliser un code d'invitation.
+func (h *Controller) RedeemPromo(c *gin.Context, in *domain.RedeemPromoRequest) (*domain.RedeemPromoResponse, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return h.Service.RedeemPromo(c.Request.Context(), org, in.Code, principal(c))
+}
+
+// Daily : consommation jour par jour.
+func (h *Controller) Daily(c *gin.Context, in *domain.DailyRequest) (*domain.DailyResponse, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return h.Service.Daily(c.Request.Context(), org, in.Days)
+}
+
+// AdminPromos : codes d'invitation (équipe).
+func (h *Controller) AdminPromos(c *gin.Context) (*domain.PromoListResponse, error) {
+	return h.Service.ListPromos(c.Request.Context())
+}
+
+// AdminCreatePromo : nouveau code, montré une seule fois.
+func (h *Controller) AdminCreatePromo(c *gin.Context, in *domain.CreatePromoRequest) (*domain.PromoCreated, error) {
+	return h.Service.CreatePromo(c.Request.Context(), *in, principal(c))
+}
+
+// AdminDisablePromo : désactiver un code.
+func (h *Controller) AdminDisablePromo(c *gin.Context, in *domain.DisablePromoRequest) (*domain.PromoView, error) {
+	id, err := uuid.Parse(in.CodeID)
+	if err != nil {
+		return nil, betoerrors.New(betoerrors.CodeInvalidInput, "invalid code id")
+	}
+	return h.Service.DisablePromo(c.Request.Context(), id, in.Reason, principal(c))
+}

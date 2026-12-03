@@ -3310,5 +3310,41 @@
  {
   "fr": "Pays de résidence (codes ISO à deux lettres, ex. SN) des membres de l'équipe Bisorun qui peuvent accéder à l'organisation pour l'assistance ; liste vide : sans restriction. Les accès en cours hors liste sont fermés.",
   "en": "Countries of residence (two-letter ISO codes, e.g. SN) of the Bisorun team members who may access the organization for support; empty list: no restriction. Open accesses outside the list are closed."
+ },
+ {
+  "fr": "Code d'invitation (BISO-XXXX-XXXX, majuscules ou minuscules)",
+  "en": "Invitation code (BISO-XXXX-XXXX, upper or lower case)"
+ },
+ {
+  "fr": "Consommation jour par jour",
+  "en": "Daily usage"
+ },
+ {
+  "fr": "Consommation jour par jour (UTC, 30 jours par défaut), par projet et par type de ressource, débits du jour et rythme moyen des 7 derniers jours",
+  "en": "Daily usage (UTC, 30 days by default), by project and resource type, with each day's charges and the 7-day average rate"
+ },
+ {
+  "fr": "Crédit offert, en unités de la monnaie",
+  "en": "Credit granted, in currency units"
+ },
+ {
+  "fr": "Fin de validité du crédit",
+  "en": "Credit expiry date"
+ },
+ {
+  "fr": "Nombre de jours, aujourd'hui compris (1 à 90, défaut 30)",
+  "en": "Number of days, today included (1 to 90, default 30)"
+ },
+ {
+  "fr": "Utiliser un code d'invitation : un crédit offert, consommé avant l'argent payé, avec une date d'expiration",
+  "en": "Redeem an invitation code: a granted credit, used before paid money, with an expiry date"
+ },
+ {
+  "fr": "Utiliser un code d'invitation",
+  "en": "Redeem an invitation code"
+ },
+ {
+  "fr": "Jour, AAAA-MM-JJ (UTC)",
+  "en": "Day, YYYY-MM-DD (UTC)"
  }
 ]

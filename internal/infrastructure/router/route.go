@@ -717,6 +717,10 @@ func addBillingRoutes(app *App) {
 	org.AddRoute("/plan", http.MethodGet, "Plan de l'organisation (limites des projets, abonnement) et plans proposés", view, tonic.Handler(r.OrgPlan, http.StatusOK))
 	org.AddRoute("/plan", http.MethodPut, "Changer de plan : les limites de tous les projets suivent (refusé si un projet réserve déjà plus)",
 		g.Perm(iam.BillingAccountsUpdate, security.OrganizationParam("id")), tonic.Handler(r.ChangePlan, http.StatusOK))
+	org.AddRoute("/daily", http.MethodGet, "Consommation jour par jour (UTC, 30 jours par défaut), par projet et par type de ressource, débits du jour et rythme moyen des 7 derniers jours",
+		view, tonic.Handler(r.Daily, http.StatusOK))
+	org.AddRoute("/promo-codes", http.MethodPost, "Utiliser un code d'invitation : un crédit offert, consommé avant l'argent payé, avec une date d'expiration",
+		g.Perm(iam.BillingAccountsUpdate, security.OrganizationParam("id")), tonic.Handler(r.RedeemPromo, http.StatusOK))
 	org.AddRoute("/estimate", http.MethodGet, "Coût estimé d'un mois (défaut : le mois en cours), par projet et par ressource, offre gratuite déduite",
 		g.Perm(iam.BillingAccountsGet, security.OrganizationParam("id")), tonic.Handler(r.Estimate, http.StatusOK))
 	cat := RootGroup.NewGroup("/billing", "Grille de prix").
@@ -760,6 +764,12 @@ func addBillingRoutes(app *App) {
 	accounts.AddRoute("/organizations/:id/postpaid", http.MethodPut, "Passer une organisation en postpayé (plafond de crédit, échéance) ou au prépayé", edit(iam.BillingPaymentTermsUpdate).Staff(orgTarget), tonic.Handler(r.AdminPostpaid, http.StatusOK))
 	accounts.AddRoute("/organizations/:id/currency", http.MethodPut, "Corriger la monnaie d'un compte (XAF ou XOF), seulement si son wallet n'a aucun mouvement, avec un motif", edit(iam.BillingPaymentTermsUpdate).Staff(orgTarget), tonic.Handler(r.AdminCurrency, http.StatusOK))
 	accounts.AddRoute("/organizations/:id/payments", http.MethodPost, "Enregistrer un virement reçu (réduit la dette, solde les factures les plus anciennes)", edit(iam.BillingCustomerPaymentsRecord).Staff(orgTarget), tonic.Handler(r.AdminPayment, http.StatusOK))
+	accounts.AddRoute("/promo-codes", http.MethodGet, "Codes d'invitation (jamais en clair) et leurs utilisations",
+		g.Perm(iam.BillingPromoCodesList, security.PlatformResource), tonic.Handler(r.AdminPromos, http.StatusOK))
+	accounts.AddRoute("/promo-codes", http.MethodPost, "Créer un code d'invitation (montant, monnaie, validité du crédit, fin, utilisations) ; le code n'est montré qu'une fois",
+		edit(iam.BillingPromoCodesManage), tonic.Handler(r.AdminCreatePromo, http.StatusCreated))
+	accounts.AddRoute("/promo-codes/:codeID/disable", http.MethodPost, "Désactiver un code d'invitation, avec un motif (les crédits déjà donnés restent)",
+		edit(iam.BillingPromoCodesManage), tonic.Handler(r.AdminDisablePromo, http.StatusOK))
 	accounts.AddRoute("/revenue", http.MethodGet, "Recettes par jour et par monnaie, recharges en attente ou ratées", adminView, tonic.Handler(r.AdminRevenue, http.StatusOK))
 
 	// Grilles de prix : équipe de la plateforme seulement. Une modification
