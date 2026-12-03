@@ -210,3 +210,40 @@ func TestLotB_ExportRange(t *testing.T) {
 	_, _, err = ExportRange("01/02/2031", "", now)
 	assert.ErrorIs(t, err, ErrExportRange)
 }
+
+func TestLotC_AlertRules(t *testing.T) {
+	assert.True(t, ValidAlert("", 0))
+	assert.False(t, ValidAlert("", 3))
+	assert.True(t, ValidAlert(AlertKindDays, 60))
+	assert.False(t, ValidAlert(AlertKindDays, 0))
+	assert.True(t, ValidAlert(AlertKindAmount, 50_000_000))
+	assert.False(t, ValidAlert(AlertKindAmount, 50_000_001))
+	three, ten := int64(3), int64(10)
+	assert.True(t, AlertCrossed(AlertKindDays, 5, FromUnits(100), &three))
+	assert.False(t, AlertCrossed(AlertKindDays, 5, FromUnits(100), &ten))
+	assert.False(t, AlertCrossed(AlertKindDays, 5, FromUnits(100), nil), "sans consommation, pas de jours")
+	assert.True(t, AlertCrossed(AlertKindAmount, 1000, FromUnits(999), nil))
+	assert.False(t, AlertCrossed(AlertKindAmount, 1000, FromUnits(1000), nil))
+}
+
+func TestLotC_ContactEmailAndTokens(t *testing.T) {
+	e, err := NormalizeContactEmail(" Compta@Cabinet.SN ")
+	require.NoError(t, err)
+	assert.Equal(t, "compta@cabinet.sn", e)
+	for _, bad := range []string{"", "compta", "Compta <c@x.sn>", "a@localhost"} {
+		_, err := NormalizeContactEmail(bad)
+		assert.ErrorIs(t, err, ErrContactEmail, bad)
+	}
+	tok, hash, err := NewContactToken()
+	require.NoError(t, err)
+	assert.Equal(t, hash, ContactTokenHash(tok))
+	id := uuid.New()
+	stop := ContactStopToken([]byte("k"), id)
+	got, err := ParseContactStopToken([]byte("k"), stop)
+	require.NoError(t, err)
+	assert.Equal(t, id, got)
+	_, err = ParseContactStopToken([]byte("autre"), stop)
+	assert.ErrorIs(t, err, ErrContactToken)
+	_, err = ParseContactStopToken(nil, stop)
+	assert.ErrorIs(t, err, ErrContactToken)
+}

@@ -218,5 +218,37 @@
  {
   "fr": "Période d'export invalide : un an au plus, début avant la fin",
   "en": "invalid export period: at most one year, start before end"
+ },
+ {
+  "fr": "Seuil d'alerte invalide : de 1 à 60 jours, ou un montant de 1 à 50 000 000",
+  "en": "invalid alert threshold: days from 1 to 60, or an amount from 1 to 50,000,000"
+ },
+ {
+  "fr": "Adresse e-mail invalide",
+  "en": "invalid email address"
+ },
+ {
+  "fr": "Cette adresse est déjà un contact de facturation",
+  "en": "this address is already a billing contact"
+ },
+ {
+  "fr": "3 contacts de facturation au plus : retirez-en un d'abord",
+  "en": "at most 3 billing contacts: remove one first"
+ },
+ {
+  "fr": "Trop de contacts ajoutés aujourd'hui : réessayez demain",
+  "en": "too many contacts added today: try again tomorrow"
+ },
+ {
+  "fr": "Contact de facturation introuvable",
+  "en": "billing contact not found"
+ },
+ {
+  "fr": "Ce lien n'est pas valable ou a expiré",
+  "en": "this link is invalid or has expired"
+ },
+ {
+  "fr": "Contacts de facturation indisponibles : l'envoi d'e-mails n'est pas configuré",
+  "en": "billing contacts are not available: e-mail is not configured"
  }
 ]

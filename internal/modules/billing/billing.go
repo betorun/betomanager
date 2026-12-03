@@ -4,12 +4,15 @@
 package billing
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/loopfz/gadgeto/tonic"
 	betoerrors "github.com/thekrauss/beto-shared/pkg/errors"
 
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
@@ -429,3 +432,76 @@ func (h *Controller) ExportCSV(c *gin.Context, in *domain.ExportRequest) {
 	c.Header("Cache-Control", "private, no-store")
 	c.Data(http.StatusOK, "text/csv; charset=utf-8", data)
 }
+
+// ── ADR 0022, lot C ─────────────────────────────────────────────────────
+
+// Alerts : seuil d'alerte réglé et contacts de facturation.
+func (h *Controller) Alerts(c *gin.Context, in *domain.OrgPath) (*domain.AlertsView, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return h.Service.BillingAlerts(c.Request.Context(), org)
+}
+
+// SetAlerts : régler ou retirer le seuil d'alerte.
+func (h *Controller) SetAlerts(c *gin.Context, in *domain.AlertsRequest) (*domain.AlertsView, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return h.Service.SetAlerts(c.Request.Context(), org, *in, principal(c))
+}
+
+// AddContact : ajouter un contact de facturation (lien de confirmation envoyé).
+func (h *Controller) AddContact(c *gin.Context, in *domain.ContactRequest) (*domain.AlertsView, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return h.Service.AddContact(c.Request.Context(), org, *in, principal(c))
+}
+
+// RemoveContact : retirer un contact de facturation.
+func (h *Controller) RemoveContact(c *gin.Context, in *domain.ContactPath) (*domain.AlertsView, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ContactID)
+	if err != nil {
+		return nil, domain.ErrContactNotFound
+	}
+	return h.Service.RemoveContact(c.Request.Context(), org, id, principal(c))
+}
+
+// contactToken : jeton dans l'URL (arrêt « un clic » des messageries) ou
+// dans le corps JSON (page de la console).
+func contactToken(c *gin.Context) string {
+	if t := c.Query("token"); t != "" {
+		return t
+	}
+	var in domain.ContactTokenRequest
+	if strings.HasPrefix(c.ContentType(), "application/json") {
+		_ = c.ShouldBindJSON(&in)
+	} else {
+		_ = c.ShouldBind(&in)
+	}
+	return in.Token
+}
+
+func (h *Controller) contactLink(c *gin.Context, run func(ctx context.Context, token string) (*domain.ContactConfirmed, error)) {
+	out, err := run(c.Request.Context(), contactToken(c))
+	if err != nil {
+		status, body := tonic.GetErrorHook()(c, err)
+		c.JSON(status, body)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// ConfirmContact : POST /billing/contacts/confirm, lien reçu ; sans session.
+func (h *Controller) ConfirmContact(c *gin.Context) { h.contactLink(c, h.Service.ConfirmContact) }
+
+// StopContact : POST /billing/contacts/stop, lien d'arrêt ; sans session, rejouable.
+func (h *Controller) StopContact(c *gin.Context) { h.contactLink(c, h.Service.StopContact) }

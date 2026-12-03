@@ -73,9 +73,16 @@ type Service struct {
 	PromoKey []byte
 	// Avoirs, relevés mensuels, pro forma, export (ADR 0022, lot B ; nil :
 	// rien de tout cela).
-	Docs   repository.Documents
-	Now    func() time.Time
-	Logger *zap.SugaredLogger
+	Docs repository.Documents
+	// Seuil d'alerte réglable et contacts de facturation (lot C ; nil : rien
+	// de tout cela). ContactKey : signe les liens d'arrêt ; ConsoleURL :
+	// pages de confirmation et d'arrêt.
+	Contacts    repository.Contacts
+	ContactMail ContactMailer
+	ContactKey  []byte
+	ConsoleURL  string
+	Now         func() time.Time
+	Logger      *zap.SugaredLogger
 }
 
 func (s *Service) now() time.Time {

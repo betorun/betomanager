@@ -22,7 +22,9 @@ type fakeStore struct {
 	mu      sync.Mutex
 	claimed map[string]bool
 	owners  []domain.Recipient
-	muted   map[string]map[uuid.UUID]bool // catégorie → personnes
+	// contacts : contacts de facturation confirmés.
+	contacts []domain.Recipient
+	muted    map[string]map[uuid.UUID]bool // catégorie → personnes
 }
 
 func (f *fakeStore) Muted(_ context.Context, category string, _ []uuid.UUID) (map[uuid.UUID]bool, error) {
@@ -47,6 +49,12 @@ func (f *fakeStore) OrgRecipients(context.Context, uuid.UUID) ([]domain.Recipien
 	return f.owners, nil
 }
 func (f *fakeStore) OrgName(context.Context, uuid.UUID) (string, error) { return "Bomba", nil }
+func (f *fakeStore) BillingRecipients(context.Context, uuid.UUID) ([]domain.Recipient, error) {
+	return f.owners, nil
+}
+func (f *fakeStore) BillingContacts(context.Context, uuid.UUID) ([]domain.Recipient, error) {
+	return f.contacts, nil
+}
 
 type fakeMail struct{ sent []mail.Message }
 
