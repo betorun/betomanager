@@ -106,6 +106,9 @@ type Wallet struct {
 	DataPurgedAt *time.Time `json:"data_purged_at,omitempty"`
 	// Postpaid : présent en postpayé (plafond, dette, factures à payer).
 	Postpaid *PostpaidView `json:"postpaid,omitempty"`
+	// Suggested : recharges pour tenir 1 et 3 mois au rythme actuel (absent
+	// sans consommation).
+	Suggested []SuggestedAmount `json:"suggested,omitempty"`
 }
 
 // DaysLeft : jours entiers restants, ou nil sans consommation.
@@ -157,6 +160,7 @@ var (
 	ErrTopupAmount      = errors.New("top-up amount out of range")
 	ErrInvalidPhone     = errors.New("invalid phone number: international format, e.g. +242061234567")
 	ErrInvalidOperator  = errors.New("invalid mobile money operator")
+	ErrPhoneCountry     = errors.New("this number does not belong to the operator's country")
 	ErrPaymentsDisabled = errors.New("online payments are not configured on this platform")
 	ErrChargingDisabled = errors.New("billing is not active for this organization yet: nothing to top up")
 	ErrTopupNotFound    = errors.New("top-up not found")
@@ -220,6 +224,9 @@ type Topup struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	SettledAt      *time.Time
+	// PaymentLinkID : recharge payée par un lien de paiement (ADR 0022, lot
+	// D) : numéro de la personne qui paie, sans crédit d'essai.
+	PaymentLinkID *uuid.UUID `gorm:"type:uuid"`
 }
 
 func (Topup) TableName() string { return "billing_topups" }
@@ -239,6 +246,8 @@ type TopupView struct {
 	Test        bool       `json:"test,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
 	SettledAt   *time.Time `json:"settled_at,omitempty"`
+	// ByLink : payée par un lien de paiement.
+	ByLink bool `json:"by_link,omitempty"`
 }
 
 // MaskPhone : "+242061234567" → "+242 •••• 4567".
@@ -253,7 +262,7 @@ func MaskPhone(p string) string {
 func (t Topup) View() TopupView {
 	return TopupView{ID: t.ID.String(), Amount: t.Amount.Units(), Currency: t.Currency, Phone: MaskPhone(t.Phone),
 		Operator: t.Operator, Status: t.Status, FailureCode: t.FailureCode, Test: t.Environment == "sandbox",
-		CreatedAt: t.CreatedAt, SettledAt: t.SettledAt}
+		CreatedAt: t.CreatedAt, SettledAt: t.SettledAt, ByLink: t.PaymentLinkID != nil}
 }
 
 // TopupsResponse : recharges récentes.

@@ -3446,5 +3446,77 @@
  {
   "fr": "Ne plus recevoir les e-mails de facturation d'une organisation (jeton du lien reçu ; arrêt en un clic)",
   "en": "Stop receiving an organization's billing emails (token from the link received; one-click stop)"
+ },
+ {
+  "fr": "Ce que voit la personne qui paie : nom de facturation, montant, opérateurs (jamais le solde ni les projets)",
+  "en": "What the payer sees: billing name, amount, operators (never the balance or the projects)"
+ },
+ {
+  "fr": "Ce que voit la personne qui paie : nom de facturation, montant, opérateurs",
+  "en": "What the payer sees: billing name, amount, operators"
+ },
+ {
+  "fr": "Créer un lien de paiement à envoyer à la personne qui paie (sans compte) : usage unique, montant fixe ou libre ; l'URL n'est montrée qu'une fois",
+  "en": "Create a payment link to send to the payer (no account needed): single use, fixed or open amount; the URL is shown only once"
+ },
+ {
+  "fr": "Créer un lien de paiement à envoyer à la personne qui paie",
+  "en": "Create a payment link to send to the payer"
+ },
+ {
+  "fr": "Identifiant du lien",
+  "en": "Link ID"
+ },
+ {
+  "fr": "Jeton de l'URL du lien de paiement",
+  "en": "Token from the payment link URL"
+ },
+ {
+  "fr": "Liens de paiement récents : état, montant payé et numéro masqué de la personne qui a payé",
+  "en": "Recent payment links: status, amount paid and the payer's masked number"
+ },
+ {
+  "fr": "Montant fixe, en unités de la monnaie ; 0 : la personne qui paie choisit, dans les bornes de recharge",
+  "en": "Fixed amount, in currency units; 0: the payer chooses, within the top-up bounds"
+ },
+ {
+  "fr": "Montant, si le lien n'en fixe pas",
+  "en": "Amount, if the link does not set one"
+ },
+ {
+  "fr": "Numéro Mobile Money de la personne qui paie, au format international (+242…)",
+  "en": "Payer's Mobile Money number, in international format (+242…)"
+ },
+ {
+  "fr": "Opérateur Mobile Money (liste du lien)",
+  "en": "Mobile Money operator (from the link's list)"
+ },
+ {
+  "fr": "Payer par le lien : la demande arrive sur le téléphone de la personne qui paie",
+  "en": "Pay through the link: the request arrives on the payer's phone"
+ },
+ {
+  "fr": "Pays et opérateurs Mobile Money ouverts pour recharger (liste du prestataire de paiement)",
+  "en": "Countries and Mobile Money operators open for top-ups (list from the payment provider)"
+ },
+ {
+  "fr": "Pays et opérateurs Mobile Money ouverts pour recharger",
+  "en": "Countries and Mobile Money operators open for top-ups"
+ },
+ {
+  "fr": "Retirer un lien de paiement : il ne peut plus servir",
+  "en": "Revoke a payment link: it can no longer be used"
+ },
+ {
+  "fr": "Payer la recharge d'une organisation par le lien reçu, depuis son propre téléphone, sans compte.",
+  "en": "Pay an organization's top-up through the link received, from your own phone, without an account."
+ },
+ {
+  "fr": "Liens de paiement",
+  "en": "Payment links"
+ },
+ {
+  "fr": "Validité du lien en jours (1 à 30, défaut : 7)",
+  "en": "Link validity in days (1 to 30, default: 7)"
  }
 ]

@@ -32,7 +32,8 @@ func (a *App) billingService() *billingSvc.Service {
 	// Recharges : seulement si le compte XYKPay est complet (clé et secret
 	// des webhooks) ; sinon la console les montre fermées.
 	if x := a.Config.Billing.XYKPay; x.BaseURL != "" && x.APIKey != "" && x.WebhookSecret != "" {
-		svc.Payments = xykpay.New(x.BaseURL, x.APIKey)
+		client := xykpay.New(x.BaseURL, x.APIKey)
+		svc.Payments, svc.Network = client, client
 		svc.WebhookSecret = x.WebhookSecret
 	}
 	if n := a.alertNotifier(); n != nil { // pas d'interface non nulle autour d'un nil
@@ -40,9 +41,11 @@ func (a *App) billingService() *billingSvc.Service {
 		svc.Budgets = n
 		svc.Reminders = n
 		svc.ContactMail = n
+		svc.LinkMail = n
 	}
 	// Seuil d'alerte réglable et contacts de facturation (lot C).
 	svc.Contacts = billingRepo.NewContacts(a.DB)
+	svc.Links = billingRepo.NewPaymentLinks(a.DB)
 	svc.ContactKey = a.billingContactKey()
 	svc.ConsoleURL = a.Config.Frontend.BaseURL
 	// Phase 4 : suspension (arrêt et relance des conteneurs), documents.

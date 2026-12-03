@@ -655,7 +655,8 @@ func operatorLabel(op string) string {
 // crédit d'essai de la grille, si ce numéro n'en a jamais donné un. Le
 // paiement prouve que le numéro appartient au client (pas de SMS à vérifier).
 func (s *Service) grantTrialOnTopup(ctx context.Context, t *domain.Topup) {
-	if s.Phase4 == nil || t == nil || t.Status != domain.TopupSucceeded {
+	// Lien de paiement : le numéro est celui de la personne qui paie.
+	if s.Phase4 == nil || t == nil || t.Status != domain.TopupSucceeded || t.PaymentLinkID != nil {
 		return
 	}
 	c, err := s.catalog(ctx, t.OrganizationID)
@@ -680,6 +681,7 @@ func (s *Service) afterTopup(ctx context.Context, t *domain.Topup) {
 		return
 	}
 	s.grantTrialOnTopup(ctx, t)
+	s.linkPaid(ctx, t)
 	if err := s.settleAccount(ctx, t.OrganizationID); err != nil {
 		s.log().Warnw("billing: account not settled after top-up", "organization", t.OrganizationID, "error", err)
 	}

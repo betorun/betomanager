@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -72,7 +73,7 @@ func (s *Service) Wallet(ctx context.Context, org uuid.UUID) (*domain.Wallet, er
 		Cash: cash.Units(), Credit: credit.Units(), Balance: balance.Units(), Credits: []domain.CreditView{},
 		PerDay: perDay.Units(), DaysLeft: domain.DaysLeft(effective, perDay),
 		Status: domain.WalletStatus(acc.Charging, effective, perDay), TopupMin: c.TopupMin.Units(), TopupMax: c.TopupMax.Units(),
-		SuspendedAt: acc.SuspendedAt, Postpaid: post}
+		SuspendedAt: acc.SuspendedAt, Postpaid: post, Suggested: domain.SuggestedAmounts(perDay, c.TopupMin, c.TopupMax)}
 	if acc.Charging && acc.GraceStartedAt != nil && acc.SuspendedAt == nil {
 		until := domain.GraceUntil(*acc.GraceStartedAt, c.GraceDays)
 		w.GraceUntil = &until
@@ -188,30 +189,17 @@ func (s *Service) CreateTopup(ctx context.Context, org uuid.UUID, req domain.Top
 	if s.Payments == nil {
 		return nil, domain.ErrPaymentsDisabled
 	}
-	acc, err := s.Ledger.Account(ctx, org)
+	c, err := s.topupCatalog(ctx, org)
 	if err != nil {
 		return nil, err
-	}
-	if !acc.Charging {
-		return nil, domain.ErrChargingDisabled
-	}
-	c, err := s.catalog(ctx, org)
-	if err != nil {
-		return nil, err
-	}
-	if c.TopupMax <= 0 {
-		return nil, domain.ErrTopupsClosed
 	}
 	amount := domain.FromUnits(req.Amount)
 	if amount < c.TopupMin || amount > c.TopupMax {
 		return nil, &domain.TopupAmountError{Min: c.TopupMin.Units(), Max: c.TopupMax.Units(), Currency: c.Currency}
 	}
-	phone := domain.NormalizePhone(req.Phone)
-	if phone == "" {
-		return nil, domain.ErrInvalidPhone
-	}
-	if !domain.ValidOperator(req.Operator) {
-		return nil, domain.ErrInvalidOperator
+	phone, err := s.checkPayer(ctx, c.Currency, req.Phone, req.Operator)
+	if err != nil {
+		return nil, err
 	}
 	now := s.now()
 	if pending, err := s.Ledger.HasPendingTopup(ctx, org, now.Add(-domain.TopupExpiry)); err != nil {
@@ -224,8 +212,69 @@ func (s *Service) CreateTopup(ctx context.Context, org uuid.UUID, req domain.Top
 	if err := s.Ledger.CreateTopup(ctx, t); err != nil {
 		return nil, err
 	}
-	p, err := s.Payments.Create(ctx, xykpay.Charge{Amount: req.Amount, Currency: c.Currency, Phone: phone, Operator: req.Operator,
-		Description: "Recharge Bisorun", Reference: domain.TopupReference(t.ID)}, t.ID.String())
+	t, err = s.pushTopup(ctx, t, "Recharge Bisorun")
+	if err != nil {
+		return nil, err
+	}
+	v := t.View()
+	return &v, nil
+}
+
+// topupCatalog : grille d'une organisation dont la facturation est active
+// et les recharges ouvertes.
+func (s *Service) topupCatalog(ctx context.Context, org uuid.UUID) (domain.Catalog, error) {
+	acc, err := s.Ledger.Account(ctx, org)
+	if err != nil {
+		return domain.Catalog{}, err
+	}
+	if !acc.Charging {
+		return domain.Catalog{}, domain.ErrChargingDisabled
+	}
+	c, err := s.catalog(ctx, org)
+	if err != nil {
+		return domain.Catalog{}, err
+	}
+	if c.TopupMax <= 0 {
+		return domain.Catalog{}, domain.ErrTopupsClosed
+	}
+	return c, nil
+}
+
+// checkPayer : numéro normalisé ; l'opérateur doit être actif chez
+// l'agrégateur et le numéro du même pays. Liste injoignable : la forme seule
+// est vérifiée (XYKPay refusera un opérateur fermé).
+func (s *Service) checkPayer(ctx context.Context, currency, rawPhone, operator string) (string, error) {
+	phone := domain.NormalizePhone(rawPhone)
+	if phone == "" {
+		return "", domain.ErrInvalidPhone
+	}
+	if !domain.ValidOperator(operator) {
+		return "", domain.ErrInvalidOperator
+	}
+	if s.Network == nil {
+		return phone, nil
+	}
+	ops, err := s.operators(ctx, currency)
+	if err != nil {
+		s.log().Warnw("billing: operator list unavailable, format check only", "currency", currency, "error", err)
+		return phone, nil
+	}
+	country := ops.OperatorCountry(operator)
+	if country == nil {
+		return "", domain.ErrInvalidOperator
+	}
+	if country.DialCode != "" && !strings.HasPrefix(phone, country.DialCode) {
+		return "", domain.ErrPhoneCountry
+	}
+	return phone, nil
+}
+
+// pushTopup : demande de paiement pour une recharge enregistrée ; refusée,
+// la recharge est notée échouée.
+func (s *Service) pushTopup(ctx context.Context, t *domain.Topup, description string) (*domain.Topup, error) {
+	now := s.now()
+	p, err := s.Payments.Create(ctx, xykpay.Charge{Amount: t.Amount.Units(), Currency: t.Currency, Phone: t.Phone, Operator: t.Operator,
+		Description: description, Reference: domain.TopupReference(t.ID)}, t.ID.String())
 	if err != nil {
 		code := "PAYMENT_UNAVAILABLE"
 		var apiErr *xykpay.APIError
@@ -252,8 +301,7 @@ func (s *Service) CreateTopup(ctx context.Context, org uuid.UUID, req domain.Top
 		t = settled
 		s.afterTopup(ctx, t)
 	}
-	v := t.View()
-	return &v, nil
+	return t, nil
 }
 
 // topupStatus : état d'une recharge selon le paiement.

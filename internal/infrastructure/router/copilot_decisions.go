@@ -113,6 +113,7 @@ func CopilotFeatureInput(groups []*RouteGroup) (map[string]string, []tools.Featu
 const (
 	outAuth     = "parcours de connexion ou de compte, mené par la console"
 	outTechnics = "mécanique technique (jetons, découverte), sans intérêt pour la personne"
+	outPayer    = "page publique de la personne qui paie par un lien, sans compte"
 )
 
 // copilotDecisions : décisions des routes non marquées dans leur câblage,
@@ -137,6 +138,10 @@ var copilotDecisions = map[string]copilotDecision{
 	"PUT /organizations/:id/billing/alerts":                    asStrong("set_billing_alert_threshold", "", false, "kind days (1 to 60) or amount (currency units); empty kind removes it."),
 	"POST /organizations/:id/billing/contacts":                 asGuide("/billing", "un contact de facturation s'ajoute dans la page Facturation, section Alertes et contacts"),
 	"DELETE /organizations/:id/billing/contacts/:contactID":    asGuide("/billing", "un contact de facturation se retire dans la page Facturation, section Alertes et contacts"),
+	"GET /organizations/:id/billing/operators":                 asTool(CopilotTool{Name: "get_topup_operators"}),
+	"GET /organizations/:id/billing/payment-links":             asTool(CopilotTool{Name: "list_payment_links"}),
+	"POST /organizations/:id/billing/payment-links":            asGuide("/billing", "un lien de paiement se crée dans la page Facturation, section Liens de paiement ; son URL n'est montrée qu'une fois"),
+	"DELETE /organizations/:id/billing/payment-links/:linkID":  asGuide("/billing", "un lien de paiement se retire dans la page Facturation, section Liens de paiement"),
 	"POST /organizations/:id/billing/proformas":                asGuide("/billing", "le pro forma se demande dans la page Facturation, section Documents"),
 	"GET /organizations/:id/billing/transactions.csv":          asGuide("/billing", "l'export CSV se télécharge depuis la page Facturation, section Mouvements"),
 	"POST /organizations/:id/billing/promo-codes":              asGuide("/billing", "le code d'invitation se saisit dans la page Facturation"),
@@ -437,6 +442,8 @@ var copilotDecisions = map[string]copilotDecision{
 	"POST /alerts/email/remove":                     outOfCopilot(outAuth),
 	"POST /billing/contacts/confirm":                outOfCopilot(outAuth),
 	"POST /billing/contacts/stop":                   outOfCopilot(outAuth),
+	"POST /billing/payment-links/view":              outOfCopilot(outPayer),
+	"POST /billing/payment-links/pay":               outOfCopilot(outPayer),
 }
 
 // decisionKey : « MÉTHODE chemin » sans le préfixe de l'API.
