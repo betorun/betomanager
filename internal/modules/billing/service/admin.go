@@ -83,6 +83,13 @@ func (s *Service) Org(ctx context.Context, id uuid.UUID) (*domain.OrgDetail, err
 	}
 	out := &domain.OrgDetail{OrgSummary: sum, Projects: projects, Wallet: *w, Estimate: *e,
 		Transactions: txs.Transactions, Topups: topups.Topups}
+	if s.Phase4 != nil {
+		docs, err := s.Documents(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out.Documents = docs.Documents
+	}
 	if s.Plans != nil {
 		p, err := s.OrgPlan(ctx, id)
 		if err != nil {

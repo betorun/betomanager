@@ -53,6 +53,9 @@ type OrgDetail struct {
 	Estimate     Estimate          `json:"estimate"`
 	Transactions []TransactionView `json:"transactions"`
 	Topups       []TopupView       `json:"topups"`
+	// Documents : factures, reçus, avoirs, relevés et pro forma (avoir sur
+	// une facture : depuis cette liste).
+	Documents []DocumentView `json:"documents,omitempty"`
 	// Plan : plan de l'organisation (absent si les plans ne sont pas branchés).
 	Plan *PlanView `json:"plan,omitempty"`
 }

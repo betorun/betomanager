@@ -65,6 +65,7 @@ func (a *App) billingService() *billingSvc.Service {
 	// Codes d'invitation : empreinte HMAC, clé dérivée du pepper des clés API
 	// (jamais changé) ; sans pepper (développement), clé fixe du service.
 	svc.Promos = billingRepo.NewPromos(a.DB)
+	svc.Docs = billingRepo.NewDocuments(a.DB)
 	if p := a.Config.IAM.APIKeyPepper; p != "" {
 		k := sha256.Sum256([]byte("bisorun-billing-promo-codes:" + p))
 		svc.PromoKey = k[:]

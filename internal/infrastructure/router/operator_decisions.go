@@ -130,6 +130,7 @@ var operatorDecisions = map[string]operatorDecision{
 	"GET /admin/billing/catalogs":                        opTool("get_price_catalogs"),
 	"POST /admin/billing/organizations/:id/credits":      opStrong("grant_credit", "get_organization_account"),
 	"POST /admin/billing/organizations/:id/adjustments":  opStrong("add_billing_adjustment", "get_organization_account"),
+	"POST /admin/billing/organizations/:id/credit-notes": opStrong("issue_credit_note", "get_organization_account", "invoice_id comes from the documents of get_organization_account (kind invoice); amount is TTC, at most what remains on the invoice."),
 	"POST /admin/billing/organizations/:id/payments":     opStrong("record_payment", "get_organization_account"),
 	"PUT /admin/billing/organizations/:id/postpaid":      opStrong("set_postpaid", "get_organization_account"),
 	"PUT /admin/billing/organizations/:id/currency":      opStrong("set_billing_currency", "get_organization_account"),

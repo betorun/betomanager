@@ -388,3 +388,44 @@ func (h *Controller) AdminDisablePromo(c *gin.Context, in *domain.DisablePromoRe
 	}
 	return h.Service.DisablePromo(c.Request.Context(), id, in.Reason, principal(c))
 }
+
+// ── ADR 0022, lot B ─────────────────────────────────────────────────────
+
+// AdminCreditNote : avoir sur une facture (équipe).
+func (h *Controller) AdminCreditNote(c *gin.Context, in *domain.CreditNoteRequest) (*domain.DocumentView, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return h.Service.IssueCreditNote(c.Request.Context(), org, *in, principal(c))
+}
+
+// Proforma : pro forma d'une recharge par virement.
+func (h *Controller) Proforma(c *gin.Context, in *domain.ProformaRequest) (*domain.DocumentView, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return h.Service.IssueProforma(c.Request.Context(), org, *in)
+}
+
+// ExportCSV : mouvements du solde sur une période, en CSV.
+func (h *Controller) ExportCSV(c *gin.Context, in *domain.ExportRequest) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"code": "INVALID_INPUT", "message": "invalid organization id"})
+		return
+	}
+	data, name, err := h.Service.ExportCSV(c.Request.Context(), org, *in)
+	if errors.Is(err, domain.ErrExportRange) {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"code": "INVALID_INPUT", "message": err.Error()})
+		return
+	}
+	if err != nil {
+		c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"code": "UNAVAILABLE", "message": "try again later"})
+		return
+	}
+	c.Header("Content-Disposition", `attachment; filename="`+name+`"`)
+	c.Header("Cache-Control", "private, no-store")
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", data)
+}

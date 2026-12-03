@@ -1,6 +1,6 @@
 # ADR 0022 — Facturation côté client : payer, comprendre, justifier
 
-Statut : accepté. Date : 2026-12-02. Lot A codé le 2026-12-03 (migration 000096).
+Statut : accepté. Date : 2026-12-02. Lot A codé le 2026-12-03 (migration 000096) ; lot B codé le 2026-12-03 (migration 000097).
 Complète l'[ADR 0012](0012-facturation.md) (facturation prépayée), qui reste la
 référence pour la mesure, les prix, le grand livre et la suspension.
 
@@ -110,13 +110,14 @@ recharge le wallet depuis son propre téléphone, sans compte Bisorun.
 
 - **Avoirs.** Une facture est immuable. On corrige une erreur ou on rend de
   l'argent par un avoir :
-  - séquence propre et sans trou (`AV-AAAA-NNNNN`) ;
+  - séquence propre et sans trou (`AV-AAAA-NNNNNN`) ;
   - lié à une facture, montant au plus égal à ce qui reste de cette facture ;
   - TVA inversée selon les règles de la facture d'origine ;
   - écriture inverse au grand livre, l'argent revient **au wallet** (le
     remboursement vers Mobile Money n'est pas couvert ici) ;
-  - émis par l'équipe, permission nouvelle `billing.creditNotes.create`,
-    double authentification récente, motif obligatoire ;
+  - émis par l'équipe, permission nouvelle `billing.creditNotes.create`
+    (sensible : double authentification récente ; validation à deux
+    au-delà du seuil des ajustements), motif obligatoire ;
   - PDF archivé.
 - **Relevé mensuel** en PDF, produit le 1er du mois pour le mois écoulé :
   solde d'ouverture, recharges, crédits offerts, consommation par projet,
@@ -127,9 +128,10 @@ recharge le wallet depuis son propre téléphone, sans compte Bisorun.
   facturation (`tax_id`). Il prend un libellé selon le pays (NIU, NINEA,
   IFU…) et reste facultatif.
 - **Pro forma** pour les entreprises qui paient par virement : PDF d'un
-  montant, numéroté à part (`PF-`), qui n'est pas une facture. Le virement
-  reçu est saisi par l'équipe (route existante d'enregistrement d'un
-  paiement), ce qui produit le reçu.
+  montant, numéroté à part (`PF-`), qui n'est pas une facture (ni TVA, ni
+  écriture), valable 30 jours, 20 par jour au plus. Le virement reçu est
+  saisi par l'équipe (route existante d'enregistrement d'un paiement), qui
+  crédite le solde ; les reçus restent ceux des recharges mobile money.
 
 ### 6. Règles communes
 

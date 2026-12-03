@@ -172,3 +172,41 @@ func TestParseMonth(t *testing.T) {
 	_, err = ParseMonth("novembre", now)
 	assert.ErrorIs(t, err, ErrInvalidMonth)
 }
+
+func TestLotB_CreditNoteVATAndEntries(t *testing.T) {
+	inv, vat := FromUnits(3500), FromUnits(556)
+	assert.Equal(t, Milli(158857), CreditNoteVAT(FromUnits(1000), inv, vat))
+	assert.Equal(t, vat, CreditNoteVAT(inv, inv, vat), "avoir total : toute la TVA")
+	assert.Zero(t, CreditNoteVAT(FromUnits(1000), inv, 0))
+	org := uuid.New()
+	var sum Milli
+	for _, v := range CreditNoteEntries(org, FromUnits(1000), FromUnits(159)) {
+		sum += v
+	}
+	assert.Zero(t, sum, "écriture équilibrée")
+}
+
+func TestLotB_TaxIDLabel(t *testing.T) {
+	assert.Equal(t, "NIU", TaxIDLabel("cg"))
+	assert.Equal(t, "NINEA", TaxIDLabel(" SN "))
+	assert.Equal(t, "IFU", TaxIDLabel("BJ"))
+	assert.Equal(t, "N° fiscal", TaxIDLabel("FR"))
+	assert.Equal(t, "N° fiscal", TaxIDLabel(""))
+}
+
+func TestLotB_ExportRange(t *testing.T) {
+	now := time.Date(2031, 6, 15, 10, 0, 0, 0, time.UTC)
+	from, to, err := ExportRange("", "", now)
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2031, 5, 17, 0, 0, 0, 0, time.UTC), from, "30 jours, aujourd'hui compris")
+	assert.Equal(t, time.Date(2031, 6, 16, 0, 0, 0, 0, time.UTC), to)
+	from, to, err = ExportRange("2031-01-01", "2031-01-01", now)
+	require.NoError(t, err)
+	assert.Equal(t, 24*time.Hour, to.Sub(from), "un jour, fin incluse")
+	_, _, err = ExportRange("2030-01-01", "2031-01-02", now)
+	assert.ErrorIs(t, err, ErrExportRange)
+	_, _, err = ExportRange("2031-02-01", "2031-01-01", now)
+	assert.ErrorIs(t, err, ErrExportRange)
+	_, _, err = ExportRange("01/02/2031", "", now)
+	assert.ErrorIs(t, err, ErrExportRange)
+}
