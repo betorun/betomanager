@@ -454,6 +454,13 @@ func (s *ledgerStore) SettleTopup(ctx context.Context, id uuid.UUID, status, fai
 				return err
 			}
 			updates["transaction_id"], updates["settled_at"], updates["failure_code"] = ledgerTx.ID, now, ""
+			// Lien de paiement : usage unique, payé par cette recharge.
+			if t.PaymentLinkID != nil {
+				if err := tx.Exec(`UPDATE billing_payment_links SET paid_at = ?, topup_id = ? WHERE id = ? AND paid_at IS NULL`,
+					now, t.ID, *t.PaymentLinkID).Error; err != nil {
+					return err
+				}
+			}
 		}
 		if err := tx.Model(&domain.Topup{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 			return err

@@ -505,3 +505,55 @@ func (h *Controller) ConfirmContact(c *gin.Context) { h.contactLink(c, h.Service
 
 // StopContact : POST /billing/contacts/stop, lien d'arrêt ; sans session, rejouable.
 func (h *Controller) StopContact(c *gin.Context) { h.contactLink(c, h.Service.StopContact) }
+
+// ── Liens de paiement et opérateurs (ADR 0022, lot D) ──────────────────
+
+// Operators : pays et opérateurs proposés pour recharger.
+func (h *Controller) Operators(c *gin.Context, in *domain.OrgPath) (*domain.OperatorsView, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return h.Service.Operators(c.Request.Context(), org)
+}
+
+// PaymentLinks : liens de paiement récents.
+func (h *Controller) PaymentLinks(c *gin.Context, in *domain.OrgPath) (*domain.PaymentLinksResponse, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return h.Service.PaymentLinks(c.Request.Context(), org)
+}
+
+// CreatePaymentLink : nouveau lien ; l'URL n'est montrée qu'à la création.
+func (h *Controller) CreatePaymentLink(c *gin.Context, in *domain.PaymentLinkRequest) (*domain.PaymentLinkView, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return h.Service.CreatePaymentLink(c.Request.Context(), org, *in, principal(c))
+}
+
+// RevokePaymentLink : retirer un lien.
+func (h *Controller) RevokePaymentLink(c *gin.Context, in *domain.PaymentLinkPath) (*domain.PaymentLinksResponse, error) {
+	org, err := parseOrg(in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.LinkID)
+	if err != nil {
+		return nil, domain.ErrPaymentLinkNotFound
+	}
+	return h.Service.RevokePaymentLink(c.Request.Context(), org, id, principal(c))
+}
+
+// PayerLink : POST /billing/payment-links/view ; sans session.
+func (h *Controller) PayerLink(c *gin.Context, in *domain.PayerRequest) (*domain.PayerView, error) {
+	return h.Service.PayerLink(c.Request.Context(), in.Token)
+}
+
+// PayLink : POST /billing/payment-links/pay ; sans session.
+func (h *Controller) PayLink(c *gin.Context, in *domain.PayRequest) (*domain.PayerView, error) {
+	return h.Service.PayLink(c.Request.Context(), *in)
+}

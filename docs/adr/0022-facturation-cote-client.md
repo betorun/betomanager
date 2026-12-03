@@ -1,6 +1,6 @@
 # ADR 0022 — Facturation côté client : payer, comprendre, justifier
 
-Statut : accepté. Date : 2026-12-02. Lot A codé le 2026-12-03 (migration 000096) ; lot B codé le 2026-12-03 (migration 000097) ; lot C codé le 2026-12-03 (migration 000098).
+Statut : accepté. Date : 2026-12-02. Lot A codé le 2026-12-03 (migration 000096) ; lot B codé le 2026-12-03 (migration 000097) ; lot C codé le 2026-12-03 (migration 000098) ; lot D codé le 2026-12-03 (migration 000099) sur l'API de XYKPay, à essayer sur son bac à sable avant d'ouvrir les paiements.
 Complète l'[ADR 0012](0012-facturation.md) (facturation prépayée), qui reste la
 référence pour la mesure, les prix, le grand livre et la suspension.
 
@@ -67,15 +67,18 @@ recharge le wallet depuis son propre téléphone, sans compte Bisorun.
 
 - **Création** : permission `billing.payments.create` (comme une recharge),
   double authentification récente. Montant fixe, ou libre entre les bornes
-  de recharge de la grille. Expiration réglable (défaut dans la grille).
-  Usage unique. Révocable à tout moment.
+  de recharge de la grille. Expiration réglable de 1 à 30 jours (7 par
+  défaut, fixé dans le code). Usage unique. Révocable à tout moment. Au
+  plus 10 liens ouverts et 30 créations par jour par organisation.
 - **Jeton** : 32 octets aléatoires dans l'URL
   (`console.bisocloud.com/payer/<jeton>`), stocké sous forme d'empreinte.
 - **Ce que voit la personne qui paie** : le nom de facturation de
   l'organisation, le montant et le choix de l'opérateur. **Jamais** le solde,
   les projets, les ressources ni les membres.
 - **Paiement** : même parcours qu'une recharge (intention idempotente,
-  demande poussée, webhook signé), avec les mêmes limites de débit.
+  demande poussée, webhook signé), avec les mêmes limites de débit. Une
+  seule demande en attente par lien, et 5 demandes au plus : un lien ne
+  sert pas à pousser des demandes vers des numéros pris au hasard.
 - **Crédit d'essai** : une recharge par lien ne réclame pas le crédit de
   première recharge. Le numéro est celui de la personne qui paie, pas celui
   du client.
@@ -86,10 +89,11 @@ recharge le wallet depuis son propre téléphone, sans compte Bisorun.
 ### 3. Recharge : opérateur, pays, montants suggérés
 
 - Choix du pays et de l'opérateur, limité à ceux que l'agrégateur couvre.
-  La liste vient de l'agrégateur, pas du code.
+  La liste vient de l'agrégateur, pas du code (`/public/network` de
+  XYKPay, gardée 10 minutes). Le numéro doit être du pays de l'opérateur.
 - **Montants suggérés** calculés sur la consommation réelle : « 1 mois au
   rythme actuel », « 3 mois ». Un champ libre reste disponible, dans les
-  bornes.
+  bornes. Arrondis aux 500 supérieurs, ramenés dans les bornes.
 
 ### 4. Comprendre et anticiper
 

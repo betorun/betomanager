@@ -48,3 +48,18 @@ func TestContactInvite(t *testing.T) {
 	assert.Contains(t, m.sent[0].Subject, "Bomba")
 	assert.Contains(t, m.sent[0].HTML, "https://console.test/billing-contact?action=confirm&amp;token=abc")
 }
+
+func TestPaymentLinkReceipt(t *testing.T) {
+	n, m := newNotifier()
+	n.ContactKey = []byte("contact-key")
+	n.APIURL = "https://api.test/kmanager/v1"
+	st := n.Store.(*fakeStore)
+	st.contacts = []domain.Recipient{{ID: uuid.New(), Email: "compta@cabinet.sn", Locale: "fr"}}
+
+	n.PaymentLinkPaid(context.Background(), uuid.New(), 10000, "XAF", "+242 •••• 4567")
+	require.Len(t, m.sent, len(st.owners)+1, "les destinataires de facturation, contacts compris")
+	last := m.sent[len(m.sent)-1]
+	assert.Contains(t, last.Subject, "Paiement reçu")
+	assert.Contains(t, last.Text, "10 000 XAF (+242 •••• 4567)")
+	assert.NotEmpty(t, last.Unsubscribe, "lien d'arrêt pour un contact externe")
+}

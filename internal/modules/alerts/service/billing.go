@@ -251,3 +251,27 @@ func (n *Notifier) PurgeNotice(ctx context.Context, org uuid.UUID, stage int, pu
 		n.sendBilling(ctx, org, copies, date, "purge notice")
 	})
 }
+
+// linkPaidCopies : reçu d'un paiement par lien (ADR 0022, lot D).
+var linkPaidCopies = pair(
+	alertCopy{"Paiement reçu pour « {{.Project}} »", "Un lien de paiement a été payé",
+		"Le wallet de l'organisation « {{.Project}} » a été rechargé de {{.Name}} par un lien de paiement. Le reçu est dans la console, page Facturation.",
+		"Voir la facturation"},
+	alertCopy{"Payment received for \"{{.Project}}\"", "A payment link was paid",
+		"The wallet of organization \"{{.Project}}\" was topped up with {{.Name}} through a payment link. The receipt is in the console, Billing page.",
+		"View billing"},
+)
+
+// PaymentLinkPaid : reçu d'un paiement par lien, aux destinataires de
+// facturation (payer : numéro masqué de la personne qui a payé).
+func (n *Notifier) PaymentLinkPaid(ctx context.Context, org uuid.UUID, amount int64, currency, payer string) {
+	if n == nil {
+		return
+	}
+	n.run(ctx, func(ctx context.Context) {
+		if n.Mail == nil || n.Store == nil {
+			return
+		}
+		n.sendBilling(ctx, org, linkPaidCopies, money(amount, currency)+" ("+payer+")", "payment link receipt")
+	})
+}

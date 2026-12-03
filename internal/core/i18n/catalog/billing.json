@@ -250,5 +250,37 @@
  {
   "fr": "Contacts de facturation indisponibles : l'envoi d'e-mails n'est pas configuré",
   "en": "billing contacts are not available: e-mail is not configured"
+ },
+ {
+  "fr": "Ce numéro n'appartient pas au pays de l'opérateur",
+  "en": "this number does not belong to the operator's country"
+ },
+ {
+  "fr": "Ce lien de paiement n'est pas valable",
+  "en": "this payment link is invalid"
+ },
+ {
+  "fr": "Ce lien de paiement ne peut plus servir",
+  "en": "this payment link can no longer be used"
+ },
+ {
+  "fr": "Lien de paiement introuvable",
+  "en": "payment link not found"
+ },
+ {
+  "fr": "Validité invalide : de 1 à 30 jours",
+  "en": "invalid expiry: from 1 to 30 days"
+ },
+ {
+  "fr": "10 liens de paiement ouverts au plus : retirez-en un d'abord",
+  "en": "at most 10 open payment links: revoke one first"
+ },
+ {
+  "fr": "Trop de liens de paiement créés aujourd'hui : réessayez demain",
+  "en": "too many payment links created today: try again tomorrow"
+ },
+ {
+  "fr": "Un montant est demandé pour ce lien",
+  "en": "an amount is required for this link"
  }
 ]
