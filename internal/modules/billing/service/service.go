@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -81,8 +82,15 @@ type Service struct {
 	ContactMail ContactMailer
 	ContactKey  []byte
 	ConsoleURL  string
-	Now         func() time.Time
-	Logger      *zap.SugaredLogger
+	// Liens de paiement et choix de l'opérateur (lot D ; nil : pas de lien,
+	// et l'opérateur n'est vérifié que sur sa forme).
+	Links    repository.PaymentLinks
+	Network  NetworkSource
+	LinkMail PaymentLinkNotifier
+	netMu    sync.Mutex
+	netCache map[string]cachedNetwork
+	Now      func() time.Time
+	Logger   *zap.SugaredLogger
 }
 
 func (s *Service) now() time.Time {

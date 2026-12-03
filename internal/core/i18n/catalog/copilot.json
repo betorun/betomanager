@@ -150,5 +150,9 @@
  {
   "fr": "Plan introuvable ou expiré",
   "en": "plan not found or expired"
+ },
+ {
+  "fr": "page publique de la personne qui paie par un lien, sans compte",
+  "en": "public page of the person paying through a link, without an account"
  }
 ]

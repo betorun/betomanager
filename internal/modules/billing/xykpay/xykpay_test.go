@@ -41,6 +41,9 @@ func TestClient(t *testing.T) {
 			_, _ = w.Write([]byte(`{"id":"p1","status":"pending","environment":"sandbox"}`))
 		case r.URL.Path == "/api/v1/payments/p1":
 			_, _ = w.Write([]byte(`{"id":"p1","status":"succeeded"}`))
+		case r.URL.Path == "/api/v1/public/network":
+			assert.Equal(t, "XAF", r.URL.Query().Get("currency"))
+			_, _ = w.Write([]byte(`{"countries":[{"iso2":"CG","dial_code":"+242","operators":[{"code":"cg_mtn","name":"MTN"}]}],"card_enabled":false}`))
 		default:
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = w.Write([]byte(`{"code":"MOBILE_MONEY_INSUFFICIENT_FUNDS","message":"no"}`))
@@ -63,4 +66,10 @@ func TestClient(t *testing.T) {
 	var apiErr *APIError
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, "MOBILE_MONEY_INSUFFICIENT_FUNDS", apiErr.Code)
+
+	n, err := c.Network(context.Background(), "XAF")
+	require.NoError(t, err)
+	require.Len(t, n.Countries, 1)
+	assert.Equal(t, "+242", n.Countries[0].DialCode)
+	assert.Equal(t, "cg_mtn", n.Countries[0].Operators[0].Code)
 }

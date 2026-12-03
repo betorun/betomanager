@@ -247,3 +247,41 @@ func TestLotC_ContactEmailAndTokens(t *testing.T) {
 	_, err = ParseContactStopToken(nil, stop)
 	assert.ErrorIs(t, err, ErrContactToken)
 }
+
+func TestLotD_SuggestedAmounts(t *testing.T) {
+	assert.Nil(t, SuggestedAmounts(0, FromUnits(500), FromUnits(500000)), "sans consommation : rien")
+	assert.Nil(t, SuggestedAmounts(FromUnits(100), FromUnits(500), 0), "recharges fermées : rien")
+	// 123,4 par jour : 3 702 sur 30 jours → 4 000 ; 11 106 sur 90 → 11 500.
+	got := SuggestedAmounts(Milli(123_400), FromUnits(500), FromUnits(500000))
+	assert.Equal(t, []SuggestedAmount{{Months: 1, Amount: 4000}, {Months: 3, Amount: 11500}}, got)
+	// Ramenés dans les bornes, sans doublon.
+	got = SuggestedAmounts(FromUnits(10000), FromUnits(500), FromUnits(200000))
+	assert.Equal(t, []SuggestedAmount{{Months: 1, Amount: 200000}}, got)
+	got = SuggestedAmounts(FromUnits(1), FromUnits(5000), FromUnits(500000))
+	assert.Equal(t, []SuggestedAmount{{Months: 1, Amount: 5000}}, got, "30 et 90 ramenés au minimum")
+}
+
+func TestLotD_PaymentLinkState(t *testing.T) {
+	now := time.Date(2032, 1, 1, 0, 0, 0, 0, time.UTC)
+	l := PaymentLink{ExpiresAt: now.Add(time.Hour)}
+	assert.Equal(t, LinkOpen, l.State(now, false))
+	assert.Equal(t, LinkPending, l.State(now, true))
+	assert.Equal(t, LinkExpired, l.State(now.Add(time.Hour), false))
+	l.Attempts = PaymentLinkAttempts
+	assert.Equal(t, LinkAttempts, l.State(now, false))
+	l.RevokedAt = &now
+	assert.Equal(t, LinkRevoked, l.State(now, true))
+	l.PaidAt = &now
+	assert.Equal(t, LinkPaid, l.State(now, false), "payé l'emporte")
+
+	tok, hash, err := NewPaymentLinkToken()
+	require.NoError(t, err)
+	assert.Len(t, tok, 43)
+	assert.Equal(t, hash, PaymentLinkHash(" "+tok+" "))
+	assert.NotEqual(t, hash, ContactTokenHash(tok), "empreintes séparées des liens de contact")
+
+	ops := OperatorsView{Countries: []CountryView{{ISO2: "CG", DialCode: "+242", Operators: []OperatorView{{Code: "cg_mtn"}}}}}
+	require.NotNil(t, ops.OperatorCountry("cg_mtn"))
+	assert.Nil(t, ops.OperatorCountry("sn_orange"))
+	assert.Equal(t, "+242 •••• 4567", MaskPhone("+242061234567"))
+}

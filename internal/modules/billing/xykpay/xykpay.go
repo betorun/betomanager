@@ -79,6 +79,50 @@ func (c *Client) Get(ctx context.Context, id string) (*Payment, error) {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any, key string) (*Payment, error) {
+	raw, err := c.send(ctx, method, path, body, key)
+	if err != nil {
+		return nil, err
+	}
+	var p Payment
+	if err := json.Unmarshal(raw, &p); err != nil || p.ID == "" {
+		return nil, errors.New("xykpay: unreadable payment")
+	}
+	return &p, nil
+}
+
+// Operator : opérateur actif d'un pays.
+type Operator struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// Country : pays ouvert au Mobile Money dans une monnaie.
+type Country struct {
+	ISO2      string     `json:"iso2"`
+	DialCode  string     `json:"dial_code"` // ex. +242
+	Operators []Operator `json:"operators"`
+}
+
+// Network : pays et opérateurs proposés aux payeurs.
+type Network struct {
+	Countries []Country `json:"countries"`
+}
+
+// Network : pays ouverts dans une monnaie et leurs opérateurs actifs (la
+// liste vient de XYKPay, pas du code : ADR 0022, décision 3).
+func (c *Client) Network(ctx context.Context, currency string) (*Network, error) {
+	raw, err := c.send(ctx, http.MethodGet, "/public/network?currency="+url.QueryEscape(currency), nil, "")
+	if err != nil {
+		return nil, err
+	}
+	var n Network
+	if err := json.Unmarshal(raw, &n); err != nil {
+		return nil, errors.New("xykpay: unreadable network")
+	}
+	return &n, nil
+}
+
+func (c *Client) send(ctx context.Context, method, path string, body any, key string) ([]byte, error) {
 	var rd io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -114,11 +158,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any, key stri
 		}
 		return nil, &APIError{Status: resp.StatusCode, Code: code, Message: e.Message}
 	}
-	var p Payment
-	if err := json.Unmarshal(raw, &p); err != nil || p.ID == "" {
-		return nil, errors.New("xykpay: unreadable payment")
-	}
-	return &p, nil
+	return raw, nil
 }
 
 // ── Webhook ─────────────────────────────────────────────────────────────

@@ -126,6 +126,11 @@ Erreurs : `INVALID_INPUT` (mois), `UNKNOWN_CURRENCY` (404), `INVALID_CATALOG` (4
 - **seuil réglable** (`billing_alert_settings`) : en jours restants (1 à 60) ou en montant (1 à 50 000 000), en plus des alertes fixes. Évalué à chaque contrôle du solde (après un débit, une recharge, un crédit) ; une alerte `custom` au franchissement, réarmée quand le solde remonte, aucune si une alerte fixe part au même moment. Changer le seuil le réarme ;
 - **destinataires des e-mails de facturation de l'organisation** (alertes de solde, relance de facture, avis de suppression) : owners et `roles/billing.admin`, plus les contacts externes confirmés (`billing_contacts`, 3 au plus, 10 ajouts par jour). Le lien de confirmation (jeton aléatoire, seule son empreinte est gardée, 7 jours, usage unique) mène à la page `/billing-contact` de la console ; chaque e-mail à un contact porte un lien d'arrêt signé (clé dérivée du poivre des clés API) et l'en-tête d'arrêt en un clic (`POST /billing/contacts/stop?token=`). Les alertes de budget restent aux owners du projet.
 
+**Lien de paiement, choix de l'opérateur, montants suggérés** (ADR 0022, lot D, migration 000099) :
+- **opérateurs** : la liste vient de XYKPay (`GET /api/v1/public/network?currency=`), gardée 10 minutes par monnaie (la dernière connue sert si XYKPay est injoignable). Une recharge refuse un opérateur absent de la liste et un numéro d'un autre pays que l'opérateur ; liste jamais lue : seule la forme est vérifiée ;
+- **montants suggérés** (`suggested` du wallet) : 1 mois et 3 mois au rythme moyen des 7 derniers jours, arrondis aux 500 supérieurs, ramenés dans les bornes de recharge ; absents sans consommation ;
+- **lien de paiement** (`billing_payment_links`) : créé avec `billing.payments.create` (comme une recharge), montant fixe ou libre, validité 1 à 30 jours (7 par défaut), 10 liens ouverts et 30 créations par jour au plus. Jeton de 32 octets dans `console…/payer/<jeton>`, seule son empreinte est gardée, URL montrée une fois. La page publique montre le nom de facturation (raison sociale, sinon nom de l'organisation), le montant, les opérateurs, jamais le solde ni les projets. Une demande à la fois par lien, 5 demandes au plus ; usage unique (le lien est marqué payé dans la transaction qui crédite la recharge). La recharge (`billing_topups.payment_link_id`, `created_by = payment-link`) porte le numéro de la personne qui paie, ne réclame pas le crédit d'essai et envoie un reçu aux destinataires de facturation (owners, `roles/billing.admin`, contacts). Numéros masqués dans la console.
+
 **Configuration** : `KUBEMANAGER_BILLING_ISSUER_{NAME,ADDRESS,TAX_ID,COUNTRY,VAT_RATE_BP,INVOICE_PREFIX,RECEIPT_PREFIX}`.
 
 ### Endpoints (phase 4)
@@ -141,6 +146,10 @@ Erreurs : `INVALID_INPUT` (mois), `UNKNOWN_CURRENCY` (404), `INVALID_CATALOG` (4
 | GET / PUT | `/organizations/:id/billing/alerts` | `billing.accounts.get` / `billing.accounts.update` (sensible) | Seuil d'alerte et contacts |
 | POST / DELETE | `/organizations/:id/billing/contacts[/:contactID]` | `billing.accounts.update` (sensible) | Ajouter (lien de confirmation) ou retirer un contact |
 | POST | `/billing/contacts/confirm`, `/billing/contacts/stop` | publique (jeton) | Confirmer ou arrêter, par le lien reçu |
+| GET | `/organizations/:id/billing/operators` | `billing.accounts.get` | Pays et opérateurs ouverts (liste de XYKPay) |
+| GET | `/organizations/:id/billing/payment-links` | `billing.accounts.get` | Liens de paiement récents, état, payeur masqué |
+| POST / DELETE | `/organizations/:id/billing/payment-links[/:linkID]` | `billing.payments.create` (sensible) | Créer (URL montrée une fois) ou retirer un lien |
+| POST | `/billing/payment-links/view`, `/billing/payment-links/pay` | publique (jeton) | Page de la personne qui paie ; payer par le lien |
 | GET / PUT | `/projects/:id/billing/budget` | `billing.accounts.get` / `billing.accounts.update` | Budget mensuel du projet (0 : retiré) |
 
 ## Plans (phase 5, migration 000037)

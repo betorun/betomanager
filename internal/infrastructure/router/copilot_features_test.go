@@ -81,6 +81,12 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("ajouter le comptable aux contacts de facturation")
 	assert.Contains(t, out, "/billing")
 
+	// ADR 0022, lot D : lien de paiement (page), opérateurs (outil).
+	out = find("envoyer un lien de paiement à mon patron")
+	assert.Contains(t, out, "/billing")
+	out = find("quels opérateurs mobile money pour recharger")
+	assert.Contains(t, out, "get_topup_operators")
+
 	out = find("prix")
 	assert.Contains(t, out, "get_price_catalog")
 

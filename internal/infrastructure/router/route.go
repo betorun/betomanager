@@ -733,6 +733,14 @@ func addBillingRoutes(app *App) {
 		g.Perm(iam.BillingAccountsUpdate, security.OrganizationParam("id")), tonic.Handler(r.AddContact, http.StatusCreated))
 	org.AddRoute("/contacts/:contactID", http.MethodDelete, "Retirer un contact de facturation : il ne reçoit plus rien",
 		g.Perm(iam.BillingAccountsUpdate, security.OrganizationParam("id")), tonic.Handler(r.RemoveContact, http.StatusOK))
+	org.AddRoute("/operators", http.MethodGet, "Pays et opérateurs Mobile Money ouverts pour recharger (liste du prestataire de paiement)",
+		view, tonic.Handler(r.Operators, http.StatusOK))
+	org.AddRoute("/payment-links", http.MethodGet, "Liens de paiement récents : état, montant payé et numéro masqué de la personne qui a payé",
+		view, tonic.Handler(r.PaymentLinks, http.StatusOK))
+	org.AddRoute("/payment-links", http.MethodPost, "Créer un lien de paiement à envoyer à la personne qui paie (sans compte) : usage unique, montant fixe ou libre ; l'URL n'est montrée qu'une fois",
+		g.Perm(iam.BillingPaymentsCreate, security.OrganizationParam("id")), tonic.Handler(r.CreatePaymentLink, http.StatusCreated))
+	org.AddRoute("/payment-links/:linkID", http.MethodDelete, "Retirer un lien de paiement : il ne peut plus servir",
+		g.Perm(iam.BillingPaymentsCreate, security.OrganizationParam("id")), tonic.Handler(r.RevokePaymentLink, http.StatusOK))
 	org.AddRoute("/estimate", http.MethodGet, "Coût estimé d'un mois (défaut : le mois en cours), par projet et par ressource, offre gratuite déduite",
 		g.Perm(iam.BillingAccountsGet, security.OrganizationParam("id")), tonic.Handler(r.Estimate, http.StatusOK))
 	cat := RootGroup.NewGroup("/billing", "Grille de prix").
@@ -749,6 +757,14 @@ func addBillingRoutes(app *App) {
 		Public(), r.ConfirmContact)
 	contacts.AddRoute("/stop", http.MethodPost, "Ne plus recevoir les e-mails de facturation d'une organisation (jeton du lien reçu ; arrêt en un clic)",
 		Public(), r.StopContact)
+
+	// Liens de paiement : la personne qui paie n'a pas de compte.
+	pay := RootGroup.NewGroup("/billing/payment-links", "Liens de paiement").
+		Named("Liens de paiement", "Payer la recharge d'une organisation par le lien reçu, depuis son propre téléphone, sans compte.")
+	pay.AddRoute("/view", http.MethodPost, "Ce que voit la personne qui paie : nom de facturation, montant, opérateurs (jamais le solde ni les projets)",
+		Public(), tonic.Handler(r.PayerLink, http.StatusOK))
+	pay.AddRoute("/pay", http.MethodPost, "Payer par le lien : la demande arrive sur le téléphone de la personne qui paie",
+		Public(), tonic.Handler(r.PayLink, http.StatusOK))
 
 	// Budget mensuel d'un projet : alerte à 80 % et 100 %, arrêt facultatif.
 	budget := RootGroup.NewGroup("/projects/:id/billing", "Budget du projet").
