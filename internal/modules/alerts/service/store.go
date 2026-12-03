@@ -23,6 +23,11 @@ type Store interface {
 	ProjectName(ctx context.Context, project uuid.UUID) (string, error)
 	// OrgRecipients : owners de l'organisation (comptes actifs).
 	OrgRecipients(ctx context.Context, org uuid.UUID) ([]domain.Recipient, error)
+	// BillingRecipients : owners et administrateurs facturation de
+	// l'organisation (comptes actifs).
+	BillingRecipients(ctx context.Context, org uuid.UUID) ([]domain.Recipient, error)
+	// BillingContacts : contacts de facturation externes confirmés (ID : celui du contact).
+	BillingContacts(ctx context.Context, org uuid.UUID) ([]domain.Recipient, error)
 	// OrgName : nom affiché de l'organisation.
 	OrgName(ctx context.Context, org uuid.UUID) (string, error)
 	// Muted : parmi ces personnes, celles qui ont coupé cette catégorie.

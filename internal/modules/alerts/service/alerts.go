@@ -65,6 +65,9 @@ type Notifier struct {
 	APIURL string
 	// Webhooks : envoi des alertes de projet vers Slack ou un JSON signé (nil : aucun).
 	Webhooks WebhookSender
+	// ContactKey : signe les liens d'arrêt des contacts de facturation
+	// (la même que billing Service.ContactKey).
+	ContactKey []byte
 }
 
 // WebhookSender : WebhookService.

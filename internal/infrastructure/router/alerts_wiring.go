@@ -42,7 +42,7 @@ func (a *App) alertNotifier() *alertsSvc.Notifier {
 	}
 	n := &alertsSvc.Notifier{Store: alertsRepo.NewStore(a.DB), Mail: sender, ConsoleURL: a.Config.Frontend.BaseURL,
 		Logger: a.Logger.With("component", "alerts"), UnsubscribeKey: a.unsubscribeKey(), APIURL: a.Config.Builds.PublicAPIURL,
-		Spawner: a.spawner()}
+		Spawner: a.spawner(), ContactKey: a.billingContactKey()}
 	if w := a.alertWebhooks(); w != nil { // pas d'interface non nulle autour d'un nil
 		n.Webhooks = w
 	}
@@ -74,6 +74,18 @@ func (a *App) unsubscribeKey() []byte {
 	}
 	m := hmac.New(sha256.New, []byte(pepper))
 	m.Write([]byte("betorun alerts unsubscribe v1"))
+	return m.Sum(nil)
+}
+
+// billingContactKey : clé des liens d'arrêt des contacts de facturation
+// (ADR 0022, lot C), dérivée du poivre des clés API ; nil sans poivre.
+func (a *App) billingContactKey() []byte {
+	pepper := a.Config.IAM.APIKeyPepper
+	if pepper == "" {
+		return nil
+	}
+	m := hmac.New(sha256.New, []byte(pepper))
+	m.Write([]byte("bisorun billing contacts stop v1"))
 	return m.Sum(nil)
 }
 

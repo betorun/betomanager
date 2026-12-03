@@ -133,6 +133,10 @@ var copilotDecisions = map[string]copilotDecision{
 	"GET /organizations/:id/billing/topups/:topupID":           asTool(CopilotTool{Name: "get_topup"}),
 	"POST /organizations/:id/billing/topups":                   asGuide("/billing"),
 	"GET /organizations/:id/billing/daily":                     asTool(CopilotTool{Name: "get_daily_consumption"}),
+	"GET /organizations/:id/billing/alerts":                    asTool(CopilotTool{Name: "get_billing_alerts"}),
+	"PUT /organizations/:id/billing/alerts":                    asStrong("set_billing_alert_threshold", "", false, "kind days (1 to 60) or amount (currency units); empty kind removes it."),
+	"POST /organizations/:id/billing/contacts":                 asGuide("/billing", "un contact de facturation s'ajoute dans la page Facturation, section Alertes et contacts"),
+	"DELETE /organizations/:id/billing/contacts/:contactID":    asGuide("/billing", "un contact de facturation se retire dans la page Facturation, section Alertes et contacts"),
 	"POST /organizations/:id/billing/proformas":                asGuide("/billing", "le pro forma se demande dans la page Facturation, section Documents"),
 	"GET /organizations/:id/billing/transactions.csv":          asGuide("/billing", "l'export CSV se télécharge depuis la page Facturation, section Mouvements"),
 	"POST /organizations/:id/billing/promo-codes":              asGuide("/billing", "le code d'invitation se saisit dans la page Facturation"),
@@ -431,6 +435,8 @@ var copilotDecisions = map[string]copilotDecision{
 	"POST /alerts/unsubscribe":                      outOfCopilot(outAuth),
 	"POST /alerts/email/confirm":                    outOfCopilot(outAuth),
 	"POST /alerts/email/remove":                     outOfCopilot(outAuth),
+	"POST /billing/contacts/confirm":                outOfCopilot(outAuth),
+	"POST /billing/contacts/stop":                   outOfCopilot(outAuth),
 }
 
 // decisionKey : « MÉTHODE chemin » sans le préfixe de l'API.
