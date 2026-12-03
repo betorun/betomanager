@@ -126,3 +126,26 @@ func (s *gormStore) Muted(ctx context.Context, category string, users []uuid.UUI
 	}
 	return out, err
 }
+
+// RoleBillingAdmin : rôle d'organisation qui gère la facturation.
+const RoleBillingAdmin = "roles/billing.admin"
+
+func (s *gormStore) BillingRecipients(ctx context.Context, org uuid.UUID) ([]domain.Recipient, error) {
+	var out []domain.Recipient
+	err := s.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT ON (lower(u.email)) u.id, u.email, u.full_name, u.locale FROM iam_bindings b
+		JOIN users u ON b.principal = ? || u.id::text
+		WHERE b.resource_name = ? AND b.role IN (?, ?) AND u.deleted_at IS NULL AND u.is_active
+		ORDER BY lower(u.email) LIMIT ?`,
+		iam.KindUser+iam.PrincipalSeparator, string(iam.OrganizationName(org)), iam.RoleOwner, RoleBillingAdmin, maxRecipients).
+		Scan(&out).Error
+	return out, err
+}
+
+func (s *gormStore) BillingContacts(ctx context.Context, org uuid.UUID) ([]domain.Recipient, error) {
+	var out []domain.Recipient
+	err := s.db.WithContext(ctx).Raw(`SELECT id, email, '' AS full_name, locale FROM billing_contacts
+		WHERE organization_id = ? AND confirmed_at IS NOT NULL AND removed_at IS NULL ORDER BY created_at`, org).
+		Scan(&out).Error
+	return out, err
+}

@@ -51,6 +51,14 @@ var balanceCopies = map[string]map[i18n.Locale]alertCopy{
 		alertCopy{"Balance used up for \"{{.Project}}\"", "Your balance is used up",
 			"The balance of organization \"{{.Project}}\" is used up ({{.Name}}). Your resources keep running during the grace period; top up to avoid them being stopped.",
 			"Top up"}),
+	// custom : seuil réglé par l'organisation (jours ou montant).
+	"custom": pair(
+		alertCopy{"Seuil d'alerte atteint pour « {{.Project}} »", "Votre seuil d'alerte est atteint",
+			"Le solde de l'organisation « {{.Project}} » est passé sous le seuil d'alerte que vous avez réglé ({{.Name}}). Rechargez par mobile money depuis la console pour garder de la marge.",
+			"Recharger"},
+		alertCopy{"Alert threshold reached for \"{{.Project}}\"", "Your alert threshold is reached",
+			"The balance of organization \"{{.Project}}\" went below the alert threshold you set ({{.Name}}). Top up by mobile money from the console to keep some margin.",
+			"Top up"}),
 	"suspended": pair(
 		alertCopy{"Conteneurs arrêtés dans « {{.Project}} »", "Vos conteneurs sont arrêtés",
 			"Le solde de l'organisation « {{.Project}} » est resté épuisé après le délai de grâce ({{.Name}}) : ses conteneurs ont été arrêtés. Leurs données sont conservées pour un temps limité : vous serez prévenu avant toute suppression. Rechargez : ils redémarreront tout seuls.",
@@ -82,27 +90,7 @@ func (n *Notifier) BalanceAlert(ctx context.Context, org uuid.UUID, status strin
 			}
 			return
 		}
-		recipients, err := n.Store.OrgRecipients(ctx, org)
-		if err != nil {
-			n.log().Warnw("balance alert recipients lookup failed", "organization", org, zap.Error(err))
-			return
-		}
-		name, err := n.Store.OrgName(ctx, org)
-		if err != nil {
-			n.log().Warnw("balance alert organization lookup failed", "organization", org, zap.Error(err))
-			return
-		}
-		amount := money(balance, currency)
-		link := strings.TrimRight(n.ConsoleURL, "/") + pageBilling
-		for _, r := range recipients {
-			msg, err := renderWith(ctx, copies, r, name, amount, link, orgOutro)
-			if err == nil {
-				err = n.Mail.Send(ctx, msg)
-			}
-			if err != nil {
-				n.log().Warnw("balance alert email failed", "organization", org, zap.Error(err))
-			}
-		}
+		n.sendBilling(ctx, org, copies, money(balance, currency), "balance alert")
 	})
 }
 
@@ -200,24 +188,7 @@ func (n *Notifier) InvoiceOverdue(ctx context.Context, org uuid.UUID, number str
 		if claimed, err := n.Store.Claim(ctx, subject, KindInvoiceOverdue, BalanceEvery); err != nil || !claimed {
 			return
 		}
-		recipients, err := n.Store.OrgRecipients(ctx, org)
-		if err != nil {
-			return
-		}
-		name, err := n.Store.OrgName(ctx, org)
-		if err != nil {
-			return
-		}
-		link := strings.TrimRight(n.ConsoleURL, "/") + pageBilling
-		for _, r := range recipients {
-			msg, err := renderWith(ctx, invoiceOverdueCopies, r, name, label, link, orgOutro)
-			if err == nil {
-				err = n.Mail.Send(ctx, msg)
-			}
-			if err != nil {
-				n.log().Warnw("invoice reminder email failed", "organization", org, zap.Error(err))
-			}
-		}
+		n.sendBilling(ctx, org, invoiceOverdueCopies, label, "invoice reminder")
 	})
 }
 
@@ -277,24 +248,6 @@ func (n *Notifier) PurgeNotice(ctx context.Context, org uuid.UUID, stage int, pu
 		if claimed, err := n.Store.Claim(ctx, subject, KindPurge, BalanceEvery); err != nil || !claimed {
 			return
 		}
-		recipients, err := n.Store.OrgRecipients(ctx, org)
-		if err != nil {
-			n.log().Warnw("purge notice recipients lookup failed", "organization", org, zap.Error(err))
-			return
-		}
-		name, err := n.Store.OrgName(ctx, org)
-		if err != nil {
-			return
-		}
-		link := strings.TrimRight(n.ConsoleURL, "/") + pageBilling
-		for _, r := range recipients {
-			msg, err := renderWith(ctx, copies, r, name, date, link, orgOutro)
-			if err == nil {
-				err = n.Mail.Send(ctx, msg)
-			}
-			if err != nil {
-				n.log().Warnw("purge notice email failed", "organization", org, zap.Error(err))
-			}
-		}
+		n.sendBilling(ctx, org, copies, date, "purge notice")
 	})
 }

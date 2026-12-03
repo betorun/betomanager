@@ -122,6 +122,10 @@ Erreurs : `INVALID_INPUT` (mois), `UNKNOWN_CURRENCY` (404), `INVALID_CATALOG` (4
 - **export CSV** (`GET …/transactions.csv?from&to`, dates UTC, fin incluse, 30 jours par défaut, un an au plus, 50 000 lignes) : une ligne par transaction, colonnes `date_utc, nature, libelle_nature, reference, description, argent, credits, total, monnaie`, montants en unités, UTF-8 avec BOM ; un texte qui commencerait comme une formule est préfixé d'une apostrophe ;
 - **libellé de l'identifiant fiscal** selon le pays (NIU au Congo et au Cameroun, NINEA au Sénégal, NCC en Côte d'Ivoire, IFU au Bénin et au Burkina Faso, NIF ailleurs dans la zone ; « N° fiscal » sinon) : renvoyé par le profil (`tax_id_label`) et porté sur les PDF, pour le client et pour l'émetteur.
 
+**Seuil d'alerte et contacts de facturation** (ADR 0022, lot C, migration 000098) :
+- **seuil réglable** (`billing_alert_settings`) : en jours restants (1 à 60) ou en montant (1 à 50 000 000), en plus des alertes fixes. Évalué à chaque contrôle du solde (après un débit, une recharge, un crédit) ; une alerte `custom` au franchissement, réarmée quand le solde remonte, aucune si une alerte fixe part au même moment. Changer le seuil le réarme ;
+- **destinataires des e-mails de facturation de l'organisation** (alertes de solde, relance de facture, avis de suppression) : owners et `roles/billing.admin`, plus les contacts externes confirmés (`billing_contacts`, 3 au plus, 10 ajouts par jour). Le lien de confirmation (jeton aléatoire, seule son empreinte est gardée, 7 jours, usage unique) mène à la page `/billing-contact` de la console ; chaque e-mail à un contact porte un lien d'arrêt signé (clé dérivée du poivre des clés API) et l'en-tête d'arrêt en un clic (`POST /billing/contacts/stop?token=`). Les alertes de budget restent aux owners du projet.
+
 **Configuration** : `KUBEMANAGER_BILLING_ISSUER_{NAME,ADDRESS,TAX_ID,COUNTRY,VAT_RATE_BP,INVOICE_PREFIX,RECEIPT_PREFIX}`.
 
 ### Endpoints (phase 4)
@@ -134,6 +138,9 @@ Erreurs : `INVALID_INPUT` (mois), `UNKNOWN_CURRENCY` (404), `INVALID_CATALOG` (4
 | POST | `/organizations/:id/billing/proformas` | `billing.accounts.update` (sensible) | Pro forma d'une recharge par virement |
 | GET | `/organizations/:id/billing/transactions.csv` | `billing.accounts.get` | Export CSV des mouvements |
 | POST | `/admin/billing/organizations/:id/credit-notes` | `billing.creditNotes.create` (sensible, validation à deux au-delà de 50 000) | Avoir sur une facture ; la fiche admin liste les documents |
+| GET / PUT | `/organizations/:id/billing/alerts` | `billing.accounts.get` / `billing.accounts.update` (sensible) | Seuil d'alerte et contacts |
+| POST / DELETE | `/organizations/:id/billing/contacts[/:contactID]` | `billing.accounts.update` (sensible) | Ajouter (lien de confirmation) ou retirer un contact |
+| POST | `/billing/contacts/confirm`, `/billing/contacts/stop` | publique (jeton) | Confirmer ou arrêter, par le lien reçu |
 | GET / PUT | `/projects/:id/billing/budget` | `billing.accounts.get` / `billing.accounts.update` | Budget mensuel du projet (0 : retiré) |
 
 ## Plans (phase 5, migration 000037)

@@ -3374,5 +3374,77 @@
  {
   "fr": "Dernier jour inclus (AAAA-MM-JJ, UTC) ; défaut : aujourd'hui",
   "en": "Last day, included (YYYY-MM-DD, UTC); default: today"
+ },
+ {
+  "fr": "Adresse du contact (comptable…) ; un lien de confirmation lui est envoyé",
+  "en": "Contact address (accountant…); a confirmation link is sent to it"
+ },
+ {
+  "fr": "Langue des e-mails : fr ou en (défaut : fr)",
+  "en": "Email language: fr or en (default: fr)"
+ },
+ {
+  "fr": "days (jours restants), amount (solde, en unités de la monnaie) ; vide : retirer le seuil",
+  "en": "days (days left), amount (balance, in currency units); empty: remove the threshold"
+ },
+ {
+  "fr": "Nombre de jours (1 à 60) ou montant (1 à 50 000 000)",
+  "en": "Number of days (1 to 60) or amount (1 to 50,000,000)"
+ },
+ {
+  "fr": "Seuil d'alerte réglé",
+  "en": "Alert threshold set"
+ },
+ {
+  "fr": "Seuil d'alerte réglé (en jours ou en montant) et contacts de facturation externes",
+  "en": "Alert threshold set (in days or as an amount) and external billing contacts"
+ },
+ {
+  "fr": "Régler un seuil d'alerte en jours restants ou en montant, en plus des alertes fixes",
+  "en": "Set an alert threshold in days left or as an amount, on top of the fixed alerts"
+ },
+ {
+  "fr": "Régler un seuil d'alerte en jours restants ou en montant, en plus des alertes fixes (kind vide : le retirer)",
+  "en": "Set an alert threshold in days left or as an amount, on top of the fixed alerts (empty kind: remove it)"
+ },
+ {
+  "fr": "Retirer un contact de facturation : il ne reçoit plus rien",
+  "en": "Remove a billing contact: it receives nothing more"
+ },
+ {
+  "fr": "Identifiant du contact",
+  "en": "Contact ID"
+ },
+ {
+  "fr": "Ajouter un contact de facturation externe",
+  "en": "Add an external billing contact"
+ },
+ {
+  "fr": "Ajouter un contact de facturation externe (3 au plus) : il reçoit un lien de confirmation, puis les e-mails de facturation",
+  "en": "Add an external billing contact (at most 3): it receives a confirmation link, then the billing emails"
+ },
+ {
+  "fr": "Contacts de facturation",
+  "en": "Billing contacts"
+ },
+ {
+  "fr": "Confirmation et arrêt des e-mails de facturation par le lien reçu.",
+  "en": "Confirm or stop billing emails with the link received."
+ },
+ {
+  "fr": "Confirmer une adresse ajoutée aux contacts de facturation d'une organisation",
+  "en": "Confirm an address added to an organization's billing contacts"
+ },
+ {
+  "fr": "Confirmer une adresse ajoutée aux contacts de facturation d'une organisation (jeton du lien reçu)",
+  "en": "Confirm an address added to an organization's billing contacts (token from the link received)"
+ },
+ {
+  "fr": "Ne plus recevoir les e-mails de facturation d'une organisation",
+  "en": "Stop receiving an organization's billing emails"
+ },
+ {
+  "fr": "Ne plus recevoir les e-mails de facturation d'une organisation (jeton du lien reçu ; arrêt en un clic)",
+  "en": "Stop receiving an organization's billing emails (token from the link received; one-click stop)"
  }
 ]

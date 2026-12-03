@@ -1,6 +1,6 @@
 # ADR 0022 — Facturation côté client : payer, comprendre, justifier
 
-Statut : accepté. Date : 2026-12-02. Lot A codé le 2026-12-03 (migration 000096) ; lot B codé le 2026-12-03 (migration 000097).
+Statut : accepté. Date : 2026-12-02. Lot A codé le 2026-12-03 (migration 000096) ; lot B codé le 2026-12-03 (migration 000097) ; lot C codé le 2026-12-03 (migration 000098).
 Complète l'[ADR 0012](0012-facturation.md) (facturation prépayée), qui reste la
 référence pour la mesure, les prix, le grand livre et la suspension.
 
@@ -102,9 +102,15 @@ recharge le wallet depuis son propre téléphone, sans compte Bisorun.
   d'expiration.
 - **Alertes réglables** par organisation : seuil en jours ou en montant, en
   plus des alertes fixes de l'ADR 0012 (7 jours, 2 jours, zéro), qui restent.
-- **Contacts de facturation** : les membres qui ont les droits de
-  facturation, plus jusqu'à 3 adresses externes (comptable), confirmées par
-  un lien avant de recevoir quoi que ce soit.
+  Une alerte au franchissement, réarmée quand le solde remonte ; pas de
+  doublon si une alerte fixe part au même moment.
+- **Contacts de facturation** : les propriétaires et les administrateurs
+  facturation (`roles/billing.admin`) de l'organisation, plus jusqu'à 3
+  adresses externes (comptable), confirmées par un lien valable 7 jours
+  avant de recevoir quoi que ce soit. Chaque e-mail envoyé à une adresse
+  externe porte un lien d'arrêt signé (et l'arrêt en un clic des
+  messageries). Ils reçoivent les alertes de solde, les relances de facture
+  et les avis avant suppression des données.
 
 ### 5. Justifier auprès d'un comptable
 

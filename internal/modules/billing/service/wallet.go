@@ -446,16 +446,18 @@ func (s *Service) checkBalance(ctx context.Context, org uuid.UUID) {
 		return
 	}
 	level := domain.AlertLevel(w.Status)
-	if level == acc.AlertLevel {
-		return
+	sent := false
+	if level != acc.AlertLevel {
+		if err := s.Ledger.SetAlertLevel(ctx, org, level); err != nil {
+			s.log().Warnw("billing: alert level not recorded", "organization", org, "error", err)
+			return
+		}
+		if level > acc.AlertLevel && s.Alerts != nil {
+			s.Alerts.BalanceAlert(ctx, org, w.Status, w.Balance, w.DaysLeft, w.Currency)
+			sent = true
+		}
 	}
-	if err := s.Ledger.SetAlertLevel(ctx, org, level); err != nil {
-		s.log().Warnw("billing: alert level not recorded", "organization", org, "error", err)
-		return
-	}
-	if level > acc.AlertLevel && s.Alerts != nil {
-		s.Alerts.BalanceAlert(ctx, org, w.Status, w.Balance, w.DaysLeft, w.Currency)
-	}
+	s.checkCustomAlert(ctx, org, w, sent)
 }
 
 // RunWallet : boucle du worker (débit, recharges en attente, crédits expirés).

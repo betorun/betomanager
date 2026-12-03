@@ -75,6 +75,12 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("export csv des mouvements")
 	assert.Contains(t, out, "/billing")
 
+	// ADR 0022, lot C : seuil d'alerte (outil), contacts de facturation (page).
+	out = find("seuil d'alerte du solde")
+	assert.Contains(t, out, "set_billing_alert_threshold")
+	out = find("ajouter le comptable aux contacts de facturation")
+	assert.Contains(t, out, "/billing")
+
 	out = find("prix")
 	assert.Contains(t, out, "get_price_catalog")
 

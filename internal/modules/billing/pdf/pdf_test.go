@@ -57,7 +57,7 @@ func TestRender_LotB(t *testing.T) {
 	assert.True(t, bytes.HasPrefix(note, []byte("%PDF")))
 	valid := at.Add(30 * 24 * time.Hour)
 	pf, err := Render(Doc{Kind: domain.DocProforma, Number: "PF-2026-000001", Currency: "XOF", IssuedAt: at, DueAt: &valid,
-		Data: domain.DocData{Issuer: issuer, Customer: cust, Lines: []domain.DocLine{{Label: "Recharge du solde prépayé", Amount: domain.FromUnits(25000)}}},
+		Data:  domain.DocData{Issuer: issuer, Customer: cust, Lines: []domain.DocLine{{Label: "Recharge du solde prépayé", Amount: domain.FromUnits(25000)}}},
 		Total: domain.FromUnits(25000)})
 	require.NoError(t, err)
 	assert.True(t, bytes.HasPrefix(pf, []byte("%PDF")))

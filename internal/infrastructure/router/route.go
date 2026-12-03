@@ -725,6 +725,14 @@ func addBillingRoutes(app *App) {
 		view, tonic.Handler(r.Daily, http.StatusOK))
 	org.AddRoute("/promo-codes", http.MethodPost, "Utiliser un code d'invitation : un crédit offert, consommé avant l'argent payé, avec une date d'expiration",
 		g.Perm(iam.BillingAccountsUpdate, security.OrganizationParam("id")), tonic.Handler(r.RedeemPromo, http.StatusOK))
+	org.AddRoute("/alerts", http.MethodGet, "Seuil d'alerte réglé (en jours ou en montant) et contacts de facturation externes",
+		view, tonic.Handler(r.Alerts, http.StatusOK))
+	org.AddRoute("/alerts", http.MethodPut, "Régler un seuil d'alerte en jours restants ou en montant, en plus des alertes fixes (kind vide : le retirer)",
+		g.Perm(iam.BillingAccountsUpdate, security.OrganizationParam("id")), tonic.Handler(r.SetAlerts, http.StatusOK))
+	org.AddRoute("/contacts", http.MethodPost, "Ajouter un contact de facturation externe (3 au plus) : il reçoit un lien de confirmation, puis les e-mails de facturation",
+		g.Perm(iam.BillingAccountsUpdate, security.OrganizationParam("id")), tonic.Handler(r.AddContact, http.StatusCreated))
+	org.AddRoute("/contacts/:contactID", http.MethodDelete, "Retirer un contact de facturation : il ne reçoit plus rien",
+		g.Perm(iam.BillingAccountsUpdate, security.OrganizationParam("id")), tonic.Handler(r.RemoveContact, http.StatusOK))
 	org.AddRoute("/estimate", http.MethodGet, "Coût estimé d'un mois (défaut : le mois en cours), par projet et par ressource, offre gratuite déduite",
 		g.Perm(iam.BillingAccountsGet, security.OrganizationParam("id")), tonic.Handler(r.Estimate, http.StatusOK))
 	cat := RootGroup.NewGroup("/billing", "Grille de prix").
@@ -733,6 +741,14 @@ func addBillingRoutes(app *App) {
 		Public(), tonic.Handler(r.Catalog, http.StatusOK)) // prix publics : page Tarifs du site
 	cat.AddRoute("/plans", http.MethodGet, "Plans proposés : limites par projet et abonnement mensuel",
 		Public(), tonic.Handler(r.PublicPlans, http.StatusOK))
+
+	// Contacts de facturation : liens reçus par e-mail, sans session.
+	contacts := RootGroup.NewGroup("/billing/contacts", "Contacts de facturation").
+		Named("Contacts de facturation", "Confirmation et arrêt des e-mails de facturation par le lien reçu.")
+	contacts.AddRoute("/confirm", http.MethodPost, "Confirmer une adresse ajoutée aux contacts de facturation d'une organisation (jeton du lien reçu)",
+		Public(), r.ConfirmContact)
+	contacts.AddRoute("/stop", http.MethodPost, "Ne plus recevoir les e-mails de facturation d'une organisation (jeton du lien reçu ; arrêt en un clic)",
+		Public(), r.StopContact)
 
 	// Budget mensuel d'un projet : alerte à 80 % et 100 %, arrêt facultatif.
 	budget := RootGroup.NewGroup("/projects/:id/billing", "Budget du projet").
