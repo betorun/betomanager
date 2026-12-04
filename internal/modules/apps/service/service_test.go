@@ -128,7 +128,7 @@ func TestCreateWordPress(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "7.1", v.Version)
 	assert.Equal(t, "small", v.Size)
-	assert.Equal(t, "5Gi", v.Disk)
+	assert.Equal(t, "2Gi", v.Disk)
 	require.Len(t, repo.apps, 1)
 	owner := "app/wordpress/" + v.ID
 
@@ -136,6 +136,7 @@ func TestCreateWordPress(t *testing.T) {
 	for _, spec := range d.created {
 		assert.Equal(t, "blog-db", spec.Name)
 		assert.Equal(t, "mariadb", spec.Template)
+		assert.Equal(t, "1Gi", spec.Disk, "base 1 Gi par défaut : trois applications dans 10 Gi")
 		assert.Equal(t, owner, spec.ManagedBy)
 	}
 
@@ -154,7 +155,7 @@ func TestCreateWordPress(t *testing.T) {
 	assert.Equal(t, 8080, web.Port)
 	assert.Equal(t, int64(33), web.RunAsUser)
 	assert.Equal(t, "/var/www/html", web.DiskPath)
-	assert.Equal(t, "5Gi", web.Disk)
+	assert.Equal(t, "2Gi", web.Disk)
 	assert.Equal(t, "/_bisorun/health", web.HealthPath)
 	assert.Equal(t, []string{"blog-db:3306"}, web.WaitFor)
 	assert.Equal(t, "blog-db:3306", web.Env["WORDPRESS_DB_HOST"])

@@ -26,12 +26,12 @@ type Size struct {
 // Database : service de base créé avec l'application (modèle du module
 // des services, sauvegardé chaque nuit).
 type Database struct {
-	Template string
-	Size     string
-	Disk     string
-	Port     int
-	User     string
-	Name     string
+	Template string `json:"template"` // moteur : mariadb…
+	Size     string `json:"-"`
+	Disk     string `json:"disk"`
+	Port     int    `json:"-"`
+	User     string `json:"-"`
+	Name     string `json:"-"`
 }
 
 // Template : une application du catalogue.
@@ -50,7 +50,7 @@ type Template struct {
 	RunAsUser      int64    `json:"-"`
 	HealthPath     string   `json:"-"`
 	StartupTimeout int      `json:"-"`
-	Database       Database `json:"-"`
+	Database       Database `json:"database"`
 	// Cron : tâche planifiée (horaire, commande selon le nom du conteneur web).
 	CronSchedule string                    `json:"-"`
 	cronCommand  func(web string) []string `json:"-"`
@@ -143,13 +143,13 @@ var WordPress = Template{
 		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
 		{ID: "medium", CPURequest: "200m", CPULimit: "1000m", Memory: "1Gi", Hint: "WooCommerce"},
 	},
-	Disks:          []string{"5Gi", "10Gi", "20Gi"},
+	Disks:          []string{"2Gi", "5Gi", "10Gi", "20Gi"}, // 2 Gi + base 1 Gi : trois applications dans 10 Gi
 	Port:           8080,
 	DiskPath:       "/var/www/html",
 	RunAsUser:      33, // www-data : propriétaire de /var/www/html (fsGroup 33)
 	HealthPath:     "/_bisorun/health",
 	StartupTimeout: 300, // premier démarrage : WordPress est copié sur le disque
-	Database:       Database{Template: "mariadb", Size: "mini", Disk: "2Gi", Port: 3306, User: "app", Name: "app"},
+	Database:       Database{Template: "mariadb", Size: "mini", Disk: "1Gi", Port: 3306, User: "app", Name: "app"},
 	// Toutes les 5 minutes, par le réseau du projet (port 80 du service) :
 	// les tâches tournent même sans visiteurs ; le cron ne monte pas le disque.
 	CronSchedule: "*/5 * * * *",
@@ -194,13 +194,13 @@ var Dolibarr = Template{
 		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
 		{ID: "medium", CPURequest: "200m", CPULimit: "1000m", Memory: "1Gi"},
 	},
-	Disks:          []string{"5Gi", "10Gi", "20Gi"},
+	Disks:          []string{"2Gi", "5Gi", "10Gi", "20Gi"}, // 2 Gi + base 1 Gi : trois applications dans 10 Gi
 	Port:           8080,
 	DiskPath:       "/var/www/documents",
 	RunAsUser:      33,
 	HealthPath:     "/_bisorun/health",
 	StartupTimeout: 120,
-	Database:       Database{Template: "mariadb", Size: "mini", Disk: "2Gi", Port: 3306, User: "app", Name: "app"},
+	Database:       Database{Template: "mariadb", Size: "mini", Disk: "1Gi", Port: 3306, User: "app", Name: "app"},
 	// Toutes les 5 minutes, par le réseau du projet : /_bisorun/cron lance
 	// les tâches planifiées de Dolibarr. La clé passe par l'entrée standard
 	// (ni dans la commande ni dans l'adresse).
