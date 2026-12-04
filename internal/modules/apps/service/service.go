@@ -199,7 +199,11 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 	if err != nil {
 		return nil, err
 	}
-	app.AddonID = &db.ID
+	if db.Managed {
+		app.DatabaseID = &db.ID
+	} else {
+		app.AddonID = &db.ID
+	}
 	undo = append(undo, func(c context.Context) {
 		if err := s.Databases.Delete(c, projectID, db.ID, owner, db.Managed); err != nil {
 			s.warn("app: database left after failed creation", "addon", db.ID, "error", err)
@@ -356,12 +360,14 @@ func (s *Service) Delete(ctx context.Context, projectID, id uuid.UUID) error {
 			return err
 		}
 	}
-	if a.AddonID != nil {
-		managed := false
-		if t, ok := domain.TemplateByID(a.Template); ok {
-			managed = t.Database.Managed()
+	for _, db := range []struct {
+		id      *uuid.UUID
+		managed bool
+	}{{a.AddonID, false}, {a.DatabaseID, true}} {
+		if db.id == nil {
+			continue
 		}
-		if err := s.Databases.Delete(ctx, projectID, *a.AddonID, a.ManagedBy(), managed); err != nil && !isNotFound(err) {
+		if err := s.Databases.Delete(ctx, projectID, *db.id, a.ManagedBy(), db.managed); err != nil && !isNotFound(err) {
 			return err
 		}
 	}
@@ -412,9 +418,13 @@ func (s *Service) view(a domain.App, states map[uuid.UUID]ContainerState) domain
 	}
 	part("web", a.WebWorkloadID, a.Name)
 	part("cron", a.CronWorkloadID, cronName(a.Name))
-	if a.AddonID != nil {
-		p := domain.Part{Role: "database", ID: a.AddonID.String(), Name: dbName(a.Name), Status: "UNKNOWN"}
-		if st, ok := states[*a.AddonID]; ok {
+	dbID := a.AddonID
+	if a.DatabaseID != nil {
+		dbID = a.DatabaseID
+	}
+	if dbID != nil {
+		p := domain.Part{Role: "database", ID: dbID.String(), Name: dbName(a.Name), Status: "UNKNOWN"}
+		if st, ok := states[*dbID]; ok {
 			// Base gérée : son état, par son identifiant.
 			p.Status, p.Phase = st.Status, st.Phase
 		} else {

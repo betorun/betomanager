@@ -51,9 +51,12 @@ type App struct {
 	WebWorkloadID  *uuid.UUID `gorm:"type:uuid"`
 	CronWorkloadID *uuid.UUID `gorm:"type:uuid"`
 	AddonID        *uuid.UUID `gorm:"type:uuid"`
-	CreatedBy      string     `gorm:"not null"`
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// DatabaseID : base PostgreSQL gérée (module databases), à la place
+	// d'un service du catalogue.
+	DatabaseID *uuid.UUID `gorm:"type:uuid"`
+	CreatedBy  string     `gorm:"not null"`
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 func (App) TableName() string { return "project_apps" }

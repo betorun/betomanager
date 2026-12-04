@@ -385,6 +385,9 @@ func TestCreateOdooUsesManagedPostgres(t *testing.T) {
 	assert.Equal(t, int64(100), web.RunAsUser)
 	assert.Equal(t, "/var/lib/odoo", web.DiskPath)
 	assert.Equal(t, 600, web.StartupTimeout)
+	app := repo.apps[uuid.MustParse(v.ID)]
+	assert.Nil(t, app.AddonID, "pas un service du catalogue")
+	require.NotNil(t, app.DatabaseID)
 
 	// La base gérée : état lu par son identifiant.
 	got, err := s.Get(context.Background(), p, uuid.MustParse(v.ID))
@@ -402,9 +405,10 @@ func TestCreateOdooUsesManagedPostgres(t *testing.T) {
 	assert.Empty(t, repo.apps)
 }
 
-func TestOdooHiddenUntilPublished(t *testing.T) {
-	if domain.OdooImage == "" {
-		_, ok := domain.TemplateByID("odoo")
-		assert.False(t, ok, "Odoo sans image publiée ne doit pas être au catalogue")
-	}
+func TestOdooInCatalog(t *testing.T) {
+	o, ok := domain.TemplateByID("odoo")
+	require.True(t, ok)
+	v, _ := o.Version("")
+	assert.Equal(t, domain.OdooImage, v.Image)
+	assert.True(t, o.Database.Managed())
 }
