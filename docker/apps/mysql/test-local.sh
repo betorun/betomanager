@@ -3,7 +3,7 @@
 # du cluster et avec les réglages du modèle (internal/modules/addons/domain/
 # catalog.go) : utilisateur 999, aucune capacité, pas d'élévation de
 # privilèges, disque monté, mémoire plafonnée à la plus petite taille
-# (256 Mio). Parcourt la création (base et utilisateur « app »), les refus
+# permise pour MySQL (small, 512 Mio : MinSize du modèle). Parcourt la création (base et utilisateur « app »), les refus
 # (root à distance, anonyme), la sonde, la sauvegarde et la restauration par
 # les commandes du modèle, puis la montée de version 8.4 → 9.7 sur le même
 # disque. Journal binaire coupé (pas de réplication ; il remplirait le disque).
@@ -15,10 +15,10 @@ cleanup() { docker rm -f "$W" "$C" >/dev/null 2>&1 || true; docker volume rm "$V
 trap cleanup EXIT; [ -n "${KEEP:-}" ] && trap - EXIT
 cleanup
 ok() { printf '  ✓ %s\n' "$*"; }
-fail() { printf '  ✗ %s\n' "$*"; docker logs "$W" 2>&1 | tail -20; exit 1; }
+fail() { printf '  ✗ %s\n' "$*"; docker inspect "$W" --format 'état={{.State.Status}} manque de mémoire={{.State.OOMKilled}} code={{.State.ExitCode}}' 2>/dev/null; docker logs "$W" 2>&1 | tail -20; exit 1; }
 secure=(--cap-drop ALL --security-opt no-new-privileges)
 PASS="$(openssl rand -hex 32)"
-MEM=268435456
+MEM=536870912
 WORK="$(mktemp -d)"
 
 docker network create "$NET" >/dev/null
@@ -32,11 +32,12 @@ start() { # $1 : image
     -e ADDON_PASSWORD="$PASS" -e MYSQL_PASSWORD="$PASS" -e MYSQL_ROOT_PASSWORD="$PASS" \
     -e MYSQL_DATABASE=app -e MYSQL_USER=app -e MYSQL_ROOT_HOST=localhost \
     "$1" docker-entrypoint.sh mysqld --innodb-buffer-pool-size=$((MEM / 2)) \
-    --max-connections=100 --skip-name-resolve --performance-schema=OFF --skip-log-bin >/dev/null
+    --max-connections=100 --skip-name-resolve --performance-schema=OFF --skip-log-bin --mysqlx=OFF >/dev/null
   for _ in $(seq 300); do
     # Sonde du modèle : ping répond sans identifiants.
     docker exec "$W" mysqladmin ping -h 127.0.0.1 --silent >/dev/null 2>&1 \
       && docker exec -e MYSQL_PWD="$PASS" "$W" mysql -h 127.0.0.1 -u app -e 'SELECT 1' app >/dev/null 2>&1 && return 0
+    [ "$(docker inspect -f '{{.State.Running}}' "$W")" = true ] || fail "MySQL s'est arrêté ($1)"
     sleep 1
   done
   fail "MySQL ne répond pas ($1)"
@@ -45,12 +46,14 @@ start() { # $1 : image
 sql() { docker run --rm --network "$NET" -e MYSQL_PWD="$PASS" "$NEW" mysql -h "$W" -u app -N -B app -e "$1"; }
 
 start "$OLD"
-ok "8.4 : base app créée, sonde au vert, mémoire plafonnée à 256 Mio"
+ok "8.4 : base app créée, sonde au vert, mémoire plafonnée à 512 Mio"
 [ "$(docker exec "$W" id -u)" = 999 ] && ok "processus en utilisateur 999" || fail "pas en utilisateur 999"
 docker exec "$W" sh -c 'command -v mysqlsh' >/dev/null 2>&1 && fail "MySQL Shell encore présent" || ok "MySQL Shell retiré"
 docker exec "$W" ps -eo args 2>/dev/null | grep -q "$PASS" && fail "mot de passe dans les arguments" || ok "mot de passe absent des arguments"
 
 # Refus.
+docker run --rm --network "$NET" "$NEW" bash -c "</dev/tcp/$W/33060" >/dev/null 2>&1 \
+  && fail "port 33060 (protocole X) ouvert" || ok "protocole X fermé (port 33060)"
 docker run --rm --network "$NET" -e MYSQL_PWD="$PASS" "$NEW" mysql -h "$W" -u root -e 'SELECT 1' >/dev/null 2>&1 \
   && fail "root joignable depuis le réseau" || ok "root refusé depuis le réseau (localhost seulement)"
 docker run --rm --network "$NET" "$NEW" mysql -h "$W" -u app -e 'SELECT 1' >/dev/null 2>&1 \
