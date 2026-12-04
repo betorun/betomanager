@@ -405,6 +405,26 @@ func TestStopAndStart(t *testing.T) {
 	}
 }
 
+// Suppression d'un projet : il passe en PENDING_DELETION avant l'arrêt de
+// ses bases ; l'arrêt doit passer, la relance non.
+func TestStopDuringProjectDeletion(t *testing.T) {
+	ctx, p := context.Background(), uuid.New()
+	fc := &fakeClusters{}
+	s, repo := svc(fc)
+	s.Workloads = &fakeWorkloads{project: p, set: map[string]string{}}
+	v, _ := s.Create(ctx, p, domain.CreateDatabaseRequest{Name: "main"}, "u")
+	id := uuid.MustParse(v.ID)
+	fc.state = ClusterState{Exists: true, ReadyInstance: true}
+	s.Projects = projects{status: "PENDING_DELETION"}
+	if _, err := s.Stop(ctx, p, id); err != nil || repo.rows[id].Status != domain.StatusStopped {
+		t.Fatalf("arrêt pendant la suppression : %v", err)
+	}
+	fc.state.Hibernated, fc.state.ReadyInstance = true, false
+	if _, err := s.Start(ctx, p, id); err == nil {
+		t.Fatal("relance permise sur un projet en suppression")
+	}
+}
+
 func TestEnableBackups(t *testing.T) {
 	ctx, p := context.Background(), uuid.New()
 	fc := &fakeClusters{}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -90,14 +91,19 @@ func (s *Service) available() error {
 }
 
 func (s *Service) namespace(ctx context.Context, projectID uuid.UUID) (string, error) {
+	return s.namespaceIn(ctx, projectID, utils.ProjectStatusReady)
+}
+
+// namespaceIn : namespace du projet si son statut est l'un de ceux donnés.
+func (s *Service) namespaceIn(ctx context.Context, projectID uuid.UUID, allowed ...string) (string, error) {
 	p, err := s.Projects.GetProjectByID(ctx, projectID.String())
 	if err != nil {
 		return "", err
 	}
-	if p.Status != utils.ProjectStatusReady {
-		return "", fmt.Errorf("project is not ready (%s)", p.Status)
+	if slices.Contains(allowed, p.Status) {
+		return p.Namespace, nil
 	}
-	return p.Namespace, nil
+	return "", fmt.Errorf("project is not ready (%s)", p.Status)
 }
 
 // Create : enregistre la base puis crée son Cluster. Échec côté Kubernetes :
@@ -390,7 +396,13 @@ func (s *Service) hibernate(ctx context.Context, projectID, id uuid.UUID, on boo
 	if err != nil {
 		return nil, err
 	}
-	ns, err := s.namespace(ctx, projectID)
+	// Projet en cours de suppression : marqué avant l'arrêt de ses bases
+	// (rien ne doit redémarrer entre-temps) ; l'arrêt reste donc permis.
+	allowed := []string{utils.ProjectStatusReady}
+	if on {
+		allowed = append(allowed, utils.ProjectStatusPendingDeletion)
+	}
+	ns, err := s.namespaceIn(ctx, projectID, allowed...)
 	if err != nil {
 		return nil, err
 	}
