@@ -1,0 +1,78 @@
+name: Images des applications
+
+# Images des applications en un clic (ADR 0023), publiques sur GHCR pour que
+# les nœuds du cluster les tirent sans identifiants, comme mariadb ou valkey.
+# Étiquette figée : <version WordPress>-<date>-<commit>, jamais réécrite.
+# Trivy (HIGH/CRITICAL corrigeables) bloque la publication. La reconstruction
+# hebdomadaire reprend les correctifs de l'image officielle et de Debian.
+
+on:
+  push:
+    branches: [ "main", "dev" ]
+    paths:
+      - "docker/apps/**"
+      - ".github/workflows/app-images.yml"
+  pull_request:
+    branches: [ "main", "dev" ]
+    paths:
+      - "docker/apps/**"
+      - ".github/workflows/app-images.yml"
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wordpress:
+    name: WordPress
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/wordpress
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Étiquette
+        id: tag
+        run: |
+          wp=$(sed -n 's/^ARG WORDPRESS_TAG=//p' docker/apps/wordpress/Dockerfile | sed 's/-apache$//')
+          [ -n "$wp" ] || { echo "WORDPRESS_TAG introuvable"; exit 1; }
+          echo "tag=${wp}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/wordpress
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (non root, port 8080, sonde)
+        run: |
+          ref="${IMAGE}:${{ steps.tag.outputs.tag }}"
+          [ "$(docker image inspect -f '{{.Config.User}}' "$ref")" = "www-data" ]
+          docker run -d --name wp --user 33:33 --cap-drop ALL \
+            --security-opt no-new-privileges -p 18090:8080 "$ref"
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:18090/_bisorun/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          [ "$(curl -fsS http://127.0.0.1:18090/_bisorun/health)" = "ok" ]
+          ! curl -sI http://127.0.0.1:18090/_bisorun/health | grep -qi '^x-powered-by'
+          docker rm -f wp
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"

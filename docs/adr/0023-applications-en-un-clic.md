@@ -185,6 +185,11 @@ Le prix estimé est affiché avant la création (grille existante). Une
   mandataire, envoi d'image, extension, redémarrage (site, image et
   extension intacts), tâches planifiées. Trivy : aucune faille HIGH ou
   CRITICAL corrigible.
+- **Publication** : `ghcr.io/betorun/wordpress`, public (les nœuds le
+  tirent sans identifiants), par le workflow `app-images.yml` : construction,
+  Trivy bloquant, essai non root, puis envoi sur `dev` et `main` ;
+  reconstruction chaque lundi pour les correctifs. Étiquette figée
+  `<version>-<date>-<commit>`, jamais réécrite.
 - **À reporter dans le module** : le conteneur web tourne en 33 avec
   `fsGroup: 33` (le défaut du chart est 1000/2000), sonde HTTP sur
   `/_bisorun/health`.
