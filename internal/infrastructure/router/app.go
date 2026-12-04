@@ -157,6 +157,12 @@ func (a *App) RunServer(ctx context.Context) error {
 	a.startStorageUsage(ctx)
 	// Revue des accès de l'équipe : rappels et échéances (ADR 0021 §7.4).
 	a.startAccessReviews(ctx)
+	// Sauvegarde nocturne des services (MariaDB) : ici et pas dans le
+	// worker, car le Job envoie sa copie à l'API, qui doit connaître la
+	// tâche (transferts et verrous gardés en mémoire du processus).
+	if b := a.addonBackupService(); b.Backups != nil {
+		a.goWith(ctx, "addon-backups", func(ctx context.Context) { b.RunBackups(ctx, addonsSvc.BackupEvery) })
+	}
 	<-ctx.Done()
 
 	a.Logger.Infow("server shutdown signal received")
@@ -261,11 +267,6 @@ func (a *App) RunWorker(ctx context.Context) error {
 	if a.K8sProvider != nil && a.K8sProvider.Client != nil {
 		disks := a.diskUsageService()
 		a.goWith(ctx, "disk-usage", func(ctx context.Context) { disks.Run(ctx, diskusageSvc.DefaultEvery) })
-	}
-
-	// Sauvegarde nocturne des services qui en ont (MariaDB).
-	if b := a.addonBackupService(); b.Backups != nil {
-		a.goWith(ctx, "addon-backups", func(ctx context.Context) { b.RunBackups(ctx, addonsSvc.BackupEvery) })
 	}
 
 	// « Me prévenir » : e-mail quand un service annoncé ouvre (ADR 0013).

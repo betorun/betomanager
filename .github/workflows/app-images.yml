@@ -56,19 +56,27 @@ jobs:
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
             "${IMAGE}:${{ steps.tag.outputs.tag }}"
 
-      - name: Essais (non root, port 8080, sonde)
+      - name: Essais (non root, port 8080, sonde, disque du cluster)
         run: |
           ref="${IMAGE}:${{ steps.tag.outputs.tag }}"
           [ "$(docker image inspect -f '{{.Config.User}}' "$ref")" = "www-data" ]
+          # Disque comme sur le cluster (local-path) : racine à root, groupe 33.
+          docker volume create wpdisk
+          docker run --rm -v wpdisk:/v alpine sh -c 'chown 0:33 /v && chmod 2777 /v'
           docker run -d --name wp --user 33:33 --cap-drop ALL \
-            --security-opt no-new-privileges -p 18090:8080 "$ref"
+            --security-opt no-new-privileges -p 18090:8080 \
+            --mount type=volume,src=wpdisk,dst=/var/www/html,volume-nocopy=true "$ref"
           for _ in $(seq 1 30); do
             curl -fsS http://127.0.0.1:18090/_bisorun/health >/dev/null 2>&1 && break
             sleep 1
           done
           [ "$(curl -fsS http://127.0.0.1:18090/_bisorun/health)" = "ok" ]
           ! curl -sI http://127.0.0.1:18090/_bisorun/health | grep -qi '^x-powered-by'
+          # WordPress copié sur le disque, sans redémarrage.
+          docker exec wp test -s /var/www/html/wp-includes/version.php
+          [ "$(docker inspect -f '{{.State.Running}}' wp)" = true ]
           docker rm -f wp
+          docker volume rm wpdisk
 
       - name: Publication
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')

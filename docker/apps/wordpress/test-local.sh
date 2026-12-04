@@ -15,8 +15,8 @@ secure=(--cap-drop ALL --security-opt no-new-privileges)
 
 docker network create "$NET" >/dev/null
 docker volume create "$VOL" >/dev/null; docker volume create "$DBVOL" >/dev/null
-# Disque du cluster : groupe fsGroup, inscriptible par le groupe.
-docker run --rm -v "$VOL":/v -v "$DBVOL":/d alpine sh -c 'chown 33:33 /v && chown 999:999 /d' >/dev/null
+# Disque du cluster (local-path) : racine à root, groupe fsGroup 33, ouverte en écriture.
+docker run --rm -v "$VOL":/v -v "$DBVOL":/d alpine sh -c 'chown 0:33 /v && chmod 2777 /v && chown 999:999 /d' >/dev/null
 
 docker run -d --name "$DB" --network "$NET" --user 999:999 "${secure[@]}" -v "$DBVOL":/var/lib/mysql \
   -e MARIADB_DATABASE=app -e MARIADB_USER=app -e MARIADB_PASSWORD="$DBPASS" -e MARIADB_RANDOM_ROOT_PASSWORD=1 \
@@ -25,7 +25,7 @@ for _ in $(seq 60); do docker exec "$DB" mariadb-admin ping -h 127.0.0.1 --silen
 ok "MariaDB prête (utilisateur 999)"
 
 start_wp() {
-  docker run -d --name "$WP" --network "$NET" --user 33:33 "${secure[@]}" -v "$VOL":/var/www/html -p 127.0.0.1:$PORT:8080 \
+  docker run -d --name "$WP" --network "$NET" --user 33:33 "${secure[@]}" --mount type=volume,src="$VOL",dst=/var/www/html,volume-nocopy=true -p 127.0.0.1:$PORT:8080 \
     -e WORDPRESS_DB_HOST="$DB" -e WORDPRESS_DB_USER=app -e WORDPRESS_DB_PASSWORD="$DBPASS" -e WORDPRESS_DB_NAME=app \
     -e WORDPRESS_AUTH_KEY="$(openssl rand -hex 32)" -e WORDPRESS_SECURE_AUTH_KEY="$(openssl rand -hex 32)" \
     -e WORDPRESS_LOGGED_IN_KEY="$(openssl rand -hex 32)" -e WORDPRESS_NONCE_KEY="$(openssl rand -hex 32)" \

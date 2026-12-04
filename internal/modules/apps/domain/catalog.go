@@ -147,7 +147,8 @@ var WordPress = Template{
 	// les tâches tournent même sans visiteurs ; le cron ne monte pas le disque.
 	CronSchedule: "*/5 * * * *",
 	cronCommand: func(web string) []string {
-		return []string{"curl", "-fsS", "-m", "240", "-o", "/dev/null", "http://" + web + "/wp-cron.php?doing_wp_cron"}
+		return []string{"curl", "-fsS", "-m", "240", "--retry", "3", "--retry-connrefused", "--retry-delay", "5",
+			"-o", "/dev/null", "http://" + web + "/wp-cron.php?doing_wp_cron"}
 	},
 	SecretNames: wordPressSalts,
 	wiring: func(w Wiring) (map[string]string, map[string]string) {
