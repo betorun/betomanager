@@ -194,6 +194,15 @@ compteurs et même grille. **Aucun nouveau prix.**
   supervision fermée au réseau, connexion anonyme et mauvais mot de passe
   refusés, publication, clé-valeur, flux sur disque gardé après
   redémarrage, mode mémoire.
+- **Essai sur le cluster de dev (k3d, 2026-12-05)** : création par la CLI,
+  pods non root avec les bonnes sondes, `NATS_URL` branchée, publication,
+  clé-valeur, flux gardés après redémarrage du pod, mode mémoire, supervision
+  et connexion anonyme refusées, service injoignable depuis un autre projet.
+  Il a montré que la limite des flux suivait `df` : le stockage du cluster
+  (local-path) n'impose pas la taille, `df` voyait le disque du nœud
+  (882 Go permis pour un disque de 1 Gi). Corrigé : la plateforme pose la
+  taille choisie (`ADDON_DISK_BYTES`, suivie à l'agrandissement du disque) et
+  le script prend 90 % du plus petit des deux.
 - Le Copilot propose NATS dans le plan de lancement et le diagnostic
   (port 4222, `NATS_URL`, `NATS_SERVERS`) ; la CLI et son MCP l'acceptent.
 - Reste : logo, catégorie « Files de messages » (libellé choisi par le

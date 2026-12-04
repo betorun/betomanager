@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -81,7 +82,18 @@ func (r *resizeWorkloads) Start(ctx context.Context, id uuid.UUID) error {
 // alors la taille du disque recréé : rien à agrandir). Le disque d'un
 // service est aussi noté sur le service.
 func (r *resizeWorkloads) ApplySize(ctx context.Context, id uuid.UUID, size string) error {
-	if err := r.app.Services.Workload.Update(ctx, id.String(), wdomain.UpdateWorkloadRequest{StorageSize: size}); err != nil {
+	req := wdomain.UpdateWorkloadRequest{StorageSize: size}
+	// Porteur d'un service : la taille du disque suit (ADDON_DISK_BYTES,
+	// lue par NATS pour borner ses flux), dans le même redéploiement. Les
+	// secrets d'une mise à jour sont fusionnés : rien d'autre ne change.
+	var n int64
+	if err := r.app.DB.WithContext(ctx).Model(&addonsdomain.Addon{}).Where("workload_id = ?", id).Count(&n).Error; err != nil {
+		return err
+	}
+	if n > 0 {
+		req.SecretData = map[string]string{addonsdomain.DiskBytesVariable: strconv.FormatInt(addonsdomain.DiskBytes(size), 10)}
+	}
+	if err := r.app.Services.Workload.Update(ctx, id.String(), req); err != nil {
 		return err
 	}
 	return r.app.DB.WithContext(ctx).Model(&addonsdomain.Addon{}).Where("workload_id = ?", id).Update("disk", size).Error

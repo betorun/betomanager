@@ -452,6 +452,15 @@ func (t Template) SizeAllowed(id string) bool {
 	return false
 }
 
+// DiskBytes : taille d'un disque du catalogue (« 1Gi ») en octets.
+func DiskBytes(disk string) int64 {
+	q, err := resource.ParseQuantity(disk)
+	if err != nil {
+		return 0
+	}
+	return q.Value()
+}
+
 // Process : commande et sonde de l'instance, pour ce mode et cette taille.
 func (t Template) Process(mode Mode, size Size) Process {
 	mem := resource.MustParse(size.Memory)

@@ -447,6 +447,7 @@ func TestCreateAndAttach_Nats(t *testing.T) {
 	assert.Equal(t, "/data", c.DiskPath)
 	assert.Equal(t, int64(1000), c.RunAsUser)
 	assert.Equal(t, "persistent", c.Env["NATS_MODE"])
+	assert.Equal(t, "1073741824", c.Secrets[domain.DiskBytesVariable], "taille du disque choisi (local-path ne l'impose pas)")
 	assert.Equal(t, "134217728", c.Env["NATS_MAX_MEMORY_STORE"], "25 % de 512 Mio")
 	assert.Equal(t, "429496729", c.Env["GOMEMLIMIT"], "80 % de 512 Mio")
 	assert.Contains(t, strings.Join(c.Health, " "), "http://127.0.0.1:8222/healthz?js-enabled-only=true")
@@ -472,6 +473,7 @@ func TestCreateAndAttach_Nats(t *testing.T) {
 	require.NoError(t, err)
 	m := wl.deployed[1]
 	assert.Empty(t, m.Disk, "mode mémoire : sans disque")
+	assert.NotContains(t, m.Secrets, domain.DiskBytesVariable, "sans disque : pas de taille")
 	assert.Equal(t, "memory", m.Env["NATS_MODE"])
 	assert.Equal(t, "67108864", m.Env["NATS_MAX_MEMORY_STORE"], "25 % de 256 Mio")
 

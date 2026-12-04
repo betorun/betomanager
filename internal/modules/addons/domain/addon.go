@@ -19,6 +19,12 @@ import (
 // de passe ; la commande du modèle y fait référence par $(ADDON_PASSWORD).
 const PasswordVariable = "ADDON_PASSWORD"
 
+// DiskBytesVariable : taille du disque choisi, en octets, posée sur le
+// porteur d'un service persistant et suivie à l'agrandissement. Le stockage
+// du cluster (local-path) n'impose pas la taille : un logiciel qui borne
+// lui-même son usage (NATS) la lit ici plutôt que par df.
+const DiskBytesVariable = "ADDON_DISK_BYTES"
+
 // DefaultMaxPerProject : services au plus par projet si le projet ne précise rien.
 const DefaultMaxPerProject = 10
 

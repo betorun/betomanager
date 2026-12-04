@@ -18,6 +18,8 @@ fail() { printf '  ✗ %s\n' "$*"; docker logs "$W" 2>&1 | tail -15; exit 1; }
 secure=(--cap-drop ALL --security-opt no-new-privileges)
 PASS="$(openssl rand -hex 32)"
 MEM=$((64 * 1024 * 1024))
+# Disque choisi (1 Gi) : le volume Docker, comme local-path, ne l'impose pas.
+DISK=1073741824
 URL="nats://app:$PASS@$W:4222"
 
 docker network create "$NET" >/dev/null
@@ -31,7 +33,7 @@ start() { # $1 : mode
   local disk=()
   [ "$1" = persistent ] && disk=(--mount type=volume,src="$VOL",dst=/data,volume-nocopy=true)
   docker run -d --name "$W" --network "$NET" --user 1000:1000 "${secure[@]}" --memory 256m \
-    "${disk[@]}" -e ADDON_PASSWORD="$PASS" -e NATS_MODE="$1" -e NATS_MAX_MEMORY_STORE="$MEM" \
+    "${disk[@]}" -e ADDON_PASSWORD="$PASS" -e NATS_MODE="$1" -e NATS_MAX_MEMORY_STORE="$MEM" -e ADDON_DISK_BYTES="$DISK" \
     -e GOMEMLIMIT=200MiB "$IMAGE" >/dev/null
   for _ in $(seq 30); do
     docker exec "$W" wget -q -O /dev/null 'http://127.0.0.1:8222/healthz?js-enabled-only=true' 2>/dev/null && return 0
@@ -53,6 +55,7 @@ docker exec "$W" sh -c 'tr "\0" "\n" < /proc/1/environ' | grep -q ADDON_PASSWORD
 [ "$(docker exec "$W" sh -c 'stat -c %a /tmp/nats.*')" = 600 ] && ok "configuration lisible par le seul processus (600)" || fail "droits de la configuration"
 jsz="$(docker exec "$W" wget -qO- http://127.0.0.1:8222/jsz)"
 echo "$jsz" | grep -q "\"max_memory\": $MEM" && ok "mémoire des flux calée sur la taille ($MEM octets)" || fail "max_memory inattendu"
+echo "$jsz" | grep -q "\"max_storage\": $((DISK / 10 * 9))," && ok "flux sur disque bornés à 90 % du disque choisi, pas du disque du nœud" || fail "max_storage inattendu : $(echo "$jsz" | grep max_storage)"
 echo "$jsz" | grep -q '"store_dir": "/data/jetstream"' && ok "flux rangés sur le disque (/data/jetstream)" || fail "store_dir inattendu"
 
 # Réseau : seul 4222 est ouvert, l'authentification est obligatoire.
