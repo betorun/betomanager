@@ -2,7 +2,8 @@ name: Images des applications
 
 # Images des applications en un clic (ADR 0023), publiques sur GHCR pour que
 # les nœuds du cluster les tirent sans identifiants, comme mariadb ou valkey.
-# Étiquette figée : <version WordPress>-<date>-<commit>, jamais réécrite.
+# Étiquette figée : <version de l'application>-<date>-<commit>, jamais
+# réécrite.
 # Trivy (HIGH/CRITICAL corrigeables) bloque la publication. La reconstruction
 # hebdomadaire reprend les correctifs de l'image officielle et de Debian.
 
@@ -77,6 +78,50 @@ jobs:
           [ "$(docker inspect -f '{{.State.Running}}' wp)" = true ]
           docker rm -f wp
           docker volume rm wpdisk
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  dolibarr:
+    name: Dolibarr
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/dolibarr
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG DOLIBARR_TAG=//p' docker/apps/dolibarr/Dockerfile)
+          [ -n "$v" ] || { echo "DOLIBARR_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/dolibarr
+
+      # stripe.php : clés d'exemple (« sk_test_… ») de la page de réglages,
+      # prises pour des secrets.
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --skip-files /var/www/html/stripe/admin/stripe.php \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (assistant, jeton, cron, redémarrage)
+        run: docker/apps/dolibarr/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
 
       - name: Publication
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
