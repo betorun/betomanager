@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -103,6 +104,9 @@ func labels(spec service.ClusterSpec) map[string]any {
 // ou fourni quand l'appelant choisit le mot de passe).
 func appSecretName(cluster string) string { return cluster + "-app" }
 
+// statStatements : extension que CloudNativePG gère lui-même.
+const statStatements = "pg_stat_statements"
+
 // initdb : base et propriétaire « app » ; mot de passe choisi par
 // l'appelant : lu dans le secret qu'on fournit.
 func initdb(spec service.ClusterSpec) map[string]any {
@@ -114,9 +118,13 @@ func initdb(spec service.ClusterSpec) map[string]any {
 		// Exécuté dans la base « app » par le superutilisateur, après initdb.
 		sql := make([]any, 0, len(spec.Extensions))
 		for _, e := range spec.Extensions {
-			sql = append(sql, `CREATE EXTENSION IF NOT EXISTS "`+e+`"`)
+			if e != statStatements { // créée par CloudNativePG (clusterObject)
+				sql = append(sql, `CREATE EXTENSION IF NOT EXISTS "`+e+`"`)
+			}
 		}
-		m["postInitApplicationSQL"] = sql
+		if len(sql) > 0 {
+			m["postInitApplicationSQL"] = sql
+		}
 	}
 	return m
 }
@@ -161,6 +169,13 @@ func (c *CNPG) clusterObject(ns string, spec service.ClusterSpec) *unstructured.
 			"enableSuperuserAccess": false,
 		},
 	}}
+	if slices.Contains(spec.Extensions, statStatements) {
+		// CloudNativePG gère pg_stat_statements : il la crée dans chaque base
+		// (et la charge au démarrage) quand un réglage pg_stat_statements.*
+		// est posé, et la supprime sinon.
+		_ = unstructured.SetNestedMap(obj.Object, map[string]any{"pg_stat_statements.max": "1000"},
+			"spec", "postgresql", "parameters")
+	}
 	if spec.Restore != nil {
 		// Restauration : base et propriétaire « app » recréés (nouveau mot de
 		// passe), données lues dans l'ObjectStore de la base source.
