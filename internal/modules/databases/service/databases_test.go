@@ -405,6 +405,26 @@ func TestStopAndStart(t *testing.T) {
 	}
 }
 
+// Suppression d'un projet : il passe en PENDING_DELETION avant l'arrêt de
+// ses bases ; l'arrêt doit passer, la relance non.
+func TestStopDuringProjectDeletion(t *testing.T) {
+	ctx, p := context.Background(), uuid.New()
+	fc := &fakeClusters{}
+	s, repo := svc(fc)
+	s.Workloads = &fakeWorkloads{project: p, set: map[string]string{}}
+	v, _ := s.Create(ctx, p, domain.CreateDatabaseRequest{Name: "main"}, "u")
+	id := uuid.MustParse(v.ID)
+	fc.state = ClusterState{Exists: true, ReadyInstance: true}
+	s.Projects = projects{status: "PENDING_DELETION"}
+	if _, err := s.Stop(ctx, p, id); err != nil || repo.rows[id].Status != domain.StatusStopped {
+		t.Fatalf("arrêt pendant la suppression : %v", err)
+	}
+	fc.state.Hibernated, fc.state.ReadyInstance = true, false
+	if _, err := s.Start(ctx, p, id); err == nil {
+		t.Fatal("relance permise sur un projet en suppression")
+	}
+}
+
 func TestEnableBackups(t *testing.T) {
 	ctx, p := context.Background(), uuid.New()
 	fc := &fakeClusters{}
@@ -458,5 +478,47 @@ func TestEnableBackups(t *testing.T) {
 	}
 	if _, err := s.EnableBackups(ctx, uuid.New(), id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("autre projet : %v", err)
+	}
+}
+
+func TestManagedDatabase(t *testing.T) {
+	ctx, p := context.Background(), uuid.New()
+	fc := &fakeClusters{}
+	s, repo := svc(fc)
+	if _, err := s.CreateManaged(ctx, p, ManagedSpec{Name: "erp-db", Owner: "app/odoo/1", Password: "short"}); err == nil {
+		t.Fatal("mot de passe trop court : refus attendu")
+	}
+	if _, err := s.CreateManaged(ctx, p, ManagedSpec{Name: "erp-db", Password: strings.Repeat("a", 32)}); err == nil {
+		t.Fatal("sans propriétaire : refus attendu")
+	}
+	if _, err := s.CreateManaged(ctx, p, ManagedSpec{Name: "erp-db", Owner: "app/odoo/1", Password: strings.Repeat("a", 32),
+		Extensions: []string{"plpython3u"}}); err == nil {
+		t.Fatal("extension non proposée : refus attendu")
+	}
+	pw := strings.Repeat("b", 32)
+	v, err := s.CreateManaged(ctx, p, ManagedSpec{Name: "erp-db", Storage: "2Gi", Owner: "app/odoo/1", Password: pw, Creator: "user:1",
+		Extensions: []string{"vector"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.ManagedBy != "app/odoo/1" || v.StorageSize != "2Gi" {
+		t.Fatalf("vue : %+v", v)
+	}
+	if len(fc.created) != 1 || fc.created[0].OwnerPassword != pw || len(fc.created[0].Extensions) != 1 || fc.created[0].Name != "db-erp-db" {
+		t.Fatalf("cluster : %+v", fc.created)
+	}
+	id := uuid.MustParse(v.ID)
+	// La console ne la supprime pas ; une autre application non plus.
+	if err := s.Delete(ctx, p, id); !errors.Is(err, domain.ErrManagedByApp) {
+		t.Fatalf("suppression console : %v", err)
+	}
+	if err := s.DeleteManaged(ctx, p, id, "app/odoo/2"); !errors.Is(err, domain.ErrManagedByApp) {
+		t.Fatalf("autre application : %v", err)
+	}
+	if err := s.DeleteManaged(ctx, p, id, "app/odoo/1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(fc.deleted) != 1 || len(repo.rows) != 0 {
+		t.Fatalf("suppression : %v %d", fc.deleted, len(repo.rows))
 	}
 }

@@ -421,3 +421,51 @@ func TestCNPGEnableBackups(t *testing.T) {
 		t.Fatalf("méthode : %q", m)
 	}
 }
+
+// Mot de passe choisi par l'application : secret basic-auth créé avant le
+// Cluster et lu par initdb ; supprimé avec la base.
+func TestCNPGOwnerPassword(t *testing.T) {
+	ctx := context.Background()
+	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), listKinds)
+	kube := kubefake.NewClientset()
+	c := &CNPG{Dynamic: dyn, Kube: kube}
+	spec := service.ClusterSpec{Name: "db-erp-db", DatabaseID: "d1", Storage: "2Gi", OwnerPassword: "p@ss/word:1"}
+	require.NoError(t, c.Create(ctx, "km-demo", spec))
+	sec, err := kube.CoreV1().Secrets("km-demo").Get(ctx, "db-erp-db-app", metav1.GetOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, corev1.SecretTypeBasicAuth, sec.Type)
+	assert.Equal(t, "app", sec.StringData["username"])
+	assert.Equal(t, "p@ss/word:1", sec.StringData["password"])
+	assert.Equal(t, "postgresql://app:p%40ss%2Fword%3A1@db-erp-db-rw.km-demo:5432/app", sec.StringData["uri"])
+	obj, err := dyn.Resource(ClusterGVR).Namespace("km-demo").Get(ctx, "db-erp-db", metav1.GetOptions{})
+	require.NoError(t, err)
+	name, _, _ := unstructured.NestedString(obj.Object, "spec", "bootstrap", "initdb", "secret", "name")
+	assert.Equal(t, "db-erp-db-app", name)
+
+	require.NoError(t, c.Delete(ctx, "km-demo", "db-erp-db"))
+	_, err = kube.CoreV1().Secrets("km-demo").Get(ctx, "db-erp-db-app", metav1.GetOptions{})
+	assert.Error(t, err, "secret supprimé avec la base")
+
+	// Sans mot de passe : CloudNativePG génère le sien, rien n'est fourni.
+	require.NoError(t, c.Create(ctx, "km-demo", service.ClusterSpec{Name: "db-main", DatabaseID: "d2", Storage: "1Gi"}))
+	_, err = kube.CoreV1().Secrets("km-demo").Get(ctx, "db-main-app", metav1.GetOptions{})
+	assert.Error(t, err)
+}
+
+// Extensions demandées par une application : créées par le superutilisateur
+// après initdb (postInitApplicationSQL).
+func TestCNPGExtensions(t *testing.T) {
+	ctx := context.Background()
+	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), listKinds)
+	c := &CNPG{Dynamic: dyn, Kube: kubefake.NewClientset()}
+	require.NoError(t, c.Create(ctx, "km-demo", service.ClusterSpec{Name: "db-chat-db", DatabaseID: "d1", Storage: "2Gi",
+		OwnerPassword: "x", Extensions: []string{"vector", "pg_trgm", "pg_stat_statements"}}))
+	obj, err := dyn.Resource(ClusterGVR).Namespace("km-demo").Get(ctx, "db-chat-db", metav1.GetOptions{})
+	require.NoError(t, err)
+	sql, _, _ := unstructured.NestedStringSlice(obj.Object, "spec", "bootstrap", "initdb", "postInitApplicationSQL")
+	assert.Equal(t, []string{`CREATE EXTENSION IF NOT EXISTS "vector"`, `CREATE EXTENSION IF NOT EXISTS "pg_trgm"`}, sql)
+	// pg_stat_statements : activée par son réglage, créée par CloudNativePG
+	// (qui la supprimerait sinon).
+	max, _, _ := unstructured.NestedString(obj.Object, "spec", "postgresql", "parameters", "pg_stat_statements.max")
+	assert.Equal(t, "1000", max)
+}

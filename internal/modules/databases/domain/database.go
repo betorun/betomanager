@@ -34,6 +34,10 @@ const (
 	DefaultStorage = "1Gi"
 )
 
+// ManagedExtensions : extensions qu'une application peut demander à la
+// création de sa base (présentes dans l'image de CloudNativePG).
+var ManagedExtensions = map[string]bool{"vector": true, "pg_trgm": true, "pgcrypto": true, "pg_stat_statements": true}
+
 // AllowedStorage : tailles proposées (le disque compte dans le quota du projet).
 var AllowedStorage = map[string]bool{"1Gi": true, "2Gi": true, "5Gi": true, "10Gi": true, "20Gi": true}
 
@@ -45,6 +49,7 @@ var (
 	ErrNameTaken      = errors.New("a database with this name already exists in the project")
 	ErrNotFound       = errors.New("database not found")
 	ErrUnavailable    = errors.New("managed databases are not available on this platform")
+	ErrManagedByApp   = errors.New("this database belongs to an application: manage it from the application")
 )
 
 // ValidName : nom de base valide (il entre dans les noms Kubernetes).
@@ -63,8 +68,11 @@ type Database struct {
 	// à cet instant (nil : le plus récent possible).
 	RestoredFrom  *uuid.UUID `gorm:"type:uuid"`
 	RestoreTarget *time.Time
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// ManagedBy : application propriétaire (« app/odoo/<id> ») ; vide : base
+	// du client. Une base d'application ne se supprime que par l'application.
+	ManagedBy string `gorm:"not null;default:''"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 func (Database) TableName() string { return "databases" }
@@ -106,7 +114,9 @@ type DatabaseView struct {
 	CreatedAt   time.Time `json:"created_at"`
 	Backups     Backups   `json:"backups"`
 	// RestoredFrom : base source si celle-ci est une restauration.
-	RestoredFrom  string     `json:"restored_from,omitempty"`
+	RestoredFrom string `json:"restored_from,omitempty"`
+	// ManagedBy : application propriétaire (« app/odoo/<id> »), absente sinon.
+	ManagedBy     string     `json:"managed_by,omitempty"`
 	RestoreTarget *time.Time `json:"restore_target,omitempty"`
 	// Attachments : conteneurs branchés sur la base (et leur variable).
 	Attachments []Attachment `json:"attachments"`

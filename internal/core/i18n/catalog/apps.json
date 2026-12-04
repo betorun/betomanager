@@ -1,0 +1,50 @@
+[
+ {
+  "fr": "Un conteneur, un service ou une application porte déjà ce nom (ou ses variantes en -db, -kv, -cron) dans le projet",
+  "en": "a container, service or application already uses this name (or its -db, -kv, -cron variants) in the project"
+ },
+ {
+  "fr": "Application introuvable",
+  "en": "application not found"
+ },
+ {
+  "fr": "Les applications ne sont pas disponibles sur cette plateforme",
+  "en": "applications are not available on this platform"
+ },
+ {
+  "fr": "Nom d'application invalide : 3 à 25 caractères (minuscules, chiffres, tirets), commençant par une lettre",
+  "en": "invalid application name: 3 to 25 lowercase letters, digits and hyphens, starting with a letter"
+ },
+ {
+  "fr": "Le projet a atteint son nombre maximal d'applications",
+  "en": "the project has reached its maximum number of applications"
+ },
+ {
+  "fr": "Cette version n'est pas proposée pour cette application",
+  "en": "this version is not offered for this application"
+ },
+ {
+  "fr": "Application inconnue : voir le catalogue",
+  "en": "unknown application: see the catalog"
+ },
+ {
+  "fr": "L'application n'a pas encore d'adresse : attendez qu'elle soit en marche",
+  "en": "the application has no address yet: wait until it is running"
+ },
+ {
+  "fr": "Cette application n'a pas de page d'installation",
+  "en": "this application has no installation page"
+ },
+ {
+  "fr": "Le projet n'a plus assez de CPU pour cette application : choisissez une taille plus petite, augmentez le quota du projet ou utilisez un autre projet",
+  "en": "the project does not have enough CPU left for this application: choose a smaller size, raise the project quota or use another project"
+ },
+ {
+  "fr": "Le projet n'a plus assez de mémoire pour cette application : choisissez une taille plus petite, augmentez le quota du projet ou utilisez un autre projet",
+  "en": "the project does not have enough memory left for this application: choose a smaller size, raise the project quota or use another project"
+ },
+ {
+  "fr": "Le projet n'a plus assez de stockage pour cette application : choisissez un disque plus petit, augmentez le quota du projet ou utilisez un autre projet",
+  "en": "the project does not have enough storage left for this application: choose a smaller disk, raise the project quota or use another project"
+ }
+]

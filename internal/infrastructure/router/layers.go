@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	appsDomain "github.com/thekrauss/kubemanager/internal/modules/apps/domain"
 	"strings"
 
 	"github.com/google/uuid"
@@ -135,6 +136,8 @@ func (a *App) initDomainLayers() error {
 	}
 	projectController := projectCtrl.NewProjectHandlers(projectService, projectAccess)
 	workloadController := workloadsCtrl.NewWorkloadHandler(workloadService)
+	// Conteneurs d'application : le client y ajoute ses variables (ADR 0023).
+	workloadController.ProtectedVariables = appsDomain.ProtectedVariables
 
 	realtimeController := realtimeCtrl.NewController(a.Config.Centrifugo, a.RealtimeSigner, a.IAM)
 
@@ -235,6 +238,8 @@ func (a *App) initDomainLayers() error {
 		}
 	}
 
+	addonsController := a.newAddonsController()
+	databasesController := a.newDatabasesController()
 	a.Controllers = &ControllerContainer{
 		Builds:         buildController,
 		GitHub:         a.newGitHubController(a.GitHub),
@@ -259,12 +264,13 @@ func (a *App) initDomainLayers() error {
 		Site:           siteController,
 		IAM:            a.newIAMController(policies),
 		Copilot:        copilot.NewController(copilotService),
-		Databases:      a.newDatabasesController(),
+		Databases:      databasesController,
 		StorageS3:      a.newStorageS3Controller(),
 		Network:        a.newNetworkController(),
 		Egress:         a.newEgressController(),
 		VPC:            a.newVPCController(),
-		Addons:         a.newAddonsController(),
+		Addons:         addonsController,
+		Apps:           a.newAppsController(addonsController.Service, databasesController.Service),
 		DiskUsage:      a.newDiskUsageController(),
 		DiskResize:     a.newDiskResizeController(),
 		Alerts:         a.newAlertsController(),

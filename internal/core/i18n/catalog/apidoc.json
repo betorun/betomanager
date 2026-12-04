@@ -3518,5 +3518,61 @@
  {
   "fr": "Validité du lien en jours (1 à 30, défaut : 7)",
   "en": "Link validity in days (1 to 30, default: 7)"
+ },
+ {
+  "fr": "Applications",
+  "en": "Applications"
+ },
+ {
+  "fr": "Applications en un clic (WordPress) : un site prêt à l'emploi, avec sa base sauvegardée chaque nuit et ses tâches planifiées, maintenu par Bisorun.",
+  "en": "One-click applications (WordPress): a ready-to-use site, with its database backed up every night and its scheduled tasks, maintained by Bisorun."
+ },
+ {
+  "fr": "Catalogue des applications : versions, tailles et disques proposés",
+  "en": "Application catalog: offered versions, sizes and disks"
+ },
+ {
+  "fr": "Lister les applications du projet (avec le plafond)",
+  "en": "List the project's applications (with the limit)"
+ },
+ {
+  "fr": "Installer une application (WordPress) : conteneur web avec disque, base MariaDB sauvegardée, tâches planifiées",
+  "en": "Install an application (WordPress): web container with a disk, backed-up MariaDB database, scheduled tasks"
+ },
+ {
+  "fr": "Détails et état d'une application (jamais ses secrets)",
+  "en": "Details and state of an application (never its secrets)"
+ },
+ {
+  "fr": "Supprimer une application, sa base et ses disques (données perdues)",
+  "en": "Delete an application, its database and its disks (data is lost)"
+ },
+ {
+  "fr": "ID de l'application",
+  "en": "Application ID"
+ },
+ {
+  "fr": "Application du catalogue : wordpress",
+  "en": "Catalog application: wordpress"
+ },
+ {
+  "fr": "Nom de l'application, aussi celui de son conteneur web (3 à 25 caractères : minuscules, chiffres, tirets)",
+  "en": "Application name, also the name of its web container (3 to 25 characters: lowercase letters, digits, hyphens)"
+ },
+ {
+  "fr": "Taille du conteneur web : small (défaut) ou medium (WooCommerce)",
+  "en": "Web container size: small (default) or medium (WooCommerce)"
+ },
+ {
+  "fr": "Disque des fichiers (images, extensions) : 5Gi (défaut), 10Gi ou 20Gi",
+  "en": "Disk for files (images, plugins): 5Gi (default), 10Gi or 20Gi"
+ },
+ {
+  "fr": "Lien d'installation de l'application (jeton compris) : le client y choisit son identifiant et son mot de passe",
+  "en": "Installation link of the application (token included): the customer chooses their username and password there"
+ },
+ {
+  "fr": "Lien d'installation de l'application",
+  "en": "Installation link of the application"
  }
 ]

@@ -51,6 +51,7 @@ var (
 	ErrNoUpgrade        = errors.New("the service already runs this version or a newer one: versions never go back")
 	ErrNotAnnounced     = errors.New("this service is not announced as coming soon")
 	ErrNotAUser         = errors.New("only a user account can ask to be notified")
+	ErrManagedByApp     = errors.New("this service belongs to an application: manage it from the application")
 )
 
 // Addon : une instance enregistrée (table project_addons).
@@ -65,8 +66,11 @@ type Addon struct {
 	Size       string    `gorm:"not null"`
 	Disk       string    `gorm:"not null"`
 	CreatedBy  string    `gorm:"not null"`
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	// ManagedBy : application qui porte ce service (« app/wordpress/<id> ») ;
+	// vide : service ordinaire.
+	ManagedBy string `gorm:"not null;default:''"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 func (Addon) TableName() string { return "project_addons" }
@@ -101,6 +105,8 @@ type CreateAddonRequest struct {
 	Mode      string `json:"mode" description:"Usage (redis : persistent, par défaut, ou cache ; les autres : persistent seulement)"`
 	Size      string `json:"size" description:"Taille : mini, small (défaut) ou medium"`
 	Disk      string `json:"disk" description:"Disque en mode persistant : 1Gi (défaut), 2Gi ou 5Gi ; 10Gi aussi pour mariadb et meilisearch"`
+	// ManagedBy : posé par le module des applications, jamais lu de la requête.
+	ManagedBy string `json:"-"`
 }
 
 type UpgradeRequest struct {
@@ -151,7 +157,9 @@ type AddonView struct {
 	Port        int          `json:"port"`
 	Variable    string       `json:"variable"`
 	Attachments []Attachment `json:"attachments"`
-	CreatedAt   time.Time    `json:"created_at"`
+	// ManagedBy : application qui porte ce service (« app/wordpress/<id> »).
+	ManagedBy string    `json:"managed_by,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // AddonList : services du projet et plafond.

@@ -136,3 +136,19 @@ func TestRunWaitlistNotifierStopsWithContext(t *testing.T) {
 		t.Fatal("notifier did not stop")
 	}
 }
+
+// Application ouverte (ADR 0023) : les « Me prévenir » déposés quand elle
+// était annoncée sur la page Services sont servis.
+func TestNotifyOpenedServesOpenedApps(t *testing.T) {
+	u := uuid.New()
+	w := &fakeWaitlist{pending: map[string][]domain.Subscriber{"wordpress": {{UserID: u, Email: "c@x.test", Locale: "fr"}}}}
+	a := &fakeAnnouncer{}
+	s := &Service{Waitlists: w, Announcer: a, Opened: []Opened{{ID: "wordpress", Title: "WordPress"}}}
+	s.NotifyOpened(context.Background())
+	if len(a.sent) != 1 || a.sent[0] != "fr:c@x.test:WordPress" {
+		t.Fatalf("sent = %v", a.sent)
+	}
+	if _, ok := domain.UpcomingByID("wordpress"); ok {
+		t.Fatal("wordpress est ouvert : il ne doit plus être annoncé")
+	}
+}

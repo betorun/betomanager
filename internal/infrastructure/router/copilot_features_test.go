@@ -48,6 +48,14 @@ func TestCopilotFeatureMap(t *testing.T) {
 	assert.Contains(t, out, "done by the person in the console: /billing")
 	assert.Contains(t, out, "needs two-factor authentication")
 
+	// Applications en un clic (ADR 0023) : installation en carte d'action,
+	// suppression en carte sensible.
+	out = find("installer wordpress")
+	assert.Contains(t, out, "action card: create_app")
+
+	out = find("supprimer mon application wordpress")
+	assert.Contains(t, out, "action card: delete_app (sensitive")
+
 	out = find("reseau ip de sortie")
 	assert.Contains(t, out, "request_egress_ip")
 	assert.Contains(t, out, "/network")

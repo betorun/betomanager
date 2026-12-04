@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -90,14 +91,19 @@ func (s *Service) available() error {
 }
 
 func (s *Service) namespace(ctx context.Context, projectID uuid.UUID) (string, error) {
+	return s.namespaceIn(ctx, projectID, utils.ProjectStatusReady)
+}
+
+// namespaceIn : namespace du projet si son statut est l'un de ceux donnés.
+func (s *Service) namespaceIn(ctx context.Context, projectID uuid.UUID, allowed ...string) (string, error) {
 	p, err := s.Projects.GetProjectByID(ctx, projectID.String())
 	if err != nil {
 		return "", err
 	}
-	if p.Status != utils.ProjectStatusReady {
-		return "", fmt.Errorf("project is not ready (%s)", p.Status)
+	if slices.Contains(allowed, p.Status) {
+		return p.Namespace, nil
 	}
-	return p.Namespace, nil
+	return "", fmt.Errorf("project is not ready (%s)", p.Status)
 }
 
 // Create : enregistre la base puis crée son Cluster. Échec côté Kubernetes :
@@ -114,6 +120,45 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 		return nil, domain.ErrInvalidStorage
 	}
 	return s.provision(ctx, projectID, strings.TrimSpace(in.Name), size, creator, nil, nil)
+}
+
+// ManagedSpec : base créée par une application (ADR 0023).
+type ManagedSpec struct {
+	Name    string
+	Storage string
+	// Owner : application propriétaire (« app/odoo/<id> »).
+	Owner string
+	// Password : mot de passe du propriétaire « app », choisi par
+	// l'application pour câbler son conteneur sans attendre la base.
+	Password string
+	Creator  string
+	// Extensions : extensions PostgreSQL dont l'application a besoin
+	// (domain.ManagedExtensions), créées à l'initialisation.
+	Extensions []string
+}
+
+// CreateManaged : base d'une application. Seule l'application la supprime
+// (DeleteManaged) ; la page Bases de données la montre, marquée.
+func (s *Service) CreateManaged(ctx context.Context, projectID uuid.UUID, in ManagedSpec) (*domain.DatabaseView, error) {
+	if err := s.available(); err != nil {
+		return nil, err
+	}
+	if in.Owner == "" || len(in.Password) < 16 {
+		return nil, errors.New("managed database: owner and password required")
+	}
+	size := in.Storage
+	if size == "" {
+		size = domain.DefaultStorage
+	}
+	if !domain.AllowedStorage[size] {
+		return nil, domain.ErrInvalidStorage
+	}
+	for _, e := range in.Extensions {
+		if !domain.ManagedExtensions[e] {
+			return nil, fmt.Errorf("managed database: extension %q not offered", e)
+		}
+	}
+	return s.provisionWith(ctx, projectID, in.Name, size, in.Creator, nil, nil, in)
 }
 
 // Restore : NOUVELLE base née des sauvegardes de la base id, jusqu'à
@@ -156,6 +201,12 @@ func (s *Service) Restore(ctx context.Context, projectID, id uuid.UUID, name str
 const retentionGuard = 7 * 24 * time.Hour
 
 func (s *Service) provision(ctx context.Context, projectID uuid.UUID, name, size, creator string, restore *RestoreSource, from *uuid.UUID) (*domain.DatabaseView, error) {
+	return s.provisionWith(ctx, projectID, name, size, creator, restore, from, ManagedSpec{})
+}
+
+// provisionWith : m vide pour une base de la console ; sinon base d'une
+// application (propriétaire, mot de passe, extensions).
+func (s *Service) provisionWith(ctx context.Context, projectID uuid.UUID, name, size, creator string, restore *RestoreSource, from *uuid.UUID, m ManagedSpec) (*domain.DatabaseView, error) {
 	if !domain.ValidName(name) {
 		return nil, domain.ErrInvalidName
 	}
@@ -176,14 +227,15 @@ func (s *Service) provision(ctx context.Context, projectID uuid.UUID, name, size
 		return nil, err
 	}
 	d := &domain.Database{ID: uuid.New(), ProjectID: projectID, Name: name, Engine: domain.EnginePostgres,
-		StorageSize: size, Status: domain.StatusProvisioning, CreatedBy: creator, RestoredFrom: from}
+		StorageSize: size, Status: domain.StatusProvisioning, CreatedBy: creator, RestoredFrom: from, ManagedBy: m.Owner}
 	if restore != nil {
 		d.RestoreTarget = restore.TargetTime
 	}
 	if err := s.Repo.Create(ctx, d); err != nil {
 		return nil, err
 	}
-	spec := ClusterSpec{Name: d.ClusterName(), DatabaseID: d.ID.String(), ProjectID: projectID.String(), Storage: size, Restore: restore}
+	spec := ClusterSpec{Name: d.ClusterName(), DatabaseID: d.ID.String(), ProjectID: projectID.String(), Storage: size, Restore: restore,
+		OwnerPassword: m.Password, Extensions: m.Extensions}
 	if err := s.Clusters.Create(ctx, ns, spec); err != nil {
 		s.Logger.Errorw("database: cluster creation failed", "database", d.ID, "error", err)
 		_ = s.Repo.SetStatus(context.WithoutCancel(ctx), d.ID, domain.StatusFailed)
@@ -285,12 +337,29 @@ func (s *Service) live(ctx context.Context, d domain.Database, ns string) domain
 // Delete : le Cluster, ses disques et sa politique réseau, puis la ligne.
 // Les données sont perdues (action sensible : double authentification).
 func (s *Service) Delete(ctx context.Context, projectID, id uuid.UUID) error {
+	return s.delete(ctx, projectID, id, "")
+}
+
+// DeleteManaged : suppression d'une base par l'application qui la possède.
+func (s *Service) DeleteManaged(ctx context.Context, projectID, id uuid.UUID, owner string) error {
+	if owner == "" {
+		return domain.ErrManagedByApp
+	}
+	return s.delete(ctx, projectID, id, owner)
+}
+
+// delete : owner vide = demande du client (refusée pour une base
+// d'application) ; sinon seule l'application propriétaire.
+func (s *Service) delete(ctx context.Context, projectID, id uuid.UUID, owner string) error {
 	if err := s.available(); err != nil {
 		return err
 	}
 	d, err := s.Repo.Get(ctx, projectID, id)
 	if err != nil {
 		return err
+	}
+	if d.ManagedBy != owner {
+		return domain.ErrManagedByApp
 	}
 	ns, err := s.namespace(ctx, projectID)
 	if err != nil {
@@ -327,7 +396,13 @@ func (s *Service) hibernate(ctx context.Context, projectID, id uuid.UUID, on boo
 	if err != nil {
 		return nil, err
 	}
-	ns, err := s.namespace(ctx, projectID)
+	// Projet en cours de suppression : marqué avant l'arrêt de ses bases
+	// (rien ne doit redémarrer entre-temps) ; l'arrêt reste donc permis.
+	allowed := []string{utils.ProjectStatusReady}
+	if on {
+		allowed = append(allowed, utils.ProjectStatusPendingDeletion)
+	}
+	ns, err := s.namespaceIn(ctx, projectID, allowed...)
 	if err != nil {
 		return nil, err
 	}
@@ -501,7 +576,7 @@ func view(d domain.Database, ns string, st ClusterState) domain.DatabaseView {
 		StorageSize: d.StorageSize, Status: d.Status, Phase: st.Phase,
 		Host: d.ClusterName() + "-rw." + ns + ".svc", Port: domain.Port,
 		Database: domain.DatabaseName, User: domain.UserName, CreatedAt: d.CreatedAt,
-		Backups: backupsView(st),
+		Backups: backupsView(st), ManagedBy: d.ManagedBy,
 	}
 	if d.RestoredFrom != nil {
 		v.RestoredFrom = d.RestoredFrom.String()

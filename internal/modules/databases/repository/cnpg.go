@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"slices"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -98,6 +100,53 @@ func labels(spec service.ClusterSpec) map[string]any {
 	}
 }
 
+// appSecretName : secret du propriétaire « app » (généré par CloudNativePG,
+// ou fourni quand l'appelant choisit le mot de passe).
+func appSecretName(cluster string) string { return cluster + "-app" }
+
+// statStatements : extension que CloudNativePG gère lui-même.
+const statStatements = "pg_stat_statements"
+
+// initdb : base et propriétaire « app » ; mot de passe choisi par
+// l'appelant : lu dans le secret qu'on fournit.
+func initdb(spec service.ClusterSpec) map[string]any {
+	m := map[string]any{"database": "app", "owner": "app"}
+	if spec.OwnerPassword != "" {
+		m["secret"] = map[string]any{"name": appSecretName(spec.Name)}
+	}
+	if len(spec.Extensions) > 0 {
+		// Exécuté dans la base « app » par le superutilisateur, après initdb.
+		sql := make([]any, 0, len(spec.Extensions))
+		for _, e := range spec.Extensions {
+			if e != statStatements { // créée par CloudNativePG (clusterObject)
+				sql = append(sql, `CREATE EXTENSION IF NOT EXISTS "`+e+`"`)
+			}
+		}
+		if len(sql) > 0 {
+			m["postInitApplicationSQL"] = sql
+		}
+	}
+	return m
+}
+
+// ownerSecret : secret du propriétaire au format de CloudNativePG
+// (basic-auth), avec l'URI que lit AppURI (branchement d'un conteneur).
+func ownerSecret(ns string, spec service.ClusterSpec) *corev1.Secret {
+	host := spec.Name + "-rw." + ns
+	uri := (&url.URL{Scheme: "postgresql", User: url.UserPassword("app", spec.OwnerPassword),
+		Host: host + ":5432", Path: "/app"}).String()
+	return &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: appSecretName(spec.Name), Namespace: ns, Labels: map[string]string{
+			"app.kubernetes.io/managed-by": "betorun", "betorun.dev/database-id": spec.DatabaseID,
+		}},
+		Type: corev1.SecretTypeBasicAuth,
+		StringData: map[string]string{
+			"username": "app", "password": spec.OwnerPassword, "user": "app",
+			"host": spec.Name + "-rw", "port": "5432", "dbname": "app", "uri": uri,
+		},
+	}
+}
+
 // clusterObject : le Cluster CloudNativePG d'une base.
 func (c *CNPG) clusterObject(ns string, spec service.ClusterSpec) *unstructured.Unstructured {
 	storage := map[string]any{"size": spec.Storage}
@@ -116,10 +165,17 @@ func (c *CNPG) clusterObject(ns string, spec service.ClusterSpec) *unstructured.
 				"limits":   map[string]any{"cpu": cpuLimit, "memory": memLimit},
 			},
 			// Base « app », propriétaire « app » ; pas d'accès superutilisateur.
-			"bootstrap":             map[string]any{"initdb": map[string]any{"database": "app", "owner": "app"}},
+			"bootstrap":             map[string]any{"initdb": initdb(spec)},
 			"enableSuperuserAccess": false,
 		},
 	}}
+	if slices.Contains(spec.Extensions, statStatements) {
+		// CloudNativePG gère pg_stat_statements : il la crée dans chaque base
+		// (et la charge au démarrage) quand un réglage pg_stat_statements.*
+		// est posé, et la supprime sinon.
+		_ = unstructured.SetNestedMap(obj.Object, map[string]any{"pg_stat_statements.max": "1000"},
+			"spec", "postgresql", "parameters")
+	}
 	if spec.Restore != nil {
 		// Restauration : base et propriétaire « app » recréés (nouveau mot de
 		// passe), données lues dans l'ObjectStore de la base source.
@@ -241,6 +297,12 @@ func (c *CNPG) Create(ctx context.Context, ns string, spec service.ClusterSpec) 
 	}
 	if _, err := c.Kube.NetworkingV1().NetworkPolicies(ns).Create(ctx, networkPolicy(ns, spec), metav1.CreateOptions{}); err != nil && !apierrors.IsAlreadyExists(err) {
 		return fmt.Errorf("network policy: %w", err)
+	}
+	if spec.OwnerPassword != "" {
+		// Le secret du propriétaire existe avant le Cluster (lu par initdb).
+		if _, err := c.Kube.CoreV1().Secrets(ns).Create(ctx, ownerSecret(ns, spec), metav1.CreateOptions{}); err != nil && !apierrors.IsAlreadyExists(err) {
+			return fmt.Errorf("owner secret: %w", err)
+		}
 	}
 	var sched *unstructured.Unstructured
 	if c.Backup != nil {
@@ -496,6 +558,11 @@ func (c *CNPG) Delete(ctx context.Context, ns, name string) error {
 		if err := c.Dynamic.Resource(gvr).Namespace(ns).Delete(ctx, n, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
 			return fmt.Errorf("%s: %w", gvr.Resource, err)
 		}
+	}
+	// Secret du propriétaire fourni à la création (ceux de CloudNativePG
+	// partent avec le Cluster) : absent, rien à faire.
+	if err := c.Kube.CoreV1().Secrets(ns).Delete(ctx, appSecretName(name), metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("owner secret: %w", err)
 	}
 	if err := c.Kube.CoreV1().Secrets(ns).Delete(ctx, secretName(name), metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
 		return fmt.Errorf("backup secret: %w", err)

@@ -55,7 +55,7 @@ func (a *App) addonBackups() *addonsSvc.BackupConfig {
 	}
 }
 
-// addonBackupService : passage nocturne (worker).
+// addonBackupService : passage nocturne (processus de l'API, qui reçoit les copies).
 func (a *App) addonBackupService() *addonsSvc.Service {
 	s := &addonsSvc.Service{Repo: &addonsRepo.GormRepository{DB: a.DB}, Projects: a.Repos.Project,
 		Logger: a.Logger.With("component", "addon-backups"), Backups: a.addonBackups(), Spawner: a.spawner()}
@@ -83,9 +83,10 @@ func (w *addonWorkloads) Deploy(ctx context.Context, c addonsSvc.Carrier) (uuid.
 		PersistenceEnabled: c.Disk != "", StorageSize: c.Disk, MountPath: c.DiskPath,
 		// Utilisateur de l'image, et groupe du disque (fsGroup) pour qu'il y écrive.
 		RunAsUser: c.RunAsUser, RunAsGroup: c.RunAsUser,
-		EnvVars:    c.Env,
-		SecretData: c.Secrets,
-		ManagedBy:  c.ManagedBy,
+		StartupTimeoutSeconds: c.StartupTimeout,
+		EnvVars:               c.Env,
+		SecretData:            c.Secrets,
+		ManagedBy:             c.ManagedBy,
 	}
 	wl, err := w.svc.Deploy(ctx, &workloadsSvc.WorkloadServiceRequest{CreateWorkloadRequest: req, Caller: iam.Principal(c.Caller)})
 	if err != nil {

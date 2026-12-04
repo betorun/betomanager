@@ -150,5 +150,9 @@
  {
   "fr": "Les sauvegardes ne sont pas encore disponibles sur la plateforme",
   "en": "backups are not available on this platform yet"
+ },
+ {
+  "fr": "Cette base appartient à une application : gérez-la depuis l'application",
+  "en": "this database belongs to an application: manage it from the application"
  }
 ]

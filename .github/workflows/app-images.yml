@@ -1,0 +1,257 @@
+name: Images des applications
+
+# Images des applications en un clic (ADR 0023), publiques sur GHCR pour que
+# les nœuds du cluster les tirent sans identifiants, comme mariadb ou valkey.
+# Étiquette figée : <version de l'application>-<date>-<commit>, jamais
+# réécrite.
+# Trivy (HIGH/CRITICAL corrigeables) bloque la publication. La reconstruction
+# hebdomadaire reprend les correctifs de l'image officielle et de Debian.
+
+on:
+  push:
+    branches: [ "main", "dev" ]
+    paths:
+      - "docker/apps/**"
+      - ".github/workflows/app-images.yml"
+  pull_request:
+    branches: [ "main", "dev" ]
+    paths:
+      - "docker/apps/**"
+      - ".github/workflows/app-images.yml"
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wordpress:
+    name: WordPress
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/wordpress
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Étiquette
+        id: tag
+        run: |
+          wp=$(sed -n 's/^ARG WORDPRESS_TAG=//p' docker/apps/wordpress/Dockerfile | sed 's/-apache$//')
+          [ -n "$wp" ] || { echo "WORDPRESS_TAG introuvable"; exit 1; }
+          echo "tag=${wp}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/wordpress
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (non root, port 8080, sonde, disque du cluster)
+        run: |
+          ref="${IMAGE}:${{ steps.tag.outputs.tag }}"
+          [ "$(docker image inspect -f '{{.Config.User}}' "$ref")" = "www-data" ]
+          # Disque comme sur le cluster (local-path) : racine à root, groupe 33.
+          docker volume create wpdisk
+          docker run --rm -v wpdisk:/v alpine sh -c 'chown 0:33 /v && chmod 2777 /v'
+          docker run -d --name wp --user 33:33 --cap-drop ALL \
+            --security-opt no-new-privileges -p 18090:8080 \
+            --mount type=volume,src=wpdisk,dst=/var/www/html,volume-nocopy=true "$ref"
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:18090/_bisorun/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          [ "$(curl -fsS http://127.0.0.1:18090/_bisorun/health)" = "ok" ]
+          ! curl -sI http://127.0.0.1:18090/_bisorun/health | grep -qi '^x-powered-by'
+          # WordPress copié sur le disque, sans redémarrage.
+          docker exec wp test -s /var/www/html/wp-includes/version.php
+          [ "$(docker inspect -f '{{.State.Running}}' wp)" = true ]
+          docker rm -f wp
+          docker volume rm wpdisk
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  dolibarr:
+    name: Dolibarr
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/dolibarr
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG DOLIBARR_TAG=//p' docker/apps/dolibarr/Dockerfile)
+          [ -n "$v" ] || { echo "DOLIBARR_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/dolibarr
+
+      # stripe.php : clés d'exemple (« sk_test_… ») de la page de réglages,
+      # prises pour des secrets.
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --skip-files /var/www/html/stripe/admin/stripe.php \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (assistant, jeton, cron, redémarrage)
+        run: docker/apps/dolibarr/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  odoo:
+    name: Odoo
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/odoo
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ODOO_TAG = <version>-<date de l'image officielle> (ex. 20.0-20261203).
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG ODOO_TAG=//p' docker/apps/odoo/Dockerfile)
+          [ -n "$v" ] || { echo "ODOO_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/odoo
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (mise en service, jeton, gestionnaire de bases fermé, redémarrage)
+        run: docker/apps/odoo/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  chatwoot:
+    name: Chatwoot
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/chatwoot
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # CHATWOOT_TAG = v<version>-ce (édition communautaire) → <version>.
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG CHATWOOT_TAG=v//p' docker/apps/chatwoot/Dockerfile | sed 's/-ce$//')
+          [ -n "$v" ] || { echo "CHATWOOT_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/chatwoot
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (mise en service, jeton, pièces jointes, redémarrage)
+        run: docker/apps/chatwoot/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  keycloak:
+    name: Keycloak
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/keycloak
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # KEYCLOAK_TAG = version de l'image officielle (ex. 26.8.2).
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG KEYCLOAK_TAG=//p' docker/apps/keycloak/Dockerfile)
+          [ -n "$v" ] || { echo "KEYCLOAK_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/keycloak
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (mise en service, jeton, administrateur, adresse derrière le proxy, redémarrage)
+        run: docker/apps/keycloak/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
