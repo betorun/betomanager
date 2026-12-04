@@ -358,9 +358,18 @@ Le prix estimé est affiché avant la création (grille existante). Une
   émetteur derrière le proxy, redémarrage). Trivy : aucune faille HIGH ou
   CRITICAL corrigeable. Modèle `domain.Keycloak` (small 1 Gi, medium 2 Gi,
   disque 1 Gi pour `/opt/keycloak/data`, base gérée 2 Gi, sonde
-  `/realms/master`, car `/health/ready` est sur le port 9000), testé, mais
-  **pas encore au catalogue** : `KeycloakImage` reste vide tant que la CI
-  (`app-images.yml`, job keycloak) n'a pas publié l'image. E-mails : le SMTP
+  `/realms/master`, car `/health/ready` est sur le port 9000), testé.
+  **Ouvert au catalogue** avec `keycloak:26.8.2-20261204-9f132e4` (paquet
+  GHCR public). Essai k3d (projet neuf aux quotas par défaut) : création
+  par l'API (web et base gérée), prêt en 90 s ; lien de mise en service
+  donné par l'API ; en https derrière Traefik, 403 sans jeton ou avec un
+  mauvais, administrateur créé, page refermée, connexion, API
+  d'administration, console servie ; émetteur des jetons égal à l'adresse
+  https publique ; pod non root (1000, fsGroup 1000, aucune capacité) ;
+  redémarrage du pod (prêt en 30 s, connexion intacte). Environ 330 Mi au
+  repos pour 1 Gi : `small` suffit. Un Keycloak prend 3 Gi de stockage
+  (disque 1, base 2) : un projet déjà chargé refuse la création (422,
+  message clair). E-mails : le SMTP
   se règle dans la console d'administration du realm, sans variable
   d'environnement. Pas promis : haute disponibilité (cluster Infinispan),
   thèmes et extensions du client, montées de version majeures automatiques.
