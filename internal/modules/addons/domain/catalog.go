@@ -70,7 +70,7 @@ type Template struct {
 	// Logo : clé du logo côté console, celui du logiciel RÉELLEMENT installé.
 	Title string `json:"title"`
 	Logo  string `json:"logo"`
-	// Category : rangement du catalogue (databases, cache, search, apps, messaging, monitoring).
+	// Category : rangement du catalogue (databases, cache, search, apps, monitoring).
 	Category string `json:"category"`
 	// Compatible : protocole repris (« MySQL »), vide sinon.
 	Compatible string `json:"compatible,omitempty"`
@@ -254,8 +254,6 @@ type Upcoming struct {
 // Announced : services annoncés, dans l'ordre d'affichage.
 var Announced = []Upcoming{
 	{ID: "mysql", Title: "MySQL", Logo: "mysql", Category: "databases"},
-	{ID: "sms", Title: "SMS", Logo: "sms", Category: "messaging"},
-	{ID: "whatsapp", Title: "WhatsApp", Logo: "whatsapp", Category: "messaging"},
 	// Applications en un clic (ADR 0023) à venir : annoncées ici, retirées
 	// à leur ouverture au catalogue des applications (Uptime Kuma et
 	// Grafana : ouverts).
