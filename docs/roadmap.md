@@ -96,7 +96,7 @@ télécom pays par pays, protection des données, politiques de Meta.
   cluster.
 - **Plateforme LLM**, **clouds privés et souverains**.
 - Autres applications envisagées : PocketBase ou Appwrite, Strapi,
-  Metabase, Ghost, Moodle (Uptime Kuma et Grafana : faits ; VictoriaMetrics : image prête ; ADR 0023). À vérifier avant : n8n (licence
+  Metabase, Ghost, Moodle (Uptime Kuma, Grafana et VictoriaMetrics : faits, ADR 0023). À vérifier avant : n8n (licence
   Sustainable Use) et Directus (licence BSL).
 
 ## 6. Restes de la mise en production

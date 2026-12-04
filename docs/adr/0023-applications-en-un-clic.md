@@ -488,8 +488,17 @@ Le prix estimé est affiché avant la création (grille existante). Une
   mot de passe refusé, envoi puis lecture PromQL, réglage
   `VM_retentionPeriod`, arrêt propre, données intactes après
   redémarrage, régénération). Modèle `domain.VictoriaMetrics` (small
-  512 Mi, medium 1 Gi, disque 2 à 20 Gi) ; hors catalogue jusqu'à la
-  publication de l'image. Pas promis : collecte des métriques du cluster
+  256 Mi, medium 1 Gi, disque 2 à 20 Gi). **Ouvert au catalogue** avec
+  `victoria-metrics:1.157.0-20261204-20f395a` (paquet GHCR public). Essai
+  k3d (dans le projet du Grafana d'essai) : création par l'API sans base,
+  en marche en 21 s ; en https : sonde 200, requêtes 401 avant les
+  identifiants, page 403 sans jeton ou avec un mauvais ; identifiants
+  générés par le lien de la console, instructions à l'adresse https ;
+  mauvais mot de passe 401 ; envoi puis lecture PromQL ; **source
+  Prometheus du Grafana du projet par l'adresse interne
+  `http://metriques`** : valeur relue par Grafana ; pod non root (1000,
+  fsGroup 1000, aucune capacité), environ 8 Mi au repos ; redémarrage du
+  pod (8 s, arrêt propre, données intactes). Pas promis : collecte des métriques du cluster
   ou des conteneurs du projet, alertes (vmalert), haute disponibilité.
 
 ## Ordre de réalisation (WordPress)

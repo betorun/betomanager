@@ -501,7 +501,7 @@ var VictoriaMetrics = Template{
 		{ID: "1.157", Image: VictoriaMetricsImage},
 	},
 	Sizes: []Size{
-		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
+		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "256Mi"}, // ~10 Mi au repos
 		{ID: "medium", CPURequest: "250m", CPULimit: "1000m", Memory: "1Gi"},
 	},
 	// Les séries elles-mêmes : environ 1 octet par point une fois compressé.
@@ -519,12 +519,11 @@ var VictoriaMetrics = Template{
 	},
 }
 
-// VictoriaMetricsImage : image publiée par la CI (workflow app-images.yml) ;
-// vide tant qu'elle n'est pas publiée (hors du catalogue).
-const VictoriaMetricsImage = ""
+// VictoriaMetricsImage : image publiée par la CI (workflow app-images.yml).
+const VictoriaMetricsImage = "ghcr.io/betorun/victoria-metrics:1.157.0-20261204-20f395a"
 
 // Catalog : applications ouvertes.
-var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot, Keycloak, UptimeKuma, Grafana}
+var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot, Keycloak, UptimeKuma, Grafana, VictoriaMetrics}
 
 // TemplateByID : modèle par identifiant.
 func TemplateByID(id string) (Template, bool) {

@@ -646,9 +646,12 @@ func TestVictoriaMetricsTemplate(t *testing.T) {
 	// Quota : le conteneur et son disque, sans compagnon.
 	small, _ := v.Size("")
 	f := v.Footprint(small, "2Gi")
-	assert.Equal(t, domain.Footprint{CPUm: 500, MemoryMi: 512, StorageMi: 2048}, f)
-	_, ok := domain.TemplateByID("victoria-metrics")
-	assert.False(t, ok, "hors catalogue tant que l'image n'est pas publiée")
+	assert.Equal(t, domain.Footprint{CPUm: 500, MemoryMi: 256, StorageMi: 2048}, f)
+	got, ok := domain.TemplateByID("victoria-metrics")
+	require.True(t, ok)
+	ver, _ := got.Version("")
+	assert.Equal(t, domain.VictoriaMetricsImage, ver.Image)
+	assert.NotEmpty(t, ver.Image)
 }
 
 func TestCreateWithoutDatabase(t *testing.T) {
