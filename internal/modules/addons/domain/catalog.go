@@ -78,14 +78,18 @@ type Template struct {
 	Scheme     string `json:"scheme"`
 	User       string `json:"-"`
 	// Variable : variable posée par défaut sur les conteneurs branchés.
-	Variable    string    `json:"variable"`
-	Versions    []Version `json:"versions"` // la recommandée d'abord
-	Modes       []Mode    `json:"modes"`    // le défaut d'abord
-	Disks       []string  `json:"disks"`    // le défaut d'abord
-	DiskPath    string    `json:"-"`
-	RunAsUser   int64     `json:"-"`
-	process     func(mode Mode, memoryBytes int64) Process
-	Recommended string `json:"recommended_version"`
+	Variable  string    `json:"variable"`
+	Versions  []Version `json:"versions"` // la recommandée d'abord
+	Modes     []Mode    `json:"modes"`    // le défaut d'abord
+	Disks     []string  `json:"disks"`    // le défaut d'abord
+	DiskPath  string    `json:"-"`
+	RunAsUser int64     `json:"-"`
+	// StartupTimeout : délai de démarrage toléré en secondes (0 : celui
+	// des conteneurs). Une base qui s'initialise sur un disque neuf, tuée
+	// en route, redémarre sans jamais créer sa base « app ».
+	StartupTimeout int `json:"-"`
+	process        func(mode Mode, memoryBytes int64) Process
+	Recommended    string `json:"recommended_version"`
 	// PasswordAliases : autres variables secrètes du conteneur porteur qui
 	// reçoivent le mot de passe (celles que lit l'image).
 	PasswordAliases []string `json:"-"`
@@ -160,10 +164,14 @@ var MariaDB = Template{
 		{ID: "11.8", Image: "mariadb:11.8.9", Major: 11},
 		{ID: "11.4", Image: "mariadb:11.4.13", Major: 11},
 	},
-	Modes:           []Mode{{ID: "persistent", Persistent: true}},
-	Disks:           []string{"1Gi", "2Gi", "5Gi", "10Gi"},
-	DiskPath:        "/var/lib/mysql",
-	RunAsUser:       999, // utilisateur « mysql » de l'image
+	Modes:     []Mode{{ID: "persistent", Persistent: true}},
+	Disks:     []string{"1Gi", "2Gi", "5Gi", "10Gi"},
+	DiskPath:  "/var/lib/mysql",
+	RunAsUser: 999, // utilisateur « mysql » de l'image
+	// Première initialisation (tables système, fuseaux horaires) : plusieurs
+	// minutes en taille mini (CPU 250m) sur un nœud chargé ; 150 s ne
+	// suffisaient pas (essai k3d du 2026-12-04).
+	StartupTimeout:  600,
 	PasswordAliases: []string{"MARIADB_PASSWORD", "MARIADB_ROOT_PASSWORD"},
 	Backups:         true,
 	Backup: &BackupCommands{

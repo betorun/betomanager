@@ -51,9 +51,11 @@ type Carrier struct {
 	Disk      string
 	DiskPath  string
 	RunAsUser int64
-	Env       map[string]string
-	Secrets   map[string]string
-	Caller    string
+	// StartupTimeout : délai de démarrage toléré en secondes (0 : défaut).
+	StartupTimeout int
+	Env            map[string]string
+	Secrets        map[string]string
+	Caller         string
 	// ManagedBy : marque du conteneur (« addon/redis/<id> ») : ses actions
 	// sensibles ne passent plus que par ce module.
 	ManagedBy string
@@ -189,7 +191,7 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 		ProjectID: projectID, Name: name, Image: version.Image, Port: t.Port,
 		Command: proc.Command, Health: proc.Health,
 		CPURequest: size.CPURequest, CPULimit: size.CPULimit, Memory: size.Memory,
-		DiskPath: t.DiskPath, RunAsUser: t.RunAsUser, Env: proc.Env,
+		DiskPath: t.DiskPath, RunAsUser: t.RunAsUser, StartupTimeout: t.StartupTimeout, Env: proc.Env,
 		Secrets: map[string]string{domain.PasswordVariable: password},
 		Caller:  creator,
 	}

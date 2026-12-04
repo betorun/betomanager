@@ -318,6 +318,7 @@ func TestCreateAndAttach_MariaDB(t *testing.T) {
 	assert.Equal(t, "1Gi", c.Disk, "persistant par défaut, premier disque")
 	assert.Equal(t, "/var/lib/mysql", c.DiskPath)
 	assert.Equal(t, int64(999), c.RunAsUser)
+	assert.Equal(t, 600, c.StartupTimeout, "première initialisation longue : jamais tuée en route")
 	pwd := c.Secrets[domain.PasswordVariable]
 	require.Len(t, pwd, 64)
 	assert.Equal(t, pwd, c.Secrets["MARIADB_PASSWORD"])
