@@ -1,6 +1,6 @@
 # Module `addons`
 
-> Services additionnels d'un projet (ADR [0013](../adr/0013-services-additionnels.md)) : logiciels du catalogue (Redis via Valkey, MariaDB, Meilisearch) installés, surveillés et mis à jour par betorun, joignables seulement depuis les conteneurs du projet. Les bases PostgreSQL restent dans le module [databases](databases.md) ; la console montre les deux sur la page « Services ».
+> Services additionnels d'un projet (ADR [0013](../adr/0013-services-additionnels.md)) : logiciels du catalogue (Redis via Valkey, MariaDB, Meilisearch, NATS) installés, surveillés et mis à jour par betorun, joignables seulement depuis les conteneurs du projet. Les bases PostgreSQL restent dans le module [databases](databases.md) ; la console montre les deux sur la page « Services ».
 
 ## Modèle
 
@@ -10,9 +10,10 @@ Un service = un **conteneur porteur** ordinaire de sorte `service` (Service Kube
   - `redis` → `valkey/valkey` (9.1.4 recommandée, 9.0.8, 8.1.12). Titre « Redis (via Valkey) », logo de Valkey, jamais celui de Redis (marque de Redis Ltd). Usages `persistent` (défaut ; `noeviction`, AOF sur disque ; files de tâches, sessions) ou `cache` (`allkeys-lru`, sans disque) ; `maxmemory` ≈ 80 % de la limite.
   - `mariadb` → `mariadb` (11.8.9 recommandée, 11.4.13 ; LTS), compatible MySQL. Utilisateur `999`, disque `/var/lib/mysql`, base et utilisateur `app`, root joignable seulement par le socket local (`MARIADB_ROOT_HOST=localhost`), `MARIADB_AUTO_UPGRADE=1` (montée de version), cache InnoDB = moitié de la limite, `performance_schema` coupé. Adresse `mysql://app:<mot de passe>@<nom>:3306/app` dans `DATABASE_URL`. Persistant seulement. **Sauvegardé chaque nuit** (voir plus bas).
   - `meilisearch` → `getmeili/meilisearch` (v1.57.0 seule : passer d'une version mineure à l'autre demande une migration des données, pas encore automatisée). Utilisateur `1000`, disque `/meili_data`, `MEILI_ENV=production`, indexation ≈ 60 % de la limite sur 2 fils. Le mot de passe est la clé maîtresse : les conteneurs branchés reçoivent l'adresse `http://<nom>:7700` dans `MEILISEARCH_URL` et la clé dans `MEILISEARCH_KEY` (variable choisie sans `_URL` + `_KEY`). Persistant seulement.
-- Les deux nouveaux modèles ont été essayés sous Docker avec les mêmes réglages (non root, capacités retirées) : démarrage, sonde, authentification, copie et restauration.
+  - `nats` → `ghcr.io/betorun/nats` (2.15, [ADR 0026](../adr/0026-messagerie-nats.md)) : image maison ([docker/apps/nats](../../docker/apps/nats)), binaire officiel sur un Alpine mis à jour, publiée par la CI des images (Trivy, [test-local.sh](../../docker/apps/nats/test-local.sh)). Utilisateur `1000`, disque `/data`. Le script de démarrage écrit la configuration : utilisateur `app` et mot de passe dans un fichier `600` (jamais en argument ni dans l'environnement du serveur), supervision sur `127.0.0.1:8222` seulement (sonde `healthz`, JetStream compris), grappe, passerelles, WebSocket et MQTT fermés. Usages `persistent` (défaut ; JetStream sur disque, flux limités à 90 % du disque) ou `memory` (sans disque, flux sur disque refusés). Flux en mémoire ≈ 25 % de la limite, `GOMEMLIMIT` ≈ 80 %. Adresse `nats://app:<mot de passe>@<nom>:4222` dans `NATS_URL`, lue telle quelle par les clients Go, Python, .NET et Java ; nats.js (Node) prend l'hôte, l'utilisateur et le mot de passe à part : la doc donne les deux lignes qui lisent `NATS_URL` avec `new URL()`. Sauvegarde : lot 2 de l'ADR.
+- MariaDB et Meilisearch ont été essayés sous Docker avec les mêmes réglages (non root, capacités retirées) : démarrage, sonde, authentification, copie et restauration.
 - **Tailles** : `mini` (256 Mi), `small` (512 Mi, défaut), `medium` (1 Gi). `maxmemory` ≈ 80 % de la limite, la mémoire réservée vaut la limite.
-- **Disques** : 1, 2 ou 5 Gi (10 Gi aussi pour MariaDB et Meilisearch) en mode persistant, taille fixe (le stockage `local-path` ne sait pas agrandir ; voir l'ADR).
+- **Disques** : 1, 2 ou 5 Gi (10 Gi aussi pour MariaDB, Meilisearch et NATS) en mode persistant, taille fixe (le stockage `local-path` ne sait pas agrandir ; voir l'ADR).
 - **Mot de passe** : généré par l'API, posé comme variable SECRÈTE `ADDON_PASSWORD` du porteur, et sous les noms que lit l'image (`MARIADB_PASSWORD`, `MARIADB_ROOT_PASSWORD`, `MEILI_MASTER_KEY` : `PasswordAliases`). Jamais en clair dans les arguments (Valkey : `$(ADDON_PASSWORD)`). Il n'est jamais renvoyé : seuls les conteneurs branchés le reçoivent, dans l'adresse de connexion.
 - **Plafond** : `projects.max_addons` (10 par défaut), réglable par le staff : `PATCH /admin/projects/:id/max-addons` (0 à 100, route interne).
 
@@ -74,6 +75,6 @@ betorun addons notify mariadb [--off]                    # « Me prévenir »
 
 ## Assistants (MCP de la CLI, Copilot)
 
-- MCP (`betorun mcp`) : `list_addons`, `create_addon` (`template` redis, mariadb ou meilisearch ; `attach_to` : donne la variable de connexion au conteneur), `attach_addon`.
+- MCP (`betorun mcp`) : `list_addons`, `create_addon` (`template` redis, mariadb, meilisearch ou nats ; `attach_to` : donne la variable de connexion au conteneur), `attach_addon`.
 - Copilot de la console : `list_addons`, `create_addon`, `attach_addon` (dérivés des routes).
 - Suppression et mise à jour restent à la personne.

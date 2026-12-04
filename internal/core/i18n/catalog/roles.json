@@ -520,8 +520,8 @@
   "en": "Restore a service backup (its current data is replaced)"
  },
  {
-  "fr": "Ajouter un service (Redis, MariaDB, Meilisearch…)",
-  "en": "Add a service (Redis, MariaDB, Meilisearch…)"
+  "fr": "Ajouter un service (Redis, MariaDB, Meilisearch, NATS…)",
+  "en": "Add a service (Redis, MariaDB, Meilisearch, NATS…)"
  },
  {
   "fr": "Voir et relâcher les adresses e-mail mises de côté",

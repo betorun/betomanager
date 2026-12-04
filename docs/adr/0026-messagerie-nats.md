@@ -1,6 +1,6 @@
-# ADR 0026 — Messagerie entre services : NATS d'abord, RabbitMQ annoncé
+# ADR 0026 — Messagerie entre services : NATS d'abord, RabbitMQ et Kafka annoncés
 
-Statut : proposé (2026-12-04). Aucun lot réalisé.
+Statut : accepté (2026-12-04). Lot 1 réalisé sur `dev` (voir « État de réalisation »).
 
 ## Contexte
 
@@ -112,15 +112,15 @@ compteurs et même grille. **Aucun nouveau prix.**
   « Je veux un courtier de messages » est ajoutée à `TestCopilotFeatureMap`
   pour vérifier qu'il propose NATS et son prix tiré de la grille.
 
-### 5. RabbitMQ annoncé, Kafka plus tard
+### 5. RabbitMQ et Kafka annoncés
 
 - **RabbitMQ** entre dans `Announced` (« Bientôt », catégorie `messaging`)
   dès le lot 1 : « Me prévenir » mesure la demande. Il sera construit sur le
   même modèle quand elle sera là (version 4.x, files quorum, seuil mémoire
   calé sur la taille, sauvegarde des définitions). L'ouverture de son
   interface d'administration se décidera à ce moment-là.
-- **Kafka** : pas maintenant. Si la demande vient, un Kafka sans ZooKeeper,
-  en service dédié.
+- **Kafka** : annoncé aussi (« Bientôt », « Me prévenir »). Construit si la
+  demande vient : un Kafka sans ZooKeeper, en service dédié.
 
 ## Découpage
 
@@ -157,3 +157,44 @@ compteurs et même grille. **Aucun nouveau prix.**
   fondation, après une tentative de changement de licence.
 - La sonde HTTP ajoutée au modèle servira aux prochains logiciels dont
   l'image n'a pas de shell.
+
+## État de réalisation
+
+### Lot 1 (2026-12-04)
+
+Écarts avec le texte ci-dessus, décidés à l'essai :
+
+- **Image maison** `ghcr.io/betorun/nats` ([docker/apps/nats](../../docker/apps/nats)),
+  et non l'image officielle telle quelle : la variante « alpine » officielle
+  avait 7 failles HIGH corrigées en amont (busybox, openssl), la variante
+  « scratch » aucune mais pas de shell. L'image maison prend le binaire de
+  la variante « scratch » et le pose sur un Alpine mis à jour à chaque
+  construction (reconstruction hebdomadaire de la CI des images, Trivy
+  bloquant). Licence vérifiée : Apache 2.0.
+- **Sonde par commande**, pas de nouveau champ de sonde HTTP : l'image
+  maison a `wget`, la supervision écoute sur `127.0.0.1:8222` seulement
+  (jamais joignable du réseau) et la sonde de vivacité interroge
+  `/healthz?js-enabled-only=true`.
+- **Configuration écrite par le script de démarrage** de l'image
+  (`bisorun-nats`) : mot de passe vérifié (hexadécimal, 32 caractères au
+  moins), écrit dans un fichier `600` puis retiré de l'environnement du
+  serveur ; jamais en argument. Flux sur disque limités à 90 % du disque
+  (calculé au démarrage), refusés en mode `memory`.
+- **Adresse `NATS_URL` complète** (`nats://app:<mot de passe>@<nom>:4222`),
+  essayée avec les clients officiels : Go (nats.go 1.56), Python (nats-py),
+  .NET (NATS.Net 2) et Java (jnats 2.21) la lisent telle quelle. nats.js 3
+  (Node) refuse les identifiants dans l'adresse : plutôt que de séparer
+  l'adresse et le mot de passe pour tous (rangement de Meilisearch), la doc
+  donne à Node les deux lignes qui la lisent avec `new URL()` (essayé).
+- **Kafka annoncé** comme RabbitMQ (« Bientôt », « Me prévenir »), à la
+  demande du propriétaire.
+- Essais de l'image (`test-local.sh`, CI) : refus sans mot de passe ou avec un
+  mot de passe non hexadécimal, utilisateur 1000, aucune capacité, mot de
+  passe absent des arguments et de l'environnement du serveur, limites,
+  supervision fermée au réseau, connexion anonyme et mauvais mot de passe
+  refusés, publication, clé-valeur, flux sur disque gardé après
+  redémarrage, mode mémoire.
+- Le Copilot propose NATS dans le plan de lancement et le diagnostic
+  (port 4222, `NATS_URL`, `NATS_SERVERS`) ; la CLI et son MCP l'acceptent.
+- Reste : logo, catégorie « Messagerie » et guide de branchement côté
+  console (session kweb) ; sauvegardes (lot 2).

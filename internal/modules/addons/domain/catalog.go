@@ -70,7 +70,7 @@ type Template struct {
 	// Logo : clé du logo côté console, celui du logiciel RÉELLEMENT installé.
 	Title string `json:"title"`
 	Logo  string `json:"logo"`
-	// Category : rangement du catalogue (databases, cache, search, apps, monitoring).
+	// Category : rangement du catalogue (databases, cache, search, messaging, apps, monitoring).
 	Category string `json:"category"`
 	// Compatible : protocole repris (« MySQL »), vide sinon.
 	Compatible string `json:"compatible,omitempty"`
@@ -236,8 +236,52 @@ var Meilisearch = Template{
 	},
 }
 
+// NatsImage : image maison (docker/apps/nats) : binaire officiel sur un
+// Alpine mis à jour, configuration écrite au démarrage (mot de passe jamais
+// en argument), supervision sur 127.0.0.1 seulement. Étiquette publiée par
+// la CI (app-images.yml), jamais réécrite.
+const NatsImage = "ghcr.io/betorun/nats:2.15.3-20261204-ee057bb"
+
+// Nats : courtier de messages (ADR 0026). Persistant : JetStream sur le
+// disque (flux, clé-valeur, objets gardés) ; mémoire : rien sur disque,
+// flux en mémoire seulement. Un seul utilisateur « app » en V1.
+var Nats = Template{
+	ID:          "nats",
+	Title:       "NATS",
+	Logo:        "nats",
+	Category:    "messaging",
+	Port:        4222,
+	Scheme:      "nats",
+	User:        "app",
+	Variable:    "NATS_URL",
+	Recommended: "2.15",
+	Versions:    []Version{{ID: "2.15", Image: NatsImage, Major: 2}},
+	Modes:       []Mode{{ID: "persistent", Persistent: true}, {ID: "memory"}},
+	Disks:       []string{"1Gi", "2Gi", "5Gi", "10Gi"},
+	DiskPath:    "/data",
+	RunAsUser:   1000, // utilisateur « nats » de l'image
+	process: func(mode Mode, memoryBytes int64) Process {
+		m := "memory"
+		if mode.Persistent {
+			m = "persistent" // flux sur disque limités à 90 % du disque (script de l'image)
+		}
+		return Process{
+			// Vivacité : serveur et JetStream ; supervision sur 127.0.0.1 seulement.
+			Health: []string{"wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"},
+			Env: map[string]string{
+				"NATS_MODE": m,
+				// Flux en mémoire ≈ 25 % de la limite ; le ramasse-miettes
+				// se resserre à 80 % : NATS refuse une écriture au lieu
+				// d'être tué faute de mémoire.
+				"NATS_MAX_MEMORY_STORE": strconv.FormatInt(memoryBytes/4, 10),
+				"GOMEMLIMIT":            strconv.FormatInt(memoryBytes*8/10, 10),
+			},
+		}
+	},
+}
+
 // Catalog : modèles ouverts, dans l'ordre d'affichage.
-var Catalog = []Template{Redis, MariaDB, Meilisearch}
+var Catalog = []Template{Redis, MariaDB, Meilisearch, Nats}
 
 // Upcoming : service annoncé « Bientôt » ; on peut demander à être prévenu.
 // Quand il entre dans Catalog, il sort d'ici et les demandes reçoivent un
@@ -254,6 +298,9 @@ type Upcoming struct {
 // Announced : services annoncés, dans l'ordre d'affichage.
 var Announced = []Upcoming{
 	{ID: "mysql", Title: "MySQL", Logo: "mysql", Category: "databases"},
+	// Courtiers de messages à venir (ADR 0026) : « Me prévenir » mesure la demande.
+	{ID: "rabbitmq", Title: "RabbitMQ", Logo: "rabbitmq", Category: "messaging"},
+	{ID: "kafka", Title: "Apache Kafka", Logo: "kafka", Category: "messaging"},
 	// Applications en un clic (ADR 0023) à venir : annoncées ici, retirées
 	// à leur ouverture au catalogue des applications (Uptime Kuma et
 	// Grafana : ouverts).

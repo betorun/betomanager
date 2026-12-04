@@ -369,12 +369,69 @@ func TestCreateAndAttach_MeilisearchKeyInSecondVariable(t *testing.T) {
 	assert.Equal(t, pwd, wl.secrets[other]["SEARCH_KEY"])
 }
 
+// NATS (ADR 0026) : configuration écrite par l'image, mot de passe jamais
+// en argument, limites calées sur la taille, adresse complète (Go, Python,
+// .NET et Java la lisent telle quelle).
+func TestCreateAndAttach_Nats(t *testing.T) {
+	s, _, wl, project := newTestService(t, 0)
+	v, err := s.Create(context.Background(), project, domain.CreateAddonRequest{Template: "nats", Name: "events"}, "")
+	require.NoError(t, err)
+	c := wl.deployed[0]
+	assert.Equal(t, domain.NatsImage, c.Image)
+	assert.Equal(t, 4222, c.Port)
+	assert.Empty(t, c.Command, "commande de l'image (script de démarrage)")
+	assert.Equal(t, "1Gi", c.Disk, "persistant par défaut : disque")
+	assert.Equal(t, "/data", c.DiskPath)
+	assert.Equal(t, int64(1000), c.RunAsUser)
+	assert.Equal(t, "persistent", c.Env["NATS_MODE"])
+	assert.Equal(t, "134217728", c.Env["NATS_MAX_MEMORY_STORE"], "25 % de 512 Mio")
+	assert.Equal(t, "429496729", c.Env["GOMEMLIMIT"], "80 % de 512 Mio")
+	assert.Contains(t, strings.Join(c.Health, " "), "http://127.0.0.1:8222/healthz?js-enabled-only=true")
+	pwd := c.Secrets[domain.PasswordVariable]
+	require.Len(t, pwd, 64)
+	for _, part := range append(append([]string{}, c.Command...), c.Health...) {
+		assert.NotContains(t, part, pwd, "jamais de mot de passe en argument")
+	}
+	for k, val := range c.Env {
+		assert.NotContains(t, val, pwd, "mot de passe dans une variable non secrète : %s", k)
+	}
+	assert.Equal(t, "NATS", v.Title)
+	assert.Equal(t, "nats", v.Logo)
+
+	api := uuid.New()
+	res, err := s.Attach(context.Background(), project, uuid.MustParse(v.ID), api, "")
+	require.NoError(t, err)
+	assert.Equal(t, "NATS_URL", res.Variable)
+	assert.Empty(t, res.KeyVariable)
+	assert.Equal(t, "nats://app:"+pwd+"@events:4222", wl.secrets[api]["NATS_URL"])
+
+	_, err = s.Create(context.Background(), project, domain.CreateAddonRequest{Template: "nats", Name: "bus", Mode: "memory", Size: "mini"}, "")
+	require.NoError(t, err)
+	m := wl.deployed[1]
+	assert.Empty(t, m.Disk, "mode mémoire : sans disque")
+	assert.Equal(t, "memory", m.Env["NATS_MODE"])
+	assert.Equal(t, "67108864", m.Env["NATS_MAX_MEMORY_STORE"], "25 % de 256 Mio")
+
+	_, err = s.Create(context.Background(), project, domain.CreateAddonRequest{Template: "nats", Name: "bus2", Mode: "memory", Disk: "1Gi"}, "")
+	assert.ErrorIs(t, err, domain.ErrInvalidDisk, "mode mémoire : pas de disque")
+}
+
+// Courtiers à venir (ADR 0026) : annoncés, « Me prévenir ».
+func TestAnnounced_MessageBrokers(t *testing.T) {
+	for _, id := range []string{"rabbitmq", "kafka"} {
+		u, ok := domain.UpcomingByID(id)
+		require.True(t, ok, id)
+		assert.Equal(t, "messaging", u.Category, id)
+	}
+}
+
 func TestCatalog_ImagesArePinned(t *testing.T) {
 	for _, tpl := range domain.Catalog {
 		require.NotEmpty(t, tpl.Versions, tpl.ID)
 		assert.Equal(t, tpl.Recommended, tpl.Versions[0].ID, "%s : la recommandée d'abord", tpl.ID)
 		for _, ver := range tpl.Versions {
-			assert.Regexp(t, `:v?\d+\.\d+\.\d+$`, ver.Image, "%s : image figée", tpl.ID)
+			// Image officielle (x.y.z) ou maison publiée par la CI (x.y.z-date-commit).
+			assert.Regexp(t, `:v?\d+\.\d+\.\d+(-\d{8}-[0-9a-f]{7})?$`, ver.Image, "%s : image figée", tpl.ID)
 		}
 		_, announced := domain.UpcomingByID(tpl.ID)
 		assert.False(t, announced, "%s : ouvert et encore annoncé", tpl.ID)

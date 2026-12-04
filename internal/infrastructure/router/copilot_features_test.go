@@ -56,6 +56,10 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("supprimer mon application wordpress")
 	assert.Contains(t, out, "action card: delete_app (sensitive")
 
+	// Courtier de messages (ADR 0026) : NATS par le catalogue des Services.
+	out = find("courtier de messages nats")
+	assert.Contains(t, out, "create_addon")
+
 	out = find("reseau ip de sortie")
 	assert.Contains(t, out, "request_egress_ip")
 	assert.Contains(t, out, "/network")

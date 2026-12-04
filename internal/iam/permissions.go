@@ -318,7 +318,7 @@ var catalog = map[Permission]PermissionInfo{
 	StorageObjectsShare:     {Title: "Partager un fichier d'un bucket par un lien à durée limitée", CustomRoles: true},
 	AddonsList:              {Title: "Lister les services d'un projet", CustomRoles: true},
 	AddonsGet:               {Title: "Voir un service", CustomRoles: true},
-	AddonsCreate:            {Title: "Ajouter un service (Redis, MariaDB, Meilisearch…)", CustomRoles: true},
+	AddonsCreate:            {Title: "Ajouter un service (Redis, MariaDB, Meilisearch, NATS…)", CustomRoles: true},
 	AddonsUpdate:            {Title: "Mettre à jour la version d'un service", CustomRoles: true},
 	AddonsDelete:            {Title: "Supprimer un service (ses données sont perdues)", CustomRoles: true, Sensitive: true},
 	AddonsRestore:           {Title: "Restaurer la sauvegarde d'un service (ses données actuelles sont remplacées)", CustomRoles: true, Sensitive: true},

@@ -99,7 +99,7 @@ type AddonPath struct {
 
 type CreateAddonRequest struct {
 	ProjectID string `path:"id" binding:"required" description:"ID du projet"`
-	Template  string `json:"template" binding:"required" description:"Modèle du catalogue : redis, mariadb ou meilisearch"`
+	Template  string `json:"template" binding:"required" description:"Modèle du catalogue : redis, mariadb, meilisearch ou nats"`
 	Name      string `json:"name" binding:"required" description:"Nom du service, aussi son adresse dans le projet (3 à 30 caractères : minuscules, chiffres, tirets)"`
 	Version   string `json:"version" description:"Version (défaut : la recommandée)"`
 	Mode      string `json:"mode" description:"Usage (redis : persistent, par défaut, ou cache ; les autres : persistent seulement)"`
@@ -119,7 +119,7 @@ type AttachRequest struct {
 	ProjectID  string `path:"id" binding:"required" description:"ID du projet"`
 	AddonID    string `path:"addonID" binding:"required" description:"ID du service"`
 	WorkloadID string `json:"workload_id" binding:"required" description:"ID du conteneur qui utilisera le service"`
-	Variable   string `json:"variable" description:"Variable qui reçoit l'adresse de connexion (défaut selon le service : REDIS_URL, DATABASE_URL, MEILISEARCH_URL ; la clé Meilisearch va dans la variable en _KEY)"`
+	Variable   string `json:"variable" description:"Variable qui reçoit l'adresse de connexion (défaut selon le service : REDIS_URL, DATABASE_URL, MEILISEARCH_URL, NATS_URL ; la clé Meilisearch va dans la variable en _KEY)"`
 }
 
 // AttachResponse : le service est branché ; le conteneur est redéployé avec
