@@ -99,6 +99,9 @@ type Template struct {
 	Backup *BackupCommands `json:"-"`
 	// Backups : vrai si le service est sauvegardé chaque nuit.
 	Backups bool `json:"backups"`
+	// MinSize : plus petite taille proposée (vide : toutes). MySQL 9.7 occupe
+	// déjà ≈ 210 Mio au repos : la taille mini ne lui laisse rien.
+	MinSize string `json:"min_size,omitempty"`
 	// KeySuffix : non vide, l'adresse est remise sans identifiants et le mot
 	// de passe va dans une seconde variable (MEILISEARCH_URL →
 	// MEILISEARCH_KEY : voir KeyVariable).
@@ -202,6 +205,75 @@ var MariaDB = Template{
 	},
 }
 
+// MySQLImages : image maison (docker/apps/mysql) : image officielle sans
+// MySQL Shell (inutile, bibliothèques Python en retard de correctifs), gosu
+// recompilé, mises à jour d'Oracle Linux. Étiquettes publiées par la CI
+// (app-images.yml), jamais réécrites.
+const (
+	MySQL97Image = "ghcr.io/betorun/mysql:9.7.4-20261204-7451028"
+	MySQL84Image = "ghcr.io/betorun/mysql:8.4.13-20261204-7451028"
+)
+
+// MySQL : le vrai MySQL (Oracle, GPL), à côté de MariaDB. Base « app »,
+// utilisateur « app » ; root n'est joignable que depuis le conteneur
+// (l'image officielle l'ouvre partout par défaut).
+var MySQL = Template{
+	ID:          "mysql",
+	Title:       "MySQL",
+	Logo:        "mysql",
+	Category:    "databases",
+	Port:        3306,
+	Scheme:      "mysql",
+	User:        "app",
+	Path:        "/app",
+	Variable:    "DATABASE_URL",
+	Recommended: "9.7",
+	// Deux LTS ; le serveur met lui-même le dictionnaire à jour à la montée
+	// 8.4 → 9.7 (essayé : données, procédures et déclencheurs intacts).
+	Versions: []Version{
+		{ID: "9.7", Image: MySQL97Image, Major: 9},
+		{ID: "8.4", Image: MySQL84Image, Major: 8},
+	},
+	Modes:           []Mode{{ID: "persistent", Persistent: true}},
+	Disks:           []string{"1Gi", "2Gi", "5Gi", "10Gi"},
+	DiskPath:        "/var/lib/mysql",
+	RunAsUser:       999, // utilisateur « mysql » de l'image
+	StartupTimeout:  600, // première initialisation longue, comme MariaDB
+	MinSize:         "small",
+	PasswordAliases: []string{"MYSQL_PASSWORD", "MYSQL_ROOT_PASSWORD"},
+	Backups:         true,
+	Backup: &BackupCommands{
+		PasswordEnv: "MYSQL_PWD",
+		Wait:        `i=0; until mysqladmin ping -h "$ADDON_HOST" --silent; do i=$((i+1)); [ "$i" -ge 60 ] && break; sleep 1; done`,
+		// --no-tablespaces : app n'a pas le droit PROCESS. 9.x : politiques
+		// de masquage ignorées (app n'y a pas droit ; option absente en 8.4,
+		// d'où le test sur l'aide, sans tube : pipefail).
+		Dump: `mask=""; case "$(mysqldump --help)" in *--masking-policies*) mask="--skip-masking-policies" ;; esac; ` +
+			`mysqldump -h "$ADDON_HOST" -u app --single-transaction --routines --triggers --events --no-tablespaces ` +
+			`--set-gtid-purged=OFF $mask --add-drop-database --databases app | gzip -c > "$BACKUP_FILE"`,
+		Restore: `gunzip -c "$BACKUP_FILE" | mysql -h "$ADDON_HOST" -u app`,
+	},
+	process: func(_ Mode, memoryBytes int64) Process {
+		return Process{
+			Command: []string{"docker-entrypoint.sh", "mysqld",
+				"--innodb-buffer-pool-size=" + strconv.FormatInt(memoryBytes/2, 10),
+				"--max-connections=100", "--skip-name-resolve", "--performance-schema=OFF",
+				// Pas de réplication : le journal binaire remplirait le disque
+				// (30 jours gardés) et refuserait les déclencheurs et
+				// procédures créés par app (droit SUPER).
+				"--skip-log-bin",
+				// Protocole X (port 33060) : inutile, fermé.
+				"--mysqlx=OFF"},
+			// ping répond même sans identifiants : aucun mot de passe en argument.
+			Health: []string{"mysqladmin", "ping", "-h", "127.0.0.1", "--silent"},
+			Env: map[string]string{
+				"MYSQL_DATABASE": "app", "MYSQL_USER": "app",
+				"MYSQL_ROOT_HOST": "localhost",
+			},
+		}
+	},
+}
+
 // Meilisearch : moteur de recherche. La clé maîtresse est le mot de passe ;
 // les conteneurs branchés reçoivent l'adresse et la clé séparément.
 var Meilisearch = Template{
@@ -281,7 +353,7 @@ var Nats = Template{
 }
 
 // Catalog : modèles ouverts, dans l'ordre d'affichage.
-var Catalog = []Template{Redis, MariaDB, Meilisearch, Nats}
+var Catalog = []Template{Redis, MariaDB, MySQL, Meilisearch, Nats}
 
 // Upcoming : service annoncé « Bientôt » ; on peut demander à être prévenu.
 // Quand il entre dans Catalog, il sort d'ici et les demandes reçoivent un
@@ -297,7 +369,6 @@ type Upcoming struct {
 
 // Announced : services annoncés, dans l'ordre d'affichage.
 var Announced = []Upcoming{
-	{ID: "mysql", Title: "MySQL", Logo: "mysql", Category: "databases"},
 	// Courtiers de messages à venir (ADR 0026) : « Me prévenir » mesure la demande.
 	{ID: "rabbitmq", Title: "RabbitMQ", Logo: "rabbitmq", Category: "messaging"},
 	{ID: "kafka", Title: "Apache Kafka", Logo: "kafka", Category: "messaging"},
@@ -360,6 +431,22 @@ func (t Template) ValidDisk(d string) bool {
 	for _, x := range t.Disks {
 		if x == d {
 			return true
+		}
+	}
+	return false
+}
+
+// SizeAllowed : la taille est proposée pour ce modèle (MinSize compris).
+func (t Template) SizeAllowed(id string) bool {
+	if t.MinSize == "" {
+		return true
+	}
+	for _, s := range Sizes {
+		switch s.ID {
+		case t.MinSize:
+			return true
+		case id:
+			return false // plus petite que MinSize (Sizes va croissant)
 		}
 	}
 	return false

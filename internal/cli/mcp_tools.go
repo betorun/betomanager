@@ -160,22 +160,22 @@ func (e mcpEnv) toolList() []mcp.Tool {
 			InputSchema: schema(`"database":{"type":"string","description":"Source database ID or name"},"name":{"type":"string","description":"Name of the new database"},`+projectProp+
 				`,"target_time":{"type":"string","description":"Instant to restore, RFC 3339 (default: latest)"}`, "database", "name"),
 			Annotations: mcp.Annotations{Title: "Restore a database", OpenWorldHint: true}, Handler: e.restoreDatabase},
-		{Name: "list_addons", Description: "Additional services of a project (Redis via Valkey, MariaDB, Meilisearch, NATS), with their state, address and attached containers.",
+		{Name: "list_addons", Description: "Additional services of a project (Redis via Valkey, MariaDB, MySQL, Meilisearch, NATS), with their state, address and attached containers.",
 			InputSchema: schema(projectProp), Annotations: readOnly("List services"), Handler: e.listAddons},
-		{Name: "create_addon", Title: "Add a service (Redis via Valkey, MariaDB, Meilisearch, NATS)",
+		{Name: "create_addon", Title: "Add a service (Redis via Valkey, MariaDB, MySQL, Meilisearch, NATS)",
 			Description: "Add a catalog service to the project, reachable only from its containers: redis = Valkey (compatible with Redis clients), " +
-				"mariadb (compatible with MySQL clients, database and user app), meilisearch (search engine), nats (message broker: publish/subscribe, request-reply, JetStream streams and key-value). Wait until it runs, and optionally attach it to a container: " +
-				"its connection URL becomes a SECRET variable (REDIS_URL, DATABASE_URL for mariadb, MEILISEARCH_URL plus the key in MEILISEARCH_KEY, NATS_URL for nats) and the container is redeployed. " +
+				"mariadb (compatible with MySQL clients, database and user app), mysql (Oracle MySQL, database and user app), meilisearch (search engine), nats (message broker: publish/subscribe, request-reply, JetStream streams and key-value). Wait until it runs, and optionally attach it to a container: " +
+				"its connection URL becomes a SECRET variable (REDIS_URL, DATABASE_URL for mariadb and mysql, MEILISEARCH_URL plus the key in MEILISEARCH_KEY, NATS_URL for nats) and the container is redeployed. " +
 				"Redis: mode persistent (default, disk; task queues, sessions) or cache (no disk, data lost on restart). NATS: mode persistent (default, streams kept on disk) or memory (no disk, nothing kept on restart). The others are always persistent. The password never appears in the result.",
-			InputSchema: schema(`"template":{"type":"string","enum":["redis","mariadb","meilisearch","nats"],"description":"Catalog service (default redis)"},`+
+			InputSchema: schema(`"template":{"type":"string","enum":["redis","mariadb","mysql","meilisearch","nats"],"description":"Catalog service (default redis)"},`+
 				`"name":{"type":"string","description":"Service name, also its address in the project: 3-30 lowercase letters, digits, hyphens"},`+projectProp+
 				`,"mode":{"type":"string","enum":["persistent","cache","memory"],"description":"Usage (default persistent; cache: redis only; memory: nats only)"}`+
 				`,"size":{"type":"string","enum":["mini","small","medium"],"description":"Size (default small)"}`+
-				`,"disk":{"type":"string","enum":["1Gi","2Gi","5Gi","10Gi"],"description":"Disk in persistent mode (default 1Gi; 10Gi: mariadb, meilisearch and nats only)"}`+
+				`,"disk":{"type":"string","enum":["1Gi","2Gi","5Gi","10Gi"],"description":"Disk in persistent mode (default 1Gi; 10Gi: mariadb, mysql, meilisearch and nats only)"}`+
 				`,"version":{"type":"string","description":"Version (default: the recommended one)"}`+
 				`,"attach_to":{"type":"string","description":"Container ID or name to attach it to (optional)"}`, "name"),
 			Annotations: mcp.Annotations{Title: "Add a service", OpenWorldHint: true}, Handler: e.createAddon},
-		{Name: "attach_addon", Description: "Give a container access to a service: sets its connection URL (password included) as a SECRET variable (by default REDIS_URL for redis, DATABASE_URL for mariadb; meilisearch: MEILISEARCH_URL and the key in MEILISEARCH_KEY; NATS_URL for nats) and redeploys the container.",
+		{Name: "attach_addon", Description: "Give a container access to a service: sets its connection URL (password included) as a SECRET variable (by default REDIS_URL for redis, DATABASE_URL for mariadb and mysql; meilisearch: MEILISEARCH_URL and the key in MEILISEARCH_KEY; NATS_URL for nats) and redeploys the container.",
 			InputSchema: schema(`"addon":{"type":"string","description":"Service ID or name"},"workload":{"type":"string","description":"Container ID or name"},`+projectProp+
 				`,"variable":{"type":"string","description":"Variable name (default depends on the service, e.g. REDIS_URL)"}`, "addon", "workload"),
 			Annotations: mcp.Annotations{Title: "Attach a service", IdempotentHint: true, OpenWorldHint: true}, Handler: e.attachAddon},

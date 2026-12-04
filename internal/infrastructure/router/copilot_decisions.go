@@ -59,7 +59,7 @@ var consoleScreens = map[string]consoleScreen{
 	"/workloads/new":    {"New container, from an image or a GitHub repository", "Nouveau conteneur, depuis une image ou un dépôt GitHub"},
 	"/builds":           {"Builds: images built from Git or an archive", "Builds : images construites depuis Git ou une archive"},
 	"/sites":            {"Static sites: upload, deployments, custom domains", "Sites statiques : envoi, déploiements, domaines"},
-	"/services":         {"Services: managed Postgres databases and add-on services (Redis, MariaDB…)", "Services : bases Postgres gérées et services (Redis, MariaDB…)"},
+	"/services":         {"Services: managed Postgres databases and add-on services (Redis, MariaDB, MySQL, NATS…)", "Services : bases Postgres gérées et services (Redis, MariaDB, MySQL, NATS…)"},
 	"/storage":          {"Object storage: S3 buckets, access keys, file explorer", "Stockage objet : buckets S3, clés d'accès, explorateur de fichiers"},
 	"/network":          {"Network: who can reach whom, internal addresses, dedicated egress IP", "Réseau : qui joint qui, adresses internes, IP de sortie dédiée"},
 	"/registries":       {"Private registries: access to external image registries", "Registres privés : accès aux registres d'images externes"},

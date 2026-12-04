@@ -35,7 +35,7 @@ func apiError(err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, domain.ErrUnknownTemplate), errors.Is(err, domain.ErrInvalidName), errors.Is(err, domain.ErrInvalidVersion),
-		errors.Is(err, domain.ErrInvalidMode), errors.Is(err, domain.ErrInvalidSize), errors.Is(err, domain.ErrInvalidDisk),
+		errors.Is(err, domain.ErrInvalidMode), errors.Is(err, domain.ErrInvalidSize), errors.Is(err, domain.ErrSizeTooSmall), errors.Is(err, domain.ErrInvalidDisk),
 		errors.Is(err, domain.ErrInvalidVariable), errors.Is(err, domain.ErrSelfAttach), errors.Is(err, domain.ErrNotAnnounced):
 		return betoerrors.New(betoerrors.CodeInvalidInput, err.Error())
 	case errors.Is(err, domain.ErrNotFound), errors.Is(err, domain.ErrWorkloadNotFound):

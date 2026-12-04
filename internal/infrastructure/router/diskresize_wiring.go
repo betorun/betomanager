@@ -136,7 +136,7 @@ func addDiskResizeRoutes(app *App) {
 	}
 	addon := security.ProjectChild("id", "addons", "addonID")
 	grp := RootGroup.NewGroup("/projects/:id/addons", "Services").
-		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, Meilisearch, NATS) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.")
+		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, MySQL, Meilisearch, NATS) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.")
 	grp.AddRoute("/:addonID/disk", http.MethodGet, "Agrandissement du disque d'un service : dernière opération et tailles proposées",
 		g.Perm(iam.AddonsGet, addon), tonic.Handler(r.GetAddon, http.StatusOK))
 	grp.AddRoute("/:addonID/disk", http.MethodPost, "Agrandir le disque d'un service (arrêt, copie vérifiée, relance ; en arrière-plan)",

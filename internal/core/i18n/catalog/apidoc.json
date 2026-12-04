@@ -272,20 +272,20 @@
   "en": "Usage (redis: persistent, the default, or cache; the others: persistent only)"
  },
  {
-  "fr": "Modèle du catalogue : redis, mariadb, meilisearch ou nats",
-  "en": "Catalog template: redis, mariadb, meilisearch or nats"
+  "fr": "Modèle du catalogue : redis, mariadb, mysql, meilisearch ou nats",
+  "en": "Catalog template: redis, mariadb, mysql, meilisearch or nats"
  },
  {
-  "fr": "Ajouter un service (Redis via Valkey, MariaDB, Meilisearch, NATS) ; mot de passe généré, jamais renvoyé",
-  "en": "Add a service (Redis via Valkey, MariaDB, Meilisearch, NATS); password generated, never returned"
+  "fr": "Ajouter un service (Redis via Valkey, MariaDB, MySQL, Meilisearch, NATS) ; mot de passe généré, jamais renvoyé",
+  "en": "Add a service (Redis via Valkey, MariaDB, MySQL, Meilisearch, NATS); password generated, never returned"
  },
  {
   "fr": "Ajouter un service (Redis via Valkey, MariaDB, Meilisearch)",
   "en": "Add a service (Redis via Valkey, MariaDB, Meilisearch)"
  },
  {
-  "fr": "Services additionnels (Redis via Valkey, MariaDB, Meilisearch, NATS) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.",
-  "en": "Additional services (Redis via Valkey, MariaDB, Meilisearch, NATS): installed and monitored by Bisorun, reachable only from the project's containers."
+  "fr": "Services additionnels (Redis via Valkey, MariaDB, MySQL, Meilisearch, NATS) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.",
+  "en": "Additional services (Redis via Valkey, MariaDB, MySQL, Meilisearch, NATS): installed and monitored by Bisorun, reachable only from the project's containers."
  },
  {
   "fr": "Relancer une base arrêtée (prête en une minute environ)",

@@ -35,7 +35,7 @@ facturation des ressources. Un courtier y entre comme un modèle de plus.
 ### 1. NATS, nouveau modèle du catalogue des Services
 
 Un modèle `nats` dans `addons/domain/catalog.go`, catégorie `messaging`
-(nouvelle catégorie « Messagerie » du catalogue), logo NATS. Il hérite de tout ce
+(nouvelle catégorie du catalogue, affichée « Files de messages » / « Message queues »), logo NATS. Il hérite de tout ce
 que fait le catalogue : création, branchement, tailles, agrandissement du
 disque, garde-fous, CLI, Copilot. **Aucune nouvelle route.**
 
@@ -103,7 +103,7 @@ compteurs et même grille. **Aucun nouveau prix.**
 
 ### 4. Console, CLI, doc, Copilot
 
-- Carte NATS dans la catégorie « Messagerie » du catalogue ; texte court qui
+- Carte NATS dans la catégorie « Files de messages » du catalogue ; texte court qui
   dit quand choisir NATS plutôt que Redis (via Valkey).
 - `betorun services create nats …` sans changement de la CLI.
 - Guide dans la documentation : se brancher depuis Go, Node, Python, PHP et
@@ -196,5 +196,6 @@ compteurs et même grille. **Aucun nouveau prix.**
   redémarrage, mode mémoire.
 - Le Copilot propose NATS dans le plan de lancement et le diagnostic
   (port 4222, `NATS_URL`, `NATS_SERVERS`) ; la CLI et son MCP l'acceptent.
-- Reste : logo, catégorie « Messagerie » et guide de branchement côté
+- Reste : logo, catégorie « Files de messages » (libellé choisi par le
+  propriétaire, clé `messaging` inchangée) et guide de branchement côté
   console (session kweb) ; sauvegardes (lot 2).

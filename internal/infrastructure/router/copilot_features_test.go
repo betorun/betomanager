@@ -60,6 +60,10 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("courtier de messages nats")
 	assert.Contains(t, out, "create_addon")
 
+	// MySQL (le vrai, à côté de MariaDB) par le catalogue des Services.
+	out = find("ajouter un service mysql")
+	assert.Contains(t, out, "create_addon")
+
 	out = find("reseau ip de sortie")
 	assert.Contains(t, out, "request_egress_ip")
 	assert.Contains(t, out, "/network")

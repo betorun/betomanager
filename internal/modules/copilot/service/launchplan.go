@@ -176,8 +176,8 @@ func parseLaunchArgs(raw json.RawMessage) (*LaunchPlan, repoRef, error) {
 	if in.Addon != nil {
 		a := PlanAddon{Template: strings.TrimSpace(in.Addon.Template), Name: strings.TrimSpace(in.Addon.Name)}
 		switch {
-		case a.Template != "redis" && a.Template != "mariadb" && a.Template != "meilisearch" && a.Template != "nats":
-			return nil, repoRef{}, errors.New(`argument "addon.template": redis, mariadb, meilisearch or nats`)
+		case a.Template != "redis" && a.Template != "mariadb" && a.Template != "mysql" && a.Template != "meilisearch" && a.Template != "nats":
+			return nil, repoRef{}, errors.New(`argument "addon.template": redis, mariadb, mysql, meilisearch or nats`)
 		case !resourceNameRe.MatchString(a.Name):
 			return nil, repoRef{}, errors.New(`argument "addon.name": 3 to 30 lowercase letters, digits and hyphens`)
 		}

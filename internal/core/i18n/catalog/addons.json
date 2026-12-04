@@ -98,5 +98,9 @@
  {
   "fr": "Ce service appartient à une application : gérez-le depuis l'application",
   "en": "this service belongs to an application: manage it from the application"
+ },
+ {
+  "fr": "Ce service demande une taille plus grande : voir min_size dans le catalogue",
+  "en": "this service needs a larger size: see min_size in the catalog"
  }
 ]

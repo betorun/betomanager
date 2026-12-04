@@ -56,7 +56,7 @@ var launchPlanSchema = json.RawMessage(`{"type":"object","additionalProperties":
   "properties":{"name":{"type":"string","description":"Database name: 3 to 30 lowercase letters, digits and hyphens"}}},
  "addon":{"type":"object","additionalProperties":false,"required":["template","name"],
   "description":"Optional service, created first and attached to the container (connection URL as a secret)",
-  "properties":{"template":{"type":"string","enum":["redis","mariadb","meilisearch","nats"]},
+  "properties":{"template":{"type":"string","enum":["redis","mariadb","mysql","meilisearch","nats"]},
    "name":{"type":"string","description":"Service name: 3 to 30 lowercase letters, digits and hyphens"}}},
  "domain":{"type":"object","additionalProperties":false,"required":["hostname"],
   "description":"Optional custom domain for a web container",

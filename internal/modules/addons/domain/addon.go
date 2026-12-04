@@ -40,6 +40,7 @@ var (
 	ErrInvalidVersion   = errors.New("this version is not offered for this service")
 	ErrInvalidMode      = errors.New("this usage mode is not offered for this service")
 	ErrInvalidSize      = errors.New("invalid size: see the sizes of the catalog")
+	ErrSizeTooSmall     = errors.New("this service needs a larger size: see min_size in the catalog")
 	ErrInvalidDisk      = errors.New("invalid disk size: see the disks of the catalog")
 	ErrNameTaken        = errors.New("a container or service with this name already exists in the project")
 	ErrLimitReached     = errors.New("the project has reached its maximum number of services")
@@ -99,7 +100,7 @@ type AddonPath struct {
 
 type CreateAddonRequest struct {
 	ProjectID string `path:"id" binding:"required" description:"ID du projet"`
-	Template  string `json:"template" binding:"required" description:"Modèle du catalogue : redis, mariadb, meilisearch ou nats"`
+	Template  string `json:"template" binding:"required" description:"Modèle du catalogue : redis, mariadb, mysql, meilisearch ou nats"`
 	Name      string `json:"name" binding:"required" description:"Nom du service, aussi son adresse dans le projet (3 à 30 caractères : minuscules, chiffres, tirets)"`
 	Version   string `json:"version" description:"Version (défaut : la recommandée)"`
 	Mode      string `json:"mode" description:"Usage (redis : persistent, par défaut, ou cache ; les autres : persistent seulement)"`

@@ -122,7 +122,7 @@ type Event struct {
 	Count                 int
 }
 
-// Addon : service du projet (Redis, MariaDB, Meilisearch…).
+// Addon : service du projet (Redis, MariaDB, MySQL, Meilisearch…).
 type Addon struct {
 	ID, Name, Template, Status string
 	// Host / Port : adresse dans le projet, telle que l'API la rend.

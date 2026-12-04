@@ -142,6 +142,9 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 	if !ok {
 		return nil, domain.ErrInvalidSize
 	}
+	if !t.SizeAllowed(size.ID) {
+		return nil, domain.ErrSizeTooSmall
+	}
 	disk := strings.TrimSpace(in.Disk)
 	if mode.Persistent {
 		if disk == "" {

@@ -343,6 +343,69 @@ func TestCreateAndAttach_MariaDB(t *testing.T) {
 	assert.Equal(t, "mysql://app:"+pwd+"@shop-db:3306/app", wl.secrets[api]["DATABASE_URL"])
 }
 
+// MySQL : image maison, root local seulement, journal binaire coupé,
+// sauvegardé chaque nuit comme MariaDB.
+func TestCreateAndAttach_MySQL(t *testing.T) {
+	s, _, wl, project := newTestService(t, 0)
+	v, err := s.Create(context.Background(), project, domain.CreateAddonRequest{Template: "mysql", Name: "boutique"}, "")
+	require.NoError(t, err)
+	c := wl.deployed[0]
+	assert.Equal(t, domain.MySQL97Image, c.Image, "9.7 recommandée")
+	assert.Equal(t, "1Gi", c.Disk)
+	assert.Equal(t, "/var/lib/mysql", c.DiskPath)
+	assert.Equal(t, int64(999), c.RunAsUser)
+	assert.Equal(t, 600, c.StartupTimeout)
+	pwd := c.Secrets[domain.PasswordVariable]
+	require.Len(t, pwd, 64)
+	assert.Equal(t, pwd, c.Secrets["MYSQL_PASSWORD"])
+	assert.Equal(t, pwd, c.Secrets["MYSQL_ROOT_PASSWORD"])
+	assert.Equal(t, "app", c.Env["MYSQL_USER"])
+	assert.Equal(t, "app", c.Env["MYSQL_DATABASE"])
+	assert.Equal(t, "localhost", c.Env["MYSQL_ROOT_HOST"], "l'image officielle ouvre root partout par défaut")
+	assert.Contains(t, c.Command, "--skip-log-bin")
+	assert.Contains(t, c.Command, "--innodb-buffer-pool-size=268435456", "moitié des 512 Mi de la taille small")
+	for _, part := range append(append([]string{}, c.Command...), c.Health...) {
+		assert.NotContains(t, part, pwd, "jamais de mot de passe en argument")
+	}
+	for k, val := range c.Env {
+		assert.NotContains(t, val, pwd, "mot de passe dans une variable non secrète : %s", k)
+	}
+	tpl, _ := domain.TemplateByID("mysql")
+	assert.True(t, tpl.Backups && tpl.Backup != nil, "sauvegardé chaque nuit")
+
+	_, err = s.Create(context.Background(), project, domain.CreateAddonRequest{Template: "mysql", Name: "ancienne", Version: "8.4"}, "")
+	require.NoError(t, err)
+	assert.Equal(t, domain.MySQL84Image, wl.deployed[1].Image)
+
+	api := uuid.New()
+	res, err := s.Attach(context.Background(), project, uuid.MustParse(v.ID), api, "")
+	require.NoError(t, err)
+	assert.Equal(t, "DATABASE_URL", res.Variable)
+	assert.Equal(t, "mysql://app:"+pwd+"@boutique:3306/app", wl.secrets[api]["DATABASE_URL"])
+
+	assert.Contains(t, c.Command, "--mysqlx=OFF", "port 33060 fermé")
+
+	_, err = s.Create(context.Background(), project, domain.CreateAddonRequest{Template: "mysql", Name: "petite", Size: "mini"}, "")
+	assert.ErrorIs(t, err, domain.ErrSizeTooSmall, "MySQL : small au moins")
+
+	_, announced := domain.UpcomingByID("mysql")
+	assert.False(t, announced, "MySQL ouvert : plus annoncé")
+}
+
+func TestTemplate_SizeAllowed(t *testing.T) {
+	assert.True(t, domain.Redis.SizeAllowed("mini"), "sans MinSize : toutes")
+	assert.False(t, domain.MySQL.SizeAllowed("mini"))
+	assert.True(t, domain.MySQL.SizeAllowed("small"))
+	assert.True(t, domain.MySQL.SizeAllowed("medium"))
+	for _, tpl := range domain.Catalog {
+		if tpl.MinSize != "" {
+			_, ok := domain.SizeByID(tpl.MinSize)
+			assert.True(t, ok, "%s : MinSize inconnue", tpl.ID)
+		}
+		assert.True(t, tpl.SizeAllowed(domain.DefaultSize), "%s : la taille par défaut doit être permise", tpl.ID)
+	}
+}
+
 func TestCreateAndAttach_MeilisearchKeyInSecondVariable(t *testing.T) {
 	s, _, wl, project := newTestService(t, 0)
 	v, err := s.Create(context.Background(), project, domain.CreateAddonRequest{Template: "meilisearch", Name: "search", Size: "medium"}, "")

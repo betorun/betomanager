@@ -12,7 +12,7 @@ XAF et XOF (jamais « FCFA »), support en français.
 - **Conteneurs** : déploiement d'une image ou depuis GitHub (redéploiement à
   chaque push), web, worker et cron, sur `<nom>-<projet>.apps.bisocloud.com`.
 - **Sites statiques**, **bases PostgreSQL**, **services** (Redis via Valkey,
-  MariaDB, Meilisearch, NATS sur dev), **stockage objet S3**, **registres d'images privés**.
+  MariaDB, Meilisearch ; MySQL et NATS sur dev), **stockage objet S3**, **registres d'images privés**.
 - **Domaines** apportés par le client (preuve TXT).
 - **Projets** : plusieurs par organisation (3 par défaut).
 - **IAM** : rôles, groupes, comptes de service, clés API, fédération OIDC
@@ -40,7 +40,6 @@ XAF et XOF (jamais « FCFA »), support en français.
 Le catalogue des Services affiche ces entrées « Bientôt » ; les inscriptions
 mesurent la demande avant de construire.
 
-- **Bases de données** : MySQL (le vrai MySQL 8, à côté de MariaDB).
 - **Courtiers de messages** : RabbitMQ et Apache Kafka (ADR 0026 ; NATS est
   ouvert).
 - **Applications prêtes à l'emploi** :
