@@ -276,10 +276,6 @@ func TestSetupLink(t *testing.T) {
 }
 
 func TestCreateDolibarr(t *testing.T) {
-	saved := domain.Catalog
-	t.Cleanup(func() { domain.Catalog = saved })
-	domain.Catalog = append(append([]domain.Template{}, saved...), domain.Dolibarr)
-
 	s, _, w, _ := newTestService()
 	v, err := s.Create(context.Background(), uuid.New(), domain.CreateAppRequest{Template: "dolibarr", Name: "gestion"}, "user:1")
 	require.NoError(t, err)

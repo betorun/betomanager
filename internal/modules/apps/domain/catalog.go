@@ -188,7 +188,7 @@ var Dolibarr = Template{
 	Logo:        "dolibarr",
 	Recommended: "23.0",
 	Versions: []Version{
-		{ID: "23.0", Image: "ghcr.io/betorun/dolibarr:23.0.4-php8.4"},
+		{ID: "23.0", Image: "ghcr.io/betorun/dolibarr:23.0.4-php8.4-20261204-eab3187"},
 	},
 	Sizes: []Size{
 		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
@@ -230,11 +230,7 @@ var Dolibarr = Template{
 }
 
 // Catalog : applications ouvertes.
-var Catalog = []Template{WordPress}
-
-// Prepared : modèles prêts mais pas encore ouverts (image à publier puis
-// à essayer sur un cluster).
-var Prepared = []Template{Dolibarr}
+var Catalog = []Template{WordPress, Dolibarr}
 
 // TemplateByID : modèle par identifiant.
 func TemplateByID(id string) (Template, bool) {
