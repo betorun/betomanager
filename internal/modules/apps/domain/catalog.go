@@ -485,6 +485,44 @@ var Grafana = Template{
 // GrafanaImage : image publiée par la CI (workflow app-images.yml).
 const GrafanaImage = "ghcr.io/betorun/grafana:13.3.2-20261204-7bf6d96"
 
+// VictoriaMetrics : notre image (docker/apps/victoria-metrics), base de
+// métriques compatible Prometheus (PromQL, remote_write, import), source
+// de données de Grafana. Aucune base d'application : les séries sont sur le
+// disque. Point d'entrée bisorun-vm en utilisateur 1000 sur 8080
+// (VictoriaMetrics derrière lui sur 127.0.0.1:8428) : authentification
+// Basic obligatoire, identifiants générés dans le conteneur sur
+// /_bisorun/setup (jeton), affichés une fois, régénérables par le même lien.
+var VictoriaMetrics = Template{
+	ID:          "victoria-metrics",
+	Title:       "VictoriaMetrics",
+	Logo:        "victoria-metrics",
+	Recommended: "1.157",
+	Versions: []Version{
+		{ID: "1.157", Image: VictoriaMetricsImage},
+	},
+	Sizes: []Size{
+		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
+		{ID: "medium", CPURequest: "250m", CPULimit: "1000m", Memory: "1Gi"},
+	},
+	// Les séries elles-mêmes : environ 1 octet par point une fois compressé.
+	Disks:          []string{"2Gi", "5Gi", "10Gi", "20Gi"},
+	Port:           8080,
+	DiskPath:       "/storage",
+	RunAsUser:      1000,
+	HealthPath:     "/_bisorun/health",
+	StartupTimeout: 120,
+	SecretNames:    []string{"BISORUN_SETUP_TOKEN"},
+	SetupToken:     "BISORUN_SETUP_TOKEN",
+	SetupPath:      "/_bisorun/setup?bisorun_setup=",
+	wiring: func(w Wiring) (map[string]string, map[string]string) {
+		return map[string]string{}, map[string]string{"BISORUN_SETUP_TOKEN": w.Generated["BISORUN_SETUP_TOKEN"]}
+	},
+}
+
+// VictoriaMetricsImage : image publiée par la CI (workflow app-images.yml) ;
+// vide tant qu'elle n'est pas publiée (hors du catalogue).
+const VictoriaMetricsImage = ""
+
 // Catalog : applications ouvertes.
 var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot, Keycloak, UptimeKuma, Grafana}
 

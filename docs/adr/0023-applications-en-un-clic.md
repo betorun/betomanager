@@ -146,6 +146,7 @@ Le prix estimé est affiché avant la création (grille existante). Une
 | **Keycloak** (Apache 2.0) | web + PostgreSQL géré | Java (1 Gi au moins), une seule instance, premier administrateur choisi par le client |
 | **Uptime Kuma** (MIT) | web + MariaDB + disque | catégorie « Observabilité et supervision » de la console ; Grafana ensuite |
 | **Grafana** (AGPL v3, édition OSS) | web + PostgreSQL géré + disque | serveur recompilé tant que l'officiel porte une faille corrigée ailleurs |
+| **VictoriaMetrics** (Apache 2.0) | web + disque, sans base | base de métriques compatible Prometheus, source de Grafana |
 
 ## Ce qui n'est PAS promis en V1
 
@@ -457,6 +458,39 @@ Le prix estimé est affiché avant la création (grille existante). Une
   Pas promis : traces (tempo, jaeger : à installer par le client),
   greffons d'entreprise, rendu d'images (greffon image-renderer non
   embarqué), haute disponibilité.
+- **VictoriaMetrics (2026-12-04)** : base de métriques de la catégorie
+  « Observabilité et supervision », pour que Grafana ait des données à
+  afficher (décision du propriétaire : VictoriaMetrics plutôt que
+  Prometheus, plus léger, même PromQL ; collecte par envoi d'abord, les
+  métriques des conteneurs du projet viendront avec une conception IAM à
+  part). `docker/apps/victoria-metrics/`, binaire officiel v1.157.0 sur
+  Alpine à jour, utilisateur 1000, disque `/storage`, **aucune base
+  d'application** : le module apps accepte désormais un modèle sans
+  `Database.Template` (pas de base créée, rien à attendre, quota sans
+  compagnon). VictoriaMetrics n'a pas de comptes : le point d'entrée Go
+  `bisorun-vm` le lance sur 127.0.0.1:8428 (ligne de commande prioritaire :
+  `VM_httpListenAddr` du client sans effet) et relaie 8080 derrière une
+  authentification Basic obligatoire (tout fermé avant les identifiants,
+  sauf la sonde). `/_bisorun/setup` (jeton de la console) génère dans le
+  conteneur un mot de passe de 256 bits, affiché une seule fois avec
+  l'adresse publique et les instructions (source Prometheus de Grafana,
+  `remote_write`, import) ; seule son empreinte SHA-256 est sur le disque
+  (0600). Le même lien régénère les identifiants (confirmation exigée,
+  l'ancien mot de passe coupé aussitôt) : contrairement aux pages des
+  autres applications, celle-ci ne se referme pas, la console (éditeurs
+  du projet) gardant la main sur l'accès. Réglages par variables
+  `VM_<drapeau>` que le client ajoute lui-même (rétention par défaut
+  1 mois : `VM_retentionPeriod`). Arrêt propre (SIGTERM transmis). Trivy :
+  aucune faille HIGH ou CRITICAL corrigeable. Essai local
+  (`test-local.sh`, 26 points : non root, 256 Mio, jeton hors de
+  VictoriaMetrics, injoignable en direct, tout fermé avant les
+  identifiants, page par jeton, mot de passe absent du disque, mauvais
+  mot de passe refusé, envoi puis lecture PromQL, réglage
+  `VM_retentionPeriod`, arrêt propre, données intactes après
+  redémarrage, régénération). Modèle `domain.VictoriaMetrics` (small
+  512 Mi, medium 1 Gi, disque 2 à 20 Gi) ; hors catalogue jusqu'à la
+  publication de l'image. Pas promis : collecte des métriques du cluster
+  ou des conteneurs du projet, alertes (vmalert), haute disponibilité.
 
 ## Ordre de réalisation (WordPress)
 
