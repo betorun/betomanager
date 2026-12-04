@@ -1,7 +1,7 @@
 name: Images des applications
 
 # Images des applications en un clic (ADR 0023) et des services maison
-# (NATS, ADR 0026), publiques sur GHCR pour que
+# (NATS, ADR 0026 ; MySQL), publiques sur GHCR pour que
 # les nœuds du cluster les tirent sans identifiants, comme mariadb ou valkey.
 # Étiquette figée : <version de l'application>-<date>-<commit>, jamais
 # réécrite.
@@ -433,3 +433,53 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
           echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  mysql:
+    name: MySQL
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/mysql
+      TRIVY_VERSION: 0.76.2
+      # Versions maintenues du catalogue : la plus récente d'abord.
+      VERSIONS: "9.7.4 8.4.13"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Une image par version : <version de MySQL>-<date>-<commit>.
+      - name: Étiquettes
+        id: tag
+        run: |
+          echo "suffix=$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          for v in $VERSIONS; do
+            docker build --pull --build-arg MYSQL_TAG="$v" -t "${IMAGE}:${v}-${{ steps.tag.outputs.suffix }}" docker/apps/mysql
+          done
+
+      - name: Trivy
+        run: |
+          for v in $VERSIONS; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+              "${IMAGE}:${v}-${{ steps.tag.outputs.suffix }}"
+          done
+
+      - name: Essais (refus, root local seulement, sauvegarde et restauration, montée 8.4 → 9.7)
+        run: |
+          set -- $VERSIONS
+          docker/apps/mysql/test-local.sh "${IMAGE}:$1-${{ steps.tag.outputs.suffix }}" "${IMAGE}:$2-${{ steps.tag.outputs.suffix }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for v in $VERSIONS; do
+            docker push "${IMAGE}:${v}-${{ steps.tag.outputs.suffix }}"
+            echo "Publié : ${IMAGE}:${v}-${{ steps.tag.outputs.suffix }}" >> "$GITHUB_STEP_SUMMARY"
+          done
