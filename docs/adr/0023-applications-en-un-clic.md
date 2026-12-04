@@ -214,6 +214,26 @@ Le prix estimé est affiché avant la création (grille existante). Une
   de WordPress sur un disque `local-path` (racine à root), attente du site
   par le cron, sauvegarde nocturne des services lancée par l'API (dans le
   worker, l'envoi du Job tombait en 404 : défaut antérieur, prod comprise).
+- **Dolibarr (préparé, 2026-12-04)** : image `docker/apps/dolibarr`,
+  dérivée de `dolibarr/dolibarr` (23.0.4) : Apache sur 8080 en www-data,
+  code à root en lecture seule, disque sur `/var/www/documents` (documents,
+  modules externes via le lien `/var/www/html/custom`, configuration
+  `.bisorun/conf.php` via le lien `/var/www/html/conf/conf.php`). Pas
+  d'installation automatique de l'image officielle (mot de passe admin en
+  md5, root requis) : c'est l'**assistant de Dolibarr** qui installe, avec
+  la base imposée et non modifiable (`install.forced.php`, aucun mot de
+  passe de base dans la page) ; le client n'y choisit que son compte
+  administrateur (hachage `password_hash`). Assistant fermé sans le jeton
+  de la console (Apache), puis pour de bon par `install.lock`. Cron :
+  `/_bisorun/cron` (réseau privé et clé `BISORUN_CRON_TOKEN` lue sur
+  l'entrée standard par curl) lance `cron_run_jobs_by_url.php` avec la clé
+  `CRON_KEY` de Dolibarr et le premier administrateur actif. Trivy : clés
+  d'exemple de `stripe.php` écartées ; manifestes composer ramenés aux
+  paquets présents (dépendances de développement listées mais absentes).
+  Essai local (`test-local.sh`, 21 points) : assistant, jeton, connexion,
+  cron, redémarrage. Ouverture au catalogue après publication de l'image
+  et essai sur k3d. Mise à jour de version (upgrade de Dolibarr) : à faire
+  avec l'étape 4.
 - **Quota** : un projet par défaut a 10 Gi de stockage ; un WordPress en
   prend 7 (fichiers 5 Gi, base 2 Gi) : un seul par projet. À trancher.
 

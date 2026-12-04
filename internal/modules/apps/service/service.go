@@ -223,6 +223,7 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 			// Le réseau d'un pod neuf s'ouvre après quelques secondes : le
 			// cron attend le site avant de l'appeler.
 			WaitFor:    []string{name + ":80"},
+			Secrets:    cronSecrets(t, generated),
 			CPURequest: "20m", CPULimit: "200m", Memory: "64Mi", ManagedBy: owner, Caller: creator,
 		})
 		if err != nil {
@@ -239,6 +240,18 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 	}
 	v := s.view(*app, nil)
 	return &v, nil
+}
+
+// cronSecrets : variables secrètes données au cron (nil : aucune).
+func cronSecrets(t domain.Template, generated map[string]string) map[string]string {
+	if len(t.CronSecretNames) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(t.CronSecretNames))
+	for _, k := range t.CronSecretNames {
+		out[k] = generated[k]
+	}
+	return out
 }
 
 func (s *Service) undoWorkload(id uuid.UUID) func(context.Context) {

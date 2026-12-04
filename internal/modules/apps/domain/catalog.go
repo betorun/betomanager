@@ -54,6 +54,9 @@ type Template struct {
 	// Cron : tâche planifiée (horaire, commande selon le nom du conteneur web).
 	CronSchedule string                    `json:"-"`
 	cronCommand  func(web string) []string `json:"-"`
+	// CronSecretNames : variables secrètes générées données aussi au cron
+	// (clé qui l'authentifie auprès du site).
+	CronSecretNames []string `json:"-"`
 	// wiring : variables du conteneur web (non secrètes, puis secrètes).
 	wiring func(w Wiring) (env, secrets map[string]string) `json:"-"`
 	// SecretNames : variables secrètes générées (clés de salage…).
@@ -175,8 +178,63 @@ var WordPress = Template{
 	},
 }
 
+// Dolibarr : notre image (docker/apps/dolibarr) : Apache sur 8080 en
+// www-data (33), code en lecture seule, configuration et documents sur le
+// disque. L'assistant d'installation de Dolibarr trouve la base imposée ;
+// le client n'y choisit que son compte administrateur.
+var Dolibarr = Template{
+	ID:          "dolibarr",
+	Title:       "Dolibarr",
+	Logo:        "dolibarr",
+	Recommended: "23.0",
+	Versions: []Version{
+		{ID: "23.0", Image: "ghcr.io/betorun/dolibarr:23.0.4-php8.4"},
+	},
+	Sizes: []Size{
+		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
+		{ID: "medium", CPURequest: "200m", CPULimit: "1000m", Memory: "1Gi"},
+	},
+	Disks:          []string{"5Gi", "10Gi", "20Gi"},
+	Port:           8080,
+	DiskPath:       "/var/www/documents",
+	RunAsUser:      33,
+	HealthPath:     "/_bisorun/health",
+	StartupTimeout: 120,
+	Database:       Database{Template: "mariadb", Size: "mini", Disk: "2Gi", Port: 3306, User: "app", Name: "app"},
+	// Toutes les 5 minutes, par le réseau du projet : /_bisorun/cron lance
+	// les tâches planifiées de Dolibarr. La clé passe par l'entrée standard
+	// (ni dans la commande ni dans l'adresse).
+	CronSchedule: "*/5 * * * *",
+	cronCommand: func(web string) []string {
+		return []string{"sh", "-c", `printf 'X-Bisorun-Cron: %s\n' "$BISORUN_CRON_TOKEN" | ` +
+			"curl -fsS -m 240 --retry 3 --retry-connrefused --retry-delay 5 -o /dev/null -H @- http://" + web + "/_bisorun/cron"}
+	},
+	CronSecretNames: []string{"BISORUN_CRON_TOKEN"},
+	SecretNames:     []string{"DOLI_INSTANCE_UNIQUE_ID", "BISORUN_SETUP_TOKEN", "BISORUN_CRON_TOKEN"},
+	SetupToken:      "BISORUN_SETUP_TOKEN",
+	SetupPath:       "/install/?bisorun_setup=",
+	wiring: func(w Wiring) (map[string]string, map[string]string) {
+		host, port, _ := strings.Cut(w.DatabaseHost, ":")
+		env := map[string]string{
+			"DOLI_DB_HOST": host,
+			"DOLI_DB_PORT": port,
+			"DOLI_DB_NAME": w.DatabaseName,
+			"DOLI_DB_USER": w.DatabaseUser,
+		}
+		secrets := map[string]string{"DOLI_DB_PASSWORD": w.DatabasePassword}
+		for _, k := range []string{"DOLI_INSTANCE_UNIQUE_ID", "BISORUN_SETUP_TOKEN", "BISORUN_CRON_TOKEN"} {
+			secrets[k] = w.Generated[k]
+		}
+		return env, secrets
+	},
+}
+
 // Catalog : applications ouvertes.
 var Catalog = []Template{WordPress}
+
+// Prepared : modèles prêts mais pas encore ouverts (image à publier puis
+// à essayer sur un cluster).
+var Prepared = []Template{Dolibarr}
 
 // TemplateByID : modèle par identifiant.
 func TemplateByID(id string) (Template, bool) {

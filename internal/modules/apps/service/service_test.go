@@ -274,3 +274,53 @@ func TestSetupLink(t *testing.T) {
 	_, err = s.SetupLink(context.Background(), uuid.New(), uuid.MustParse(v.ID))
 	assert.ErrorIs(t, err, domain.ErrNotFound)
 }
+
+func TestCreateDolibarr(t *testing.T) {
+	saved := domain.Catalog
+	t.Cleanup(func() { domain.Catalog = saved })
+	domain.Catalog = append(append([]domain.Template{}, saved...), domain.Dolibarr)
+
+	s, _, w, _ := newTestService()
+	v, err := s.Create(context.Background(), uuid.New(), domain.CreateAppRequest{Template: "dolibarr", Name: "gestion"}, "user:1")
+	require.NoError(t, err)
+	assert.Equal(t, "23.0", v.Version)
+
+	var web, cron Container
+	for _, c := range w.deployed {
+		switch c.Kind {
+		case "web":
+			web = c
+		case "cron":
+			cron = c
+		}
+	}
+	assert.Equal(t, "/var/www/documents", web.DiskPath)
+	assert.Equal(t, int64(33), web.RunAsUser)
+	assert.Equal(t, "gestion-db", web.Env["DOLI_DB_HOST"])
+	assert.Equal(t, "3306", web.Env["DOLI_DB_PORT"])
+	assert.Equal(t, "pw-gestion-db", web.Secrets["DOLI_DB_PASSWORD"])
+	for _, k := range []string{"DOLI_INSTANCE_UNIQUE_ID", "BISORUN_SETUP_TOKEN", "BISORUN_CRON_TOKEN"} {
+		assert.Len(t, web.Secrets[k], 64, k)
+		assert.NotContains(t, web.Env, k)
+	}
+
+	// Le cron reçoit sa seule clé, la même que le site, jamais dans la commande.
+	assert.Equal(t, map[string]string{"BISORUN_CRON_TOKEN": web.Secrets["BISORUN_CRON_TOKEN"]}, cron.Secrets)
+	cmd := strings.Join(cron.Command, " ")
+	assert.Contains(t, cmd, "http://gestion/_bisorun/cron")
+	assert.Contains(t, cmd, "$BISORUN_CRON_TOKEN")
+	assert.NotContains(t, cmd, web.Secrets["BISORUN_CRON_TOKEN"])
+	assert.Empty(t, cron.Env)
+}
+
+// Le cron de WordPress n'a besoin d'aucun secret.
+func TestWordPressCronHasNoSecret(t *testing.T) {
+	s, _, w, _ := newTestService()
+	_, err := s.Create(context.Background(), uuid.New(), domain.CreateAppRequest{Template: "wordpress", Name: "blog"}, "u")
+	require.NoError(t, err)
+	for _, c := range w.deployed {
+		if c.Kind == "cron" {
+			assert.Nil(t, c.Secrets)
+		}
+	}
+}
