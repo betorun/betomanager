@@ -234,8 +234,11 @@ Le prix estimé est affiché avant la création (grille existante). Une
   cron, redémarrage. Essai k3d : containerd monte un dossier à root sur
   chaque VOLUME déclaré par l'image officielle (`/var/www/html/custom`,
   donc sur le disque à travers le lien) : modules externes impossibles.
-  Image désormais aplatie (`FROM scratch` + copie), sans VOLUME. Ouverture
-  au catalogue après publication de cette image. Mise à jour de version (upgrade de Dolibarr) : à faire
+  Image désormais aplatie (`FROM scratch` + copie), sans VOLUME.
+  **Ouvert au catalogue** avec `dolibarr:23.0.4-php8.4-20261204-eab3187`
+  (retiré de « Bientôt » : les inscrits sont prévenus). Essai k3d :
+  création par l'API, assistant en https derrière Traefik (403 sans jeton),
+  connexion, cron de la plateforme, redémarrage du pod, modules externes. Mise à jour de version (upgrade de Dolibarr) : à faire
   avec l'étape 4.
 - **Quota** : un projet par défaut a 10 Gi de stockage ; un WordPress en
   prend 7 (fichiers 5 Gi, base 2 Gi) : un seul par projet. À trancher.
