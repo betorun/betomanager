@@ -55,7 +55,7 @@ func (a *App) addonBackups() *addonsSvc.BackupConfig {
 	}
 }
 
-// addonBackupService : passage nocturne (worker).
+// addonBackupService : passage nocturne (processus de l'API, qui reçoit les copies).
 func (a *App) addonBackupService() *addonsSvc.Service {
 	s := &addonsSvc.Service{Repo: &addonsRepo.GormRepository{DB: a.DB}, Projects: a.Repos.Project,
 		Logger: a.Logger.With("component", "addon-backups"), Backups: a.addonBackups(), Spawner: a.spawner()}

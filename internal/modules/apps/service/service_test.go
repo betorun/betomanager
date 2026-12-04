@@ -171,6 +171,7 @@ func TestCreateWordPress(t *testing.T) {
 	assert.Equal(t, "*/5 * * * *", cron.Schedule)
 	assert.Contains(t, strings.Join(cron.Command, " "), "http://blog/wp-cron.php")
 	assert.Empty(t, cron.Disk, "le cron ne monte pas le disque")
+	assert.Equal(t, []string{"blog:80"}, cron.WaitFor, "le cron attend le site")
 
 	got, err := s.Get(context.Background(), p, uuid.MustParse(v.ID))
 	require.NoError(t, err)

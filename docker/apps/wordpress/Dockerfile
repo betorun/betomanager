@@ -31,9 +31,12 @@ RUN set -eux; \
 COPY apache-bisorun.conf /etc/apache2/conf-available/zz-bisorun.conf
 COPY php-bisorun.ini /usr/local/etc/php/conf.d/zz-bisorun.ini
 COPY health.txt /usr/local/share/bisorun/health.txt
+COPY --chmod=0755 bisorun-entrypoint.sh /usr/local/bin/bisorun-entrypoint.sh
 RUN a2enconf zz-bisorun
 
 USER www-data
 EXPOSE 8080
+ENTRYPOINT ["bisorun-entrypoint.sh"]
+CMD ["apache2-foreground"]
 LABEL org.opencontainers.image.title="bisorun-wordpress" \
       org.opencontainers.image.description="WordPress pour Bisorun : Apache sur 8080, non root, wp-cli"

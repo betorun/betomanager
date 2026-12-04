@@ -218,6 +218,9 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 		cron, err := s.Workloads.Deploy(ctx, Container{
 			ProjectID: projectID, Name: cronName(name), Kind: "cron", Image: version.Image,
 			Command: t.CronCommand(name), Schedule: t.CronSchedule,
+			// Le réseau d'un pod neuf s'ouvre après quelques secondes : le
+			// cron attend le site avant de l'appeler.
+			WaitFor:    []string{name + ":80"},
 			CPURequest: "20m", CPULimit: "200m", Memory: "64Mi", ManagedBy: owner, Caller: creator,
 		})
 		if err != nil {

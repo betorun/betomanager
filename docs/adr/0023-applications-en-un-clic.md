@@ -204,9 +204,18 @@ Le prix estimé est affiché avant la création (grille existante). Une
   variables secrètes ; un échec en route défait ce qui a été créé. La base
   d'une application ne se supprime ni ne change de version par la page
   Services (409). Copilot : `list_app_templates`, `list_apps`, `get_app`,
-  création en carte d'action, suppression en carte sensible. Essai local :
-  routes, droits, validation et quota ; pas de cluster local pour lancer
-  les pods.
+  création en carte d'action, suppression en carte sensible.
+- **Essai sur k3d (2026-12-04)** : deux WordPress créés par l'API ;
+  installation, https par l'ingress, envoi d'image, extension, redémarrage
+  du pod (tout conservé), cron qui exécute les tâches de WordPress,
+  sauvegardes manuelle et nocturne de la base, refus (409) de changer
+  l'image du web ou la version de la base hors de l'application,
+  suppression soumise à la double authentification. Corrections : copie
+  de WordPress sur un disque `local-path` (racine à root), attente du site
+  par le cron, sauvegarde nocturne des services lancée par l'API (dans le
+  worker, l'envoi du Job tombait en 404 : défaut antérieur, prod comprise).
+- **Quota** : un projet par défaut a 10 Gi de stockage ; un WordPress en
+  prend 7 (fichiers 5 Gi, base 2 Gi) : un seul par projet. À trancher.
 
 ## Ordre de réalisation (WordPress)
 
