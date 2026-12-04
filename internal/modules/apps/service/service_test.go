@@ -56,6 +56,8 @@ func (r *fakeRepo) Count(ctx context.Context, p uuid.UUID) (int64, error) {
 func (r *fakeRepo) Delete(_ context.Context, id uuid.UUID) error { delete(r.apps, id); return nil }
 
 type fakeWorkloads struct {
+	// room : place libre (nil : illimitée).
+	room     *domain.Footprint
 	deployed map[uuid.UUID]Container
 	names    map[string]bool
 	failKind string
@@ -90,6 +92,12 @@ func (w *fakeWorkloads) States(_ context.Context, _ uuid.UUID) (map[uuid.UUID]Co
 }
 func (w *fakeWorkloads) Secret(_ context.Context, id uuid.UUID, name string) (string, error) {
 	return w.deployed[id].Secrets[name], nil
+}
+func (w *fakeWorkloads) Room(context.Context, uuid.UUID) (domain.Footprint, error) {
+	if w.room == nil {
+		return domain.Footprint{CPUm: 1 << 40, MemoryMi: 1 << 40, StorageMi: 1 << 40}, nil
+	}
+	return *w.room, nil
 }
 func (w *fakeWorkloads) PublicURL(_ context.Context, _ uuid.UUID, name string) (string, error) {
 	return "https://" + name + ".apps.example", nil
@@ -492,4 +500,50 @@ func TestChatwootInCatalog(t *testing.T) {
 	v, _ := c.Version("")
 	assert.Equal(t, domain.ChatwootImage, v.Image)
 	require.NotNil(t, c.Cache)
+}
+
+func TestCreateChecksRoomFirst(t *testing.T) {
+	saved := domain.Catalog
+	c := domain.Chatwoot
+	c.Versions = []domain.Version{{ID: "4.20", Image: "ghcr.io/betorun/chatwoot:test"}}
+	domain.Catalog = append(append([]domain.Template{}, saved...), c)
+	t.Cleanup(func() { domain.Catalog = saved })
+
+	s, repo, w, d := newTestService()
+	// Projet par défaut où tourne déjà un Odoo (1 000 m) : 1 000 m libres.
+	w.room = &domain.Footprint{CPUm: 1000, MemoryMi: 3072, StorageMi: 6144}
+	_, err := s.Create(context.Background(), uuid.New(), domain.CreateAppRequest{Template: "chatwoot", Name: "support"}, "user:1")
+	assert.ErrorIs(t, err, domain.ErrNoCPU)
+	assert.Empty(t, d.created, "rien créé avant le contrôle")
+	assert.Empty(t, w.deployed)
+	assert.Empty(t, repo.apps)
+
+	// Assez de CPU, disque trop grand.
+	w.room = &domain.Footprint{CPUm: 4000, MemoryMi: 8192, StorageMi: 2048}
+	_, err = s.Create(context.Background(), uuid.New(), domain.CreateAppRequest{Template: "chatwoot", Name: "support", Disk: "5Gi"}, "user:1")
+	assert.ErrorIs(t, err, domain.ErrNoStorage)
+
+	// La liste donne la place libre à la console.
+	list, err := s.List(context.Background(), uuid.New())
+	require.NoError(t, err)
+	require.NotNil(t, list.Room)
+	assert.Equal(t, int64(4000), list.Room.CPUm)
+}
+
+func TestCatalogNeeds(t *testing.T) {
+	s, _, _, _ := newTestService()
+	for _, tpl := range s.Catalog() {
+		for _, sz := range tpl.Sizes {
+			require.NotNil(t, sz.Need, tpl.ID)
+		}
+	}
+	wp, _ := domain.TemplateByID("wordpress")
+	small, _ := wp.Size("small")
+	// Site 500 m + MariaDB 250 m + cron 200 m ; 512 + 256 + 64 Mi ; 2 Gi + 1 Gi.
+	assert.Equal(t, domain.Footprint{CPUm: 950, MemoryMi: 832, StorageMi: 3072}, wp.Footprint(small, "2Gi"))
+	cw := domain.Chatwoot
+	cs, _ := cw.Size("small")
+	// Site 1 500 m + Valkey 250 m ; base gérée hors quota.
+	assert.Equal(t, domain.Footprint{CPUm: 1750, MemoryMi: 1792, StorageMi: 3072}, cw.Footprint(cs, "2Gi"))
+	assert.Nil(t, domain.Catalog[0].Sizes[0].Need, "le catalogue du code n'est pas modifié")
 }

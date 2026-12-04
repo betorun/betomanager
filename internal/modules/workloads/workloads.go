@@ -45,6 +45,10 @@ type IWorkloadController interface {
 
 type WorkloadController struct {
 	WorkloadService service.IWorkloadService
+	// ProtectedVariables : pour un conteneur géré (managed_by), les noms de
+	// variables posés par son module ; ok faux : variables verrouillées.
+	// nil : tout conteneur géré est verrouillé.
+	ProtectedVariables func(managedBy, kind string) (names map[string]bool, ok bool)
 }
 
 func NewWorkloadHandler(svc service.IWorkloadService) *WorkloadController {
@@ -237,10 +241,45 @@ func (h *WorkloadController) PatchVariables(c *gin.Context, in *PatchVariablesPa
 	if err != nil {
 		return nil, betoerrors.New(betoerrors.CodeNotFound, "workload not found")
 	}
-	if err := h.ensureNotManaged(c, id); err != nil {
+	w, err := h.WorkloadService.Get(c.Request.Context(), id)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.variablesOpen(w, in.PatchVariablesRequest); err != nil {
 		return nil, err
 	}
 	return h.WorkloadService.PatchVariables(c.Request.Context(), id, in.PatchVariablesRequest)
+}
+
+// variablesOpen : un conteneur ordinaire accepte toute modification. Celui
+// d'une application (ADR 0023) accepte les variables du client (SMTP…), pas
+// celles posées par l'application ; les autres conteneurs gérés (porteurs
+// d'un service) restent verrouillés.
+func (h *WorkloadController) variablesOpen(w *domain.Workload, req domain.PatchVariablesRequest) error {
+	if w.ManagedBy == "" {
+		return nil
+	}
+	if h.ProtectedVariables == nil {
+		return domain.ErrManaged
+	}
+	protected, ok := h.ProtectedVariables(w.ManagedBy, kindOf(w))
+	if !ok {
+		return domain.ErrManaged
+	}
+	names := make([]string, 0, len(req.Env)+len(req.Secrets)+len(req.Unset))
+	for k := range req.Env {
+		names = append(names, k)
+	}
+	for k := range req.Secrets {
+		names = append(names, k)
+	}
+	names = append(names, req.Unset...)
+	for _, n := range names {
+		if protected[n] {
+			return domain.ErrProtectedVariable
+		}
+	}
+	return nil
 }
 
 func (h *WorkloadController) GetWorkload(c *gin.Context, in *WorkloadIDRequest) (*domain.Workload, error) {
@@ -388,4 +427,12 @@ func (h *WorkloadController) GetWorkloadMetrics(c *gin.Context, in *WorkloadIDRe
 		return nil, betoerrors.New(betoerrors.CodeInvalidInput, "invalid workload id")
 	}
 	return h.WorkloadService.Metrics(c.Request.Context(), id)
+}
+
+// kindOf : sorte enregistrée (vide : conteneur antérieur, donc web).
+func kindOf(w *domain.Workload) string {
+	if w.Kind == "" {
+		return domain.KindWeb
+	}
+	return w.Kind
 }

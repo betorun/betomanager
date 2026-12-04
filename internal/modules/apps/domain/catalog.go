@@ -21,6 +21,10 @@ type Size struct {
 	Memory     string `json:"memory"`
 	// Hint : pour qui (« WooCommerce »), vide sinon.
 	Hint string `json:"hint,omitempty"`
+	// Need : besoin total dans le quota du projet (site, base du catalogue,
+	// Valkey, tâche planifiée ; hors disque des fichiers). Rempli pour le
+	// catalogue servi.
+	Need *Footprint `json:"need,omitempty"`
 }
 
 // Database : service de base créé avec l'application (modèle du module

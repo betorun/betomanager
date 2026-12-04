@@ -34,5 +34,17 @@
  {
   "fr": "Cette application n'a pas de page d'installation",
   "en": "this application has no installation page"
+ },
+ {
+  "fr": "Le projet n'a plus assez de CPU pour cette application : choisissez une taille plus petite, augmentez le quota du projet ou utilisez un autre projet",
+  "en": "the project does not have enough CPU left for this application: choose a smaller size, raise the project quota or use another project"
+ },
+ {
+  "fr": "Le projet n'a plus assez de mémoire pour cette application : choisissez une taille plus petite, augmentez le quota du projet ou utilisez un autre projet",
+  "en": "the project does not have enough memory left for this application: choose a smaller size, raise the project quota or use another project"
+ },
+ {
+  "fr": "Le projet n'a plus assez de stockage pour cette application : choisissez un disque plus petit, augmentez le quota du projet ou utilisez un autre projet",
+  "en": "the project does not have enough storage left for this application: choose a smaller disk, raise the project quota or use another project"
  }
 ]

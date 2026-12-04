@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"math"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -30,7 +31,7 @@ import (
 func (a *App) newAppsController(addons *addonsSvc.Service, managed *databasesSvc.Service) *apps.Controller {
 	s := &appsSvc.Service{Repo: &appsRepo.GormRepository{DB: a.DB}, Projects: a.Repos.Project, Logger: a.Logger}
 	if a.Services != nil && a.Services.Workload != nil && a.Variables != nil && addons != nil && addons.Workloads != nil {
-		s.Workloads = &appWorkloads{svc: a.Services.Workload, vars: a.Variables}
+		s.Workloads = &appWorkloads{svc: a.Services.Workload, vars: a.Variables, usage: a.Repos.Workload, projects: a.Repos.Project}
 		s.Databases = &appDatabases{addons: addons, vars: a.Variables, managed: managed}
 	}
 	return apps.NewController(s)
@@ -39,8 +40,31 @@ func (a *App) newAppsController(addons *addonsSvc.Service, managed *databasesSvc
 // appWorkloads : conteneurs d'une application, par le même chemin que la
 // console (quotas, variables chiffrées, saga de déploiement).
 type appWorkloads struct {
-	svc  workloadsSvc.IWorkloadService
-	vars workloadsRepo.VariableStore
+	svc      workloadsSvc.IWorkloadService
+	vars     workloadsRepo.VariableStore
+	usage    workloadsRepo.WorkloadRepository
+	projects appsSvc.Projects
+}
+
+// Room : limites du projet moins ce que ses conteneurs comptent déjà (même
+// calcul que le contrôle de quota du déploiement).
+func (w *appWorkloads) Room(ctx context.Context, projectID uuid.UUID) (appsDomain.Footprint, error) {
+	if w.usage == nil || w.projects == nil {
+		return appsDomain.Footprint{CPUm: math.MaxInt64, MemoryMi: math.MaxInt64, StorageMi: math.MaxInt64}, nil
+	}
+	cpu, mem, storage, err := w.usage.GetTotalUsageByProject(ctx, projectID)
+	if err != nil {
+		return appsDomain.Footprint{}, err
+	}
+	p, err := w.projects.GetProjectByID(ctx, projectID.String())
+	if err != nil {
+		return appsDomain.Footprint{}, err
+	}
+	return appsDomain.Footprint{
+		CPUm:      appsDomain.MilliCPU(p.CpuLimit) - cpu,
+		MemoryMi:  appsDomain.Mebi(p.MemoryLimit) - mem,
+		StorageMi: appsDomain.Mebi(p.StorageLimit) - storage,
+	}, nil
 }
 
 // PublicURL : adresse https automatique du futur conteneur web.

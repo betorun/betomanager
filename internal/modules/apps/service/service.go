@@ -105,6 +105,8 @@ type Workloads interface {
 	Secret(ctx context.Context, id uuid.UUID, name string) (string, error)
 	// PublicURL : adresse https qu'aura le conteneur web <name> ("" : aucune).
 	PublicURL(ctx context.Context, projectID uuid.UUID, name string) (string, error)
+	// Room : place libre dans les quotas du projet (limites moins usage).
+	Room(ctx context.Context, projectID uuid.UUID) (domain.Footprint, error)
 }
 
 // Service : applications. Workloads ou Databases nil = indisponible.
@@ -124,7 +126,13 @@ func (s *Service) available() error {
 }
 
 // Catalog : applications ouvertes.
-func (s *Service) Catalog() []domain.Template { return domain.Catalog }
+func (s *Service) Catalog() []domain.Template {
+	out := make([]domain.Template, len(domain.Catalog))
+	for i, t := range domain.Catalog {
+		out[i] = t.WithNeeds()
+	}
+	return out
+}
 
 // Names : noms des objets créés pour l'application <name>.
 func dbName(name string) string   { return name + "-db" }
@@ -170,6 +178,15 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 		return nil, err
 	} else if n >= domain.DefaultMaxPerProject {
 		return nil, domain.ErrLimitReached
+	}
+	// Place vérifiée avant toute création : pas de base créée puis défaite
+	// pour un quota dépassé par le site.
+	room, err := s.Workloads.Room(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.Footprint(size, disk).Fits(room); err != nil {
+		return nil, err
 	}
 	for _, n := range []string{name, dbName(name), kvName(name), cronName(name)} {
 		if taken, err := s.Workloads.NameTaken(ctx, projectID, n); err != nil {
@@ -270,7 +287,7 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 			// cron attend le site avant de l'appeler.
 			WaitFor:    []string{name + ":80"},
 			Secrets:    cronSecrets(t, generated),
-			CPURequest: "20m", CPULimit: "200m", Memory: "64Mi", ManagedBy: owner, Caller: creator,
+			CPURequest: domain.CronCPURequest, CPULimit: domain.CronCPULimit, Memory: domain.CronMemory, ManagedBy: owner, Caller: creator,
 		})
 		if err != nil {
 			rollback()
@@ -311,6 +328,13 @@ func (s *Service) undoWorkload(id uuid.UUID) func(context.Context) {
 // List : applications du projet, avec l'état de leurs objets.
 func (s *Service) List(ctx context.Context, projectID uuid.UUID) (*domain.AppList, error) {
 	out := &domain.AppList{Apps: []domain.AppView{}, Max: domain.DefaultMaxPerProject}
+	if s.Workloads != nil {
+		if room, err := s.Workloads.Room(ctx, projectID); err == nil {
+			out.Room = &room
+		} else {
+			s.warn("app: project room unknown", "project", projectID, "error", err)
+		}
+	}
 	rows, err := s.Repo.List(ctx, projectID)
 	if err != nil || len(rows) == 0 {
 		return out, err

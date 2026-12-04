@@ -230,5 +230,9 @@
  {
   "fr": "%w : le port %d est utilisé deux fois",
   "en": "%w: port %d is used twice"
+ },
+ {
+  "fr": "Cette variable est posée par l'application et ne peut pas être changée : ajoutez vos propres variables sous d'autres noms",
+  "en": "this variable is set by the application and cannot be changed: add your own variables under other names"
  }
 ]

@@ -33,7 +33,8 @@ func apiError(err error) error {
 		return betoerrors.New(betoerrors.CodeNotFound, err.Error())
 	case errors.Is(err, domain.ErrNameTaken), errors.Is(err, domain.ErrNotReachable):
 		return betoerrors.New(betoerrors.CodeConflict, err.Error())
-	case errors.Is(err, domain.ErrLimitReached):
+	case errors.Is(err, domain.ErrLimitReached), errors.Is(err, domain.ErrNoCPU), errors.Is(err, domain.ErrNoMemory),
+		errors.Is(err, domain.ErrNoStorage):
 		return betoerrors.New(betoerrors.CodeUnprocessable, err.Error())
 	case errors.Is(err, domain.ErrUnavailable):
 		return betoerrors.New(betoerrors.CodeServiceUnavailable, err.Error())
