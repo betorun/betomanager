@@ -236,6 +236,7 @@ func (a *App) initDomainLayers() error {
 	}
 
 	addonsController := a.newAddonsController()
+	databasesController := a.newDatabasesController()
 	a.Controllers = &ControllerContainer{
 		Builds:         buildController,
 		GitHub:         a.newGitHubController(a.GitHub),
@@ -260,13 +261,13 @@ func (a *App) initDomainLayers() error {
 		Site:           siteController,
 		IAM:            a.newIAMController(policies),
 		Copilot:        copilot.NewController(copilotService),
-		Databases:      a.newDatabasesController(),
+		Databases:      databasesController,
 		StorageS3:      a.newStorageS3Controller(),
 		Network:        a.newNetworkController(),
 		Egress:         a.newEgressController(),
 		VPC:            a.newVPCController(),
 		Addons:         addonsController,
-		Apps:           a.newAppsController(addonsController.Service),
+		Apps:           a.newAppsController(addonsController.Service, databasesController.Service),
 		DiskUsage:      a.newDiskUsageController(),
 		DiskResize:     a.newDiskResizeController(),
 		Alerts:         a.newAlertsController(),

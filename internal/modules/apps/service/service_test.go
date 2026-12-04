@@ -98,20 +98,41 @@ func (w *fakeWorkloads) NameTaken(_ context.Context, _ uuid.UUID, n string) (boo
 type fakeDatabases struct {
 	created map[uuid.UUID]DatabaseSpec
 	deleted []string
+	// managedDeleted : bases gérées supprimées (Delete avec managed).
+	managedDeleted []string
 }
 
 func (d *fakeDatabases) Create(_ context.Context, s DatabaseSpec) (*Database, error) {
 	id := uuid.New()
 	d.created[id] = s
-	return &Database{ID: id, Password: "pw-" + s.Name}, nil
+	db := &Database{ID: id, Password: "pw-" + s.Name}
+	if s.Template == "postgresql" {
+		db.Host, db.Managed = "db-"+s.Name+"-rw", true
+	}
+	return db, nil
 }
-func (d *fakeDatabases) Delete(_ context.Context, _ uuid.UUID, id uuid.UUID, owner string) error {
+func (d *fakeDatabases) Delete(_ context.Context, _ uuid.UUID, id uuid.UUID, owner string, managed bool) error {
 	if d.created[id].ManagedBy != owner {
 		return errors.New("wrong owner")
+	}
+	if managed != (d.created[id].Template == "postgresql") {
+		return errors.New("wrong module")
+	}
+	if managed {
+		d.managedDeleted = append(d.managedDeleted, d.created[id].Name)
 	}
 	d.deleted = append(d.deleted, d.created[id].Name)
 	delete(d.created, id)
 	return nil
+}
+func (d *fakeDatabases) States(_ context.Context, _ uuid.UUID) (map[uuid.UUID]ContainerState, error) {
+	out := map[uuid.UUID]ContainerState{}
+	for id, s := range d.created {
+		if s.Template == "postgresql" {
+			out[id] = ContainerState{Name: s.Name, Status: "STARTING"}
+		}
+	}
+	return out, nil
 }
 
 func newTestService() (*Service, *fakeRepo, *fakeWorkloads, *fakeDatabases) {
@@ -319,5 +340,71 @@ func TestWordPressCronHasNoSecret(t *testing.T) {
 		if c.Kind == "cron" {
 			assert.Nil(t, c.Secrets)
 		}
+	}
+}
+
+// withOdoo : Odoo ouvert le temps d'un essai (hors catalogue tant que son
+// image n'est pas publiée).
+func withOdoo(t *testing.T) {
+	t.Helper()
+	if _, ok := domain.TemplateByID("odoo"); ok {
+		return
+	}
+	saved := domain.Catalog
+	o := domain.Odoo
+	o.Versions = []domain.Version{{ID: "20.0", Image: "ghcr.io/betorun/odoo:test"}}
+	domain.Catalog = append(append([]domain.Template{}, saved...), o)
+	t.Cleanup(func() { domain.Catalog = saved })
+}
+
+func TestCreateOdooUsesManagedPostgres(t *testing.T) {
+	withOdoo(t)
+	s, repo, w, d := newTestService()
+	p := uuid.New()
+	v, err := s.Create(context.Background(), p, domain.CreateAppRequest{Template: "odoo", Name: "erp"}, "user:1")
+	require.NoError(t, err)
+
+	require.Len(t, d.created, 1)
+	for _, spec := range d.created {
+		assert.Equal(t, "postgresql", spec.Template)
+		assert.Equal(t, "erp-db", spec.Name)
+		assert.Equal(t, "2Gi", spec.Disk)
+		assert.Contains(t, spec.ManagedBy, "app/odoo/")
+	}
+	require.Len(t, w.deployed, 1, "pas de cron pour Odoo")
+	var web Container
+	for _, c := range w.deployed {
+		web = c
+	}
+	assert.Equal(t, "db-erp-db-rw", web.Env["HOST"])
+	assert.Equal(t, "5432", web.Env["PORT"])
+	assert.Equal(t, "app", web.Env["USER"])
+	assert.Equal(t, "pw-erp-db", web.Secrets["PASSWORD"])
+	assert.Len(t, web.Secrets["BISORUN_SETUP_TOKEN"], 64)
+	assert.Equal(t, []string{"db-erp-db-rw:5432"}, web.WaitFor)
+	assert.Equal(t, int64(100), web.RunAsUser)
+	assert.Equal(t, "/var/lib/odoo", web.DiskPath)
+	assert.Equal(t, 600, web.StartupTimeout)
+
+	// La base gérée : état lu par son identifiant.
+	got, err := s.Get(context.Background(), p, uuid.MustParse(v.ID))
+	require.NoError(t, err)
+	var db domain.Part
+	for _, part := range got.Parts {
+		if part.Role == "database" {
+			db = part
+		}
+	}
+	assert.Equal(t, "STARTING", db.Status)
+
+	require.NoError(t, s.Delete(context.Background(), p, uuid.MustParse(v.ID)))
+	assert.Equal(t, []string{"erp-db"}, d.managedDeleted)
+	assert.Empty(t, repo.apps)
+}
+
+func TestOdooHiddenUntilPublished(t *testing.T) {
+	if domain.OdooImage == "" {
+		_, ok := domain.TemplateByID("odoo")
+		assert.False(t, ok, "Odoo sans image publiée ne doit pas être au catalogue")
 	}
 }

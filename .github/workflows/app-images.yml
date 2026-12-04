@@ -129,3 +129,45 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
           echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  odoo:
+    name: Odoo
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/odoo
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ODOO_TAG = <version>-<date de l'image officielle> (ex. 20.0-20261203).
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG ODOO_TAG=//p' docker/apps/odoo/Dockerfile)
+          [ -n "$v" ] || { echo "ODOO_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/odoo
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (mise en service, jeton, gestionnaire de bases fermé, redémarrage)
+        run: docker/apps/odoo/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"

@@ -16,6 +16,9 @@ import (
 	appsRepo "github.com/thekrauss/kubemanager/internal/modules/apps/repository"
 	appsSvc "github.com/thekrauss/kubemanager/internal/modules/apps/service"
 	"github.com/thekrauss/kubemanager/internal/modules/copilot/tools"
+	databasesDomain "github.com/thekrauss/kubemanager/internal/modules/databases/domain"
+	databasesSvc "github.com/thekrauss/kubemanager/internal/modules/databases/service"
+	"github.com/thekrauss/kubemanager/internal/modules/utils"
 	workloadsDomain "github.com/thekrauss/kubemanager/internal/modules/workloads/domain"
 	workloadsRepo "github.com/thekrauss/kubemanager/internal/modules/workloads/repository"
 	workloadsSvc "github.com/thekrauss/kubemanager/internal/modules/workloads/service"
@@ -24,11 +27,11 @@ import (
 // newAppsController : applications en un clic (ADR 0023). Elles s'appuient
 // sur les conteneurs et sur les services (MariaDB) ; sans eux, le contrôleur
 // existe mais répond « indisponible ».
-func (a *App) newAppsController(addons *addonsSvc.Service) *apps.Controller {
+func (a *App) newAppsController(addons *addonsSvc.Service, managed *databasesSvc.Service) *apps.Controller {
 	s := &appsSvc.Service{Repo: &appsRepo.GormRepository{DB: a.DB}, Projects: a.Repos.Project, Logger: a.Logger}
 	if a.Services != nil && a.Services.Workload != nil && a.Variables != nil && addons != nil && addons.Workloads != nil {
 		s.Workloads = &appWorkloads{svc: a.Services.Workload, vars: a.Variables}
-		s.Databases = &appDatabases{addons: addons, vars: a.Variables}
+		s.Databases = &appDatabases{addons: addons, vars: a.Variables, managed: managed}
 	}
 	return apps.NewController(s)
 }
@@ -106,14 +109,22 @@ func (w *appWorkloads) NameTaken(ctx context.Context, projectID uuid.UUID, name 
 	return false, nil
 }
 
-// appDatabases : base d'une application = service du catalogue, marqué par
-// l'application (ni suppression ni changement de version par la page Services).
+// appDatabases : base d'une application = service du catalogue (MariaDB),
+// ou base PostgreSQL gérée (CloudNativePG, sauvegardée) ; marquée par
+// l'application, elle ne se supprime pas depuis la console.
 type appDatabases struct {
-	addons *addonsSvc.Service
-	vars   workloadsRepo.VariableStore
+	addons  *addonsSvc.Service
+	vars    workloadsRepo.VariableStore
+	managed *databasesSvc.Service
 }
 
+// managedEngine : moteur servi par le module des bases gérées.
+const managedEngine = "postgresql"
+
 func (d *appDatabases) Create(ctx context.Context, spec appsSvc.DatabaseSpec) (*appsSvc.Database, error) {
+	if spec.Template == managedEngine {
+		return d.createManaged(ctx, spec)
+	}
 	v, err := d.addons.Create(ctx, spec.ProjectID, addonsDomain.CreateAddonRequest{
 		Template: spec.Template, Name: spec.Name, Size: spec.Size, Disk: spec.Disk, ManagedBy: spec.ManagedBy,
 	}, spec.Caller)
@@ -134,8 +145,71 @@ func (d *appDatabases) Create(ctx context.Context, spec appsSvc.DatabaseSpec) (*
 	return &appsSvc.Database{ID: id, Password: values[addonsDomain.PasswordVariable]}, nil
 }
 
-func (d *appDatabases) Delete(ctx context.Context, projectID, id uuid.UUID, owner string) error {
+// createManaged : base PostgreSQL gérée ; le mot de passe est choisi ici,
+// le conteneur est câblé sans attendre que la base soit prête.
+func (d *appDatabases) createManaged(ctx context.Context, spec appsSvc.DatabaseSpec) (*appsSvc.Database, error) {
+	if d.managed == nil {
+		return nil, appsDomain.ErrUnavailable
+	}
+	pw, err := appsSvc.RandomSecret()
+	if err != nil {
+		return nil, err
+	}
+	v, err := d.managed.CreateManaged(ctx, spec.ProjectID, databasesSvc.ManagedSpec{
+		Name: spec.Name, Storage: spec.Disk, Owner: spec.ManagedBy, Password: pw, Creator: spec.Caller})
+	if err != nil {
+		return nil, err
+	}
+	id, _ := uuid.Parse(v.ID)
+	// Hôte court (même espace de noms) : celui que voient les conteneurs.
+	host := databasesDomain.Database{Name: spec.Name}.ClusterName() + "-rw"
+	return &appsSvc.Database{ID: id, Password: pw, Host: host, Managed: true}, nil
+}
+
+func (d *appDatabases) Delete(ctx context.Context, projectID, id uuid.UUID, owner string, managed bool) error {
+	if managed {
+		if d.managed == nil {
+			return appsDomain.ErrUnavailable
+		}
+		return d.managed.DeleteManaged(ctx, projectID, id, owner)
+	}
 	return d.addons.DeleteManaged(ctx, projectID, id, owner)
+}
+
+// States : état des bases gérées du projet (celles du catalogue sont des
+// conteneurs, vus par Workloads.States).
+func (d *appDatabases) States(ctx context.Context, projectID uuid.UUID) (map[uuid.UUID]appsSvc.ContainerState, error) {
+	out := map[uuid.UUID]appsSvc.ContainerState{}
+	if d.managed == nil {
+		return out, nil
+	}
+	list, err := d.managed.List(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range list {
+		if v.ManagedBy == "" {
+			continue
+		}
+		id, err := uuid.Parse(v.ID)
+		if err != nil {
+			continue
+		}
+		out[id] = appsSvc.ContainerState{Name: v.Name, Status: databaseStatus(v.Status), Phase: v.Phase}
+	}
+	return out, nil
+}
+
+// databaseStatus : état d'une base gérée dans le vocabulaire des conteneurs.
+func databaseStatus(s string) string {
+	switch s {
+	case databasesDomain.StatusReady:
+		return utils.WorkloadRunning
+	case databasesDomain.StatusProvisioning:
+		return utils.WorkloadStarting
+	default:
+		return s // FAILED, STOPPED, DELETING
+	}
 }
 
 // openedApps : applications ouvertes, pour servir les « Me prévenir »

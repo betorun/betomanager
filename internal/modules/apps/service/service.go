@@ -31,10 +31,14 @@ type Repository interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
-// Database : service de base créé pour l'application.
+// Database : base créée pour l'application.
 type Database struct {
 	ID       uuid.UUID
 	Password string
+	// Host : nom joignable dans le projet ("" : <nom>-db, service du catalogue).
+	Host string
+	// Managed : base PostgreSQL gérée (module databases), pas un conteneur.
+	Managed bool
 }
 
 // DatabaseSpec : demande au module des services.
@@ -48,10 +52,13 @@ type DatabaseSpec struct {
 	Caller    string
 }
 
-// Databases : services de base (module addons).
+// Databases : services de base (module addons) et bases gérées (module
+// databases, choisi par le moteur postgresql).
 type Databases interface {
 	Create(ctx context.Context, spec DatabaseSpec) (*Database, error)
-	Delete(ctx context.Context, projectID, id uuid.UUID, owner string) error
+	Delete(ctx context.Context, projectID, id uuid.UUID, owner string, managed bool) error
+	// States : état des bases gérées du projet, par identifiant.
+	States(ctx context.Context, projectID uuid.UUID) (map[uuid.UUID]ContainerState, error)
 }
 
 // Container : conteneur créé pour l'application (web ou cron).
@@ -194,12 +201,16 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 	}
 	app.AddonID = &db.ID
 	undo = append(undo, func(c context.Context) {
-		if err := s.Databases.Delete(c, projectID, db.ID, owner); err != nil {
+		if err := s.Databases.Delete(c, projectID, db.ID, owner, db.Managed); err != nil {
 			s.warn("app: database left after failed creation", "addon", db.ID, "error", err)
 		}
 	})
 
-	dbHost := dbName(name) + ":" + strconv.Itoa(t.Database.Port)
+	host := db.Host
+	if host == "" {
+		host = dbName(name)
+	}
+	dbHost := host + ":" + strconv.Itoa(t.Database.Port)
 	env, secrets := t.Wire(domain.Wiring{DatabaseHost: dbHost, DatabaseUser: t.Database.User,
 		DatabaseName: t.Database.Name, DatabasePassword: db.Password, Generated: generated})
 	web, err := s.Workloads.Deploy(ctx, Container{
@@ -346,7 +357,11 @@ func (s *Service) Delete(ctx context.Context, projectID, id uuid.UUID) error {
 		}
 	}
 	if a.AddonID != nil {
-		if err := s.Databases.Delete(ctx, projectID, *a.AddonID, a.ManagedBy()); err != nil && !isNotFound(err) {
+		managed := false
+		if t, ok := domain.TemplateByID(a.Template); ok {
+			managed = t.Database.Managed()
+		}
+		if err := s.Databases.Delete(ctx, projectID, *a.AddonID, a.ManagedBy(), managed); err != nil && !isNotFound(err) {
 			return err
 		}
 	}
@@ -357,7 +372,21 @@ func (s *Service) states(ctx context.Context, projectID uuid.UUID) (map[uuid.UUI
 	if s.Workloads == nil {
 		return map[uuid.UUID]ContainerState{}, nil
 	}
-	return s.Workloads.States(ctx, projectID)
+	out, err := s.Workloads.States(ctx, projectID)
+	if err != nil || s.Databases == nil {
+		return out, err
+	}
+	dbs, err := s.Databases.States(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = map[uuid.UUID]ContainerState{}
+	}
+	for id, st := range dbs {
+		out[id] = st
+	}
+	return out, nil
 }
 
 func (s *Service) view(a domain.App, states map[uuid.UUID]ContainerState) domain.AppView {
@@ -384,11 +413,16 @@ func (s *Service) view(a domain.App, states map[uuid.UUID]ContainerState) domain
 	part("web", a.WebWorkloadID, a.Name)
 	part("cron", a.CronWorkloadID, cronName(a.Name))
 	if a.AddonID != nil {
-		// Le conteneur porteur de la base : retrouvé par son nom.
 		p := domain.Part{Role: "database", ID: a.AddonID.String(), Name: dbName(a.Name), Status: "UNKNOWN"}
-		for _, st := range states {
-			if st.Name == p.Name {
-				p.Status, p.Phase = st.Status, st.Phase
+		if st, ok := states[*a.AddonID]; ok {
+			// Base gérée : son état, par son identifiant.
+			p.Status, p.Phase = st.Status, st.Phase
+		} else {
+			// Service du catalogue : le conteneur porteur, retrouvé par son nom.
+			for _, st := range states {
+				if st.Name == p.Name {
+					p.Status, p.Phase = st.Status, st.Phase
+				}
 			}
 		}
 		v.Parts = append(v.Parts, p)
@@ -399,6 +433,9 @@ func (s *Service) view(a domain.App, states map[uuid.UUID]ContainerState) domain
 func isNotFound(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "not found")
 }
+
+// RandomSecret : secret aléatoire (64 caractères hexadécimaux).
+func RandomSecret() (string, error) { return randomHex(32) }
 
 func randomHex(n int) (string, error) {
 	b := make([]byte, n)

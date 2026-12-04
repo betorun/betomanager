@@ -240,8 +240,33 @@ Le prix estimé est affiché avant la création (grille existante). Une
   création par l'API, assistant en https derrière Traefik (403 sans jeton),
   connexion, cron de la plateforme, redémarrage du pod, modules externes. Mise à jour de version (upgrade de Dolibarr) : à faire
   avec l'étape 4.
-- **Quota** : un projet par défaut a 10 Gi de stockage ; un WordPress en
-  prend 7 (fichiers 5 Gi, base 2 Gi) : un seul par projet. À trancher.
+- **Quota (tranché le 2026-12-04)** : disques par défaut plus petits,
+  fichiers 2 Gi (2, 5, 10 ou 20 Gi au choix) et base MariaDB 1 Gi : trois
+  applications tiennent dans les 10 Gi d'un projet par défaut. Les plafonds
+  des projets ne changent pas.
+- **Odoo (préparé, 2026-12-04)** : image `docker/apps/odoo`, dérivée de
+  `odoo:20.0` (Community), aplatie, Odoo sur 8069 en `odoo` (100),
+  filestore sur le disque `/var/lib/odoo`. Base **PostgreSQL gérée**
+  (module `databases`, CloudNativePG, sauvegardes continues) et non un
+  service du catalogue : `<nom>-db`, disque 2 Gi (journaux WAL compris),
+  propriétaire `app` sans droits de superutilisateur, mot de passe choisi
+  par l'application et fourni à CloudNativePG par le secret
+  `db-<nom>-db-app` (basic-auth, lu par `initdb`) : le conteneur est câblé
+  sans attendre la base, qu'il attend (`db-<nom>-db-rw:5432`). La base porte
+  `managed_by` (migration 000101) : la page Bases de données la montre mais
+  ne la supprime pas (409), seule l'application le fait ; son état est
+  celui de la base gérée. Configuration écrite au démarrage (fichier 0600) :
+  base unique `app` (`dbfilter`), gestionnaire de bases fermé
+  (`list_db = False`), mot de passe maître aléatoire jamais montré,
+  `proxy_mode`. Premier démarrage : base initialisée en français avec le
+  module `bisorun_setup` ; la page `/bisorun/setup`, ouverte par le jeton de
+  la console, fait choisir au client sa société, son identifiant et son mot
+  de passe d'administrateur (celui posé à l'initialisation est aléatoire et
+  jamais connu), puis se ferme. Pas de worker séparé ni de cron : Odoo
+  exécute ses tâches planifiées lui-même (`max_cron_threads = 1`). Essai
+  local (`test-local.sh`, 17 points, PostgreSQL 18 sans superutilisateur,
+  conteneur en 100 sans capacités) ; Trivy : aucune faille HIGH ou CRITICAL
+  corrigible. Hors du catalogue tant que l'image n'est pas publiée.
 
 ## Ordre de réalisation (WordPress)
 
