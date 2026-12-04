@@ -91,6 +91,9 @@ func (w *fakeWorkloads) States(_ context.Context, _ uuid.UUID) (map[uuid.UUID]Co
 func (w *fakeWorkloads) Secret(_ context.Context, id uuid.UUID, name string) (string, error) {
 	return w.deployed[id].Secrets[name], nil
 }
+func (w *fakeWorkloads) PublicURL(_ context.Context, _ uuid.UUID, name string) (string, error) {
+	return "https://" + name + ".apps.example", nil
+}
 func (w *fakeWorkloads) NameTaken(_ context.Context, _ uuid.UUID, n string) (bool, error) {
 	return w.names[n], nil
 }
@@ -411,4 +414,81 @@ func TestOdooInCatalog(t *testing.T) {
 	v, _ := o.Version("")
 	assert.Equal(t, domain.OdooImage, v.Image)
 	assert.True(t, o.Database.Managed())
+}
+
+func TestCreateChatwoot(t *testing.T) {
+	saved := domain.Catalog
+	c := domain.Chatwoot
+	c.Versions = []domain.Version{{ID: "4.20", Image: "ghcr.io/betorun/chatwoot:test"}}
+	domain.Catalog = append(append([]domain.Template{}, saved...), c)
+	t.Cleanup(func() { domain.Catalog = saved })
+
+	s, repo, w, d := newTestService()
+	p := uuid.New()
+	v, err := s.Create(context.Background(), p, domain.CreateAppRequest{Template: "chatwoot", Name: "support"}, "user:1")
+	require.NoError(t, err)
+
+	var pg, kv DatabaseSpec
+	for _, spec := range d.created {
+		switch spec.Template {
+		case "postgresql":
+			pg = spec
+		case "redis":
+			kv = spec
+		}
+	}
+	assert.Equal(t, "support-db", pg.Name)
+	assert.Equal(t, []string{"vector", "pg_trgm", "pgcrypto", "pg_stat_statements"}, pg.Extensions)
+	assert.Equal(t, "support-kv", kv.Name)
+	assert.Equal(t, "1Gi", kv.Disk)
+
+	require.Len(t, w.deployed, 1, "Rails et Sidekiq dans un seul conteneur")
+	var web Container
+	for _, c := range w.deployed {
+		web = c
+	}
+	assert.Equal(t, "db-support-db-rw", web.Env["POSTGRES_HOST"])
+	assert.Equal(t, "redis://support-kv:6379", web.Env["REDIS_URL"])
+	assert.Equal(t, "https://support.apps.example", web.Env["FRONTEND_URL"])
+	assert.Equal(t, "pw-support-kv", web.Secrets["REDIS_PASSWORD"])
+	assert.Equal(t, "pw-support-db", web.Secrets["POSTGRES_PASSWORD"])
+	assert.Len(t, web.Secrets["SECRET_KEY_BASE"], 64)
+	assert.ElementsMatch(t, []string{"db-support-db-rw:5432", "support-kv:6379"}, web.WaitFor)
+	for k := range web.Secrets {
+		assert.NotContains(t, web.Env, k)
+	}
+
+	app := repo.apps[uuid.MustParse(v.ID)]
+	require.NotNil(t, app.DatabaseID)
+	require.NotNil(t, app.CacheAddonID)
+	roles := []string{}
+	for _, part := range v.Parts {
+		roles = append(roles, part.Role)
+	}
+	assert.Equal(t, []string{"web", "database", "cache"}, roles)
+
+	require.NoError(t, s.Delete(context.Background(), p, uuid.MustParse(v.ID)))
+	assert.ElementsMatch(t, []string{"support-db", "support-kv"}, d.deleted)
+}
+
+func TestCreateChatwootRollsBackCache(t *testing.T) {
+	saved := domain.Catalog
+	c := domain.Chatwoot
+	c.Versions = []domain.Version{{ID: "4.20", Image: "ghcr.io/betorun/chatwoot:test"}}
+	domain.Catalog = append(append([]domain.Template{}, saved...), c)
+	t.Cleanup(func() { domain.Catalog = saved })
+
+	s, repo, w, d := newTestService()
+	w.failKind = "web"
+	_, err := s.Create(context.Background(), uuid.New(), domain.CreateAppRequest{Template: "chatwoot", Name: "support"}, "user:1")
+	require.Error(t, err)
+	assert.Empty(t, d.created, "base et Valkey défaits")
+	assert.Empty(t, repo.apps)
+}
+
+func TestChatwootHiddenUntilPublished(t *testing.T) {
+	if domain.ChatwootImage == "" {
+		_, ok := domain.TemplateByID("chatwoot")
+		assert.False(t, ok)
+	}
 }

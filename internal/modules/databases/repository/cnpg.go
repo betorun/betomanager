@@ -110,6 +110,14 @@ func initdb(spec service.ClusterSpec) map[string]any {
 	if spec.OwnerPassword != "" {
 		m["secret"] = map[string]any{"name": appSecretName(spec.Name)}
 	}
+	if len(spec.Extensions) > 0 {
+		// Exécuté dans la base « app » par le superutilisateur, après initdb.
+		sql := make([]any, 0, len(spec.Extensions))
+		for _, e := range spec.Extensions {
+			sql = append(sql, `CREATE EXTENSION IF NOT EXISTS "`+e+`"`)
+		}
+		m["postInitApplicationSQL"] = sql
+	}
 	return m
 }
 

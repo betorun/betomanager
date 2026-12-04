@@ -32,6 +32,8 @@ type Database struct {
 	Port     int    `json:"-"`
 	User     string `json:"-"`
 	Name     string `json:"-"`
+	// Extensions : extensions PostgreSQL créées à l'initialisation (base gérée).
+	Extensions []string `json:"-"`
 }
 
 // Managed : base PostgreSQL gérée (CloudNativePG, sauvegardes continues),
@@ -55,6 +57,8 @@ type Template struct {
 	HealthPath     string   `json:"-"`
 	StartupTimeout int      `json:"-"`
 	Database       Database `json:"database"`
+	// Cache : Valkey du catalogue des services (nil : aucun).
+	Cache *Database `json:"cache,omitempty"`
 	// Cron : tâche planifiée (horaire, commande selon le nom du conteneur web).
 	CronSchedule string                    `json:"-"`
 	cronCommand  func(web string) []string `json:"-"`
@@ -77,6 +81,11 @@ type Wiring struct {
 	DatabaseUser     string
 	DatabaseName     string
 	DatabasePassword string
+	// CacheHost / CachePassword : Valkey (nom:port), si le modèle en a un.
+	CacheHost     string
+	CachePassword string
+	// PublicURL : adresse https du site, connue avant le déploiement ("" : aucune).
+	PublicURL string
 	// Generated : une valeur aléatoire par nom de SecretNames.
 	Generated map[string]string
 }
@@ -273,6 +282,63 @@ var Odoo = Template{
 
 // OdooImage : image publiée par la CI (workflow app-images.yml).
 const OdooImage = "ghcr.io/betorun/odoo:20.0-20261203-20261204-4ca1464"
+
+// chatwootExtensions : extensions déclarées par le schéma de Chatwoot,
+// créées par la plateforme (le propriétaire « app » n'en a pas le droit).
+var chatwootExtensions = []string{"vector", "pg_trgm", "pgcrypto", "pg_stat_statements"}
+
+// Chatwoot : notre image (docker/apps/chatwoot) : édition communautaire,
+// Rails et Sidekiq dans le même conteneur (ils partagent le disque des
+// pièces jointes) sur 3000 en chatwoot (1000). Base PostgreSQL gérée (avec
+// pgvector), Valkey du catalogue pour les files de Sidekiq. La page de
+// mise en service (/installation/onboarding), ouverte par le jeton, fait
+// créer au client son compte et son administrateur.
+var Chatwoot = Template{
+	ID:          "chatwoot",
+	Title:       "Chatwoot",
+	Logo:        "chatwoot",
+	Recommended: "4.20",
+	Versions: []Version{
+		{ID: "4.20", Image: ChatwootImage},
+	},
+	Sizes: []Size{
+		{ID: "small", CPURequest: "250m", CPULimit: "1500m", Memory: "1536Mi"},
+		{ID: "medium", CPURequest: "500m", CPULimit: "2000m", Memory: "3Gi"},
+	},
+	Disks:      []string{"2Gi", "5Gi", "10Gi", "20Gi"}, // pièces jointes des conversations
+	Port:       3000,
+	DiskPath:   "/app/storage",
+	RunAsUser:  1000, // chatwoot
+	HealthPath: "/health",
+	// Premier démarrage : la base attend son instance, puis le schéma est chargé.
+	StartupTimeout: 600,
+	Database: Database{Template: "postgresql", Disk: "2Gi", Port: 5432, User: "app", Name: "app",
+		Extensions: chatwootExtensions},
+	// Files de Sidekiq et état de la mise en service : Valkey persistant.
+	Cache:       &Database{Template: "redis", Size: "mini", Disk: "1Gi", Port: 6379},
+	SecretNames: []string{"SECRET_KEY_BASE", "BISORUN_SETUP_TOKEN"},
+	SetupToken:  "BISORUN_SETUP_TOKEN",
+	SetupPath:   "/installation/onboarding?bisorun_setup=",
+	wiring: func(w Wiring) (map[string]string, map[string]string) {
+		host, port, _ := strings.Cut(w.DatabaseHost, ":")
+		env := map[string]string{
+			"POSTGRES_HOST": host, "POSTGRES_PORT": port,
+			"POSTGRES_USERNAME": w.DatabaseUser, "POSTGRES_DATABASE": w.DatabaseName,
+			"REDIS_URL": "redis://" + w.CacheHost,
+			// Adresse des liens (e-mails, widget) : l'adresse automatique.
+			"FRONTEND_URL": w.PublicURL,
+		}
+		secrets := map[string]string{
+			"POSTGRES_PASSWORD": w.DatabasePassword, "REDIS_PASSWORD": w.CachePassword,
+			"SECRET_KEY_BASE": w.Generated["SECRET_KEY_BASE"], "BISORUN_SETUP_TOKEN": w.Generated["BISORUN_SETUP_TOKEN"],
+		}
+		return env, secrets
+	},
+}
+
+// ChatwootImage : image publiée par la CI (vide tant qu'elle ne l'est pas :
+// Chatwoot reste hors du catalogue).
+const ChatwootImage = ""
 
 // Catalog : applications ouvertes.
 var Catalog = []Template{WordPress, Dolibarr, Odoo}

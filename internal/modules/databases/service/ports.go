@@ -58,6 +58,9 @@ type ClusterSpec struct {
 	// l'appelant (application : connu dès la création) ; vide : généré par
 	// CloudNativePG.
 	OwnerPassword string
+	// Extensions : créées dans la base « app » par le superutilisateur à
+	// l'initialisation (le propriétaire n'en a pas le droit).
+	Extensions []string
 }
 
 // RestoreSource : base dont on lit les sauvegardes, et jusqu'à quand.

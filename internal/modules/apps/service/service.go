@@ -50,6 +50,8 @@ type DatabaseSpec struct {
 	Disk      string
 	ManagedBy string
 	Caller    string
+	// Extensions : extensions PostgreSQL (base gérée).
+	Extensions []string
 }
 
 // Databases : services de base (module addons) et bases gérées (module
@@ -101,6 +103,8 @@ type Workloads interface {
 	NameTaken(ctx context.Context, projectID uuid.UUID, name string) (bool, error)
 	// Secret : valeur d'une variable secrète (lue côté serveur).
 	Secret(ctx context.Context, id uuid.UUID, name string) (string, error)
+	// PublicURL : adresse https qu'aura le conteneur web <name> ("" : aucune).
+	PublicURL(ctx context.Context, projectID uuid.UUID, name string) (string, error)
 }
 
 // Service : applications. Workloads ou Databases nil = indisponible.
@@ -124,6 +128,7 @@ func (s *Service) Catalog() []domain.Template { return domain.Catalog }
 
 // Names : noms des objets créés pour l'application <name>.
 func dbName(name string) string   { return name + "-db" }
+func kvName(name string) string   { return name + "-kv" }
 func cronName(name string) string { return name + "-cron" }
 
 // Create : vérifie la demande, crée la base, le conteneur web puis la tâche
@@ -166,7 +171,7 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 	} else if n >= domain.DefaultMaxPerProject {
 		return nil, domain.ErrLimitReached
 	}
-	for _, n := range []string{name, dbName(name), cronName(name)} {
+	for _, n := range []string{name, dbName(name), kvName(name), cronName(name)} {
 		if taken, err := s.Workloads.NameTaken(ctx, projectID, n); err != nil {
 			return nil, err
 		} else if taken {
@@ -195,7 +200,7 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 	}
 
 	db, err := s.Databases.Create(ctx, DatabaseSpec{ProjectID: projectID, Name: dbName(name), Template: t.Database.Template,
-		Size: t.Database.Size, Disk: t.Database.Disk, ManagedBy: owner, Caller: creator})
+		Size: t.Database.Size, Disk: t.Database.Disk, ManagedBy: owner, Caller: creator, Extensions: t.Database.Extensions})
 	if err != nil {
 		return nil, err
 	}
@@ -215,13 +220,39 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 		host = dbName(name)
 	}
 	dbHost := host + ":" + strconv.Itoa(t.Database.Port)
-	env, secrets := t.Wire(domain.Wiring{DatabaseHost: dbHost, DatabaseUser: t.Database.User,
-		DatabaseName: t.Database.Name, DatabasePassword: db.Password, Generated: generated})
+	wiring := domain.Wiring{DatabaseHost: dbHost, DatabaseUser: t.Database.User,
+		DatabaseName: t.Database.Name, DatabasePassword: db.Password, Generated: generated}
+	waitFor := []string{dbHost}
+
+	if t.Cache != nil {
+		kv, err := s.Databases.Create(ctx, DatabaseSpec{ProjectID: projectID, Name: kvName(name), Template: t.Cache.Template,
+			Size: t.Cache.Size, Disk: t.Cache.Disk, ManagedBy: owner, Caller: creator})
+		if err != nil {
+			rollback()
+			return nil, err
+		}
+		app.CacheAddonID = &kv.ID
+		undo = append(undo, func(c context.Context) {
+			if err := s.Databases.Delete(c, projectID, kv.ID, owner, false); err != nil {
+				s.warn("app: cache left after failed creation", "addon", kv.ID, "error", err)
+			}
+		})
+		wiring.CacheHost = kvName(name) + ":" + strconv.Itoa(t.Cache.Port)
+		wiring.CachePassword = kv.Password
+		waitFor = append(waitFor, wiring.CacheHost)
+	}
+	url, err := s.Workloads.PublicURL(ctx, projectID, name)
+	if err != nil {
+		rollback()
+		return nil, err
+	}
+	wiring.PublicURL = url
+	env, secrets := t.Wire(wiring)
 	web, err := s.Workloads.Deploy(ctx, Container{
 		ProjectID: projectID, Name: name, Kind: "web", Image: version.Image, Port: t.Port,
 		CPURequest: size.CPURequest, CPULimit: size.CPULimit, Memory: size.Memory,
 		Disk: disk, DiskPath: t.DiskPath, RunAsUser: t.RunAsUser, HealthPath: t.HealthPath,
-		StartupTimeout: t.StartupTimeout, Env: env, Secrets: secrets, WaitFor: []string{dbHost},
+		StartupTimeout: t.StartupTimeout, Env: env, Secrets: secrets, WaitFor: waitFor,
 		ManagedBy: owner, Caller: creator,
 	})
 	if err != nil {
@@ -363,7 +394,7 @@ func (s *Service) Delete(ctx context.Context, projectID, id uuid.UUID) error {
 	for _, db := range []struct {
 		id      *uuid.UUID
 		managed bool
-	}{{a.AddonID, false}, {a.DatabaseID, true}} {
+	}{{a.AddonID, false}, {a.DatabaseID, true}, {a.CacheAddonID, false}} {
 		if db.id == nil {
 			continue
 		}
@@ -433,6 +464,16 @@ func (s *Service) view(a domain.App, states map[uuid.UUID]ContainerState) domain
 				if st.Name == p.Name {
 					p.Status, p.Phase = st.Status, st.Phase
 				}
+			}
+		}
+		v.Parts = append(v.Parts, p)
+	}
+	if a.CacheAddonID != nil {
+		// Valkey : le conteneur porteur, retrouvé par son nom.
+		p := domain.Part{Role: "cache", ID: a.CacheAddonID.String(), Name: kvName(a.Name), Status: "UNKNOWN"}
+		for _, st := range states {
+			if st.Name == p.Name {
+				p.Status, p.Phase = st.Status, st.Phase
 			}
 		}
 		v.Parts = append(v.Parts, p)

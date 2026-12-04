@@ -172,3 +172,13 @@ func TestConfigProfile_InvalidPublicIP(t *testing.T) {
 	configs.AppConfig.Vps.AdressIp = " 5.196.223.196 "
 	assert.Equal(t, "5.196.223.196", (&WorkloadService{}).configProfile().PublicIP)
 }
+
+func TestPublicURLBeforeDeploy(t *testing.T) {
+	saved := configs.AppConfig
+	defer func() { configs.AppConfig = saved }()
+	project := uuid.MustParse("37f62891-bdce-40b1-be27-833c1fea931c")
+	configs.AppConfig.Vps.AdressIp = "5.196.223.196"
+	u, err := (&WorkloadService{}).PublicURL(context.Background(), project, "chat")
+	require.NoError(t, err)
+	assert.Equal(t, "https://chat-37f628.5.196.223.196.sslip.io", u)
+}

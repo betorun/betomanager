@@ -18,7 +18,7 @@ import (
 // DefaultMaxPerProject : applications au plus par projet.
 const DefaultMaxPerProject = 3
 
-// Le nom sert aux objets créés (<nom>, <nom>-db, <nom>-cron), dont le nom
+// Le nom sert aux objets créés (<nom>, <nom>-db, <nom>-kv, <nom>-cron), dont le nom
 // est limité à 30 caractères : 25 au plus.
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,23}[a-z0-9]$`)
 
@@ -32,7 +32,7 @@ var (
 	ErrInvalidVersion  = errors.New("this version is not offered for this application")
 	ErrInvalidSize     = errors.New("invalid size: see the sizes of the catalog")
 	ErrInvalidDisk     = errors.New("invalid disk size: see the disks of the catalog")
-	ErrNameTaken       = errors.New("a container, service or application already uses this name (or its -db, -cron variants) in the project")
+	ErrNameTaken       = errors.New("a container, service or application already uses this name (or its -db, -kv, -cron variants) in the project")
 	ErrLimitReached    = errors.New("the project has reached its maximum number of applications")
 	ErrNotFound        = errors.New("application not found")
 	ErrNoSetup         = errors.New("this application has no installation page")
@@ -54,9 +54,11 @@ type App struct {
 	// DatabaseID : base PostgreSQL gérée (module databases), à la place
 	// d'un service du catalogue.
 	DatabaseID *uuid.UUID `gorm:"type:uuid"`
-	CreatedBy  string     `gorm:"not null"`
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	// CacheAddonID : Valkey de l'application (service du catalogue).
+	CacheAddonID *uuid.UUID `gorm:"type:uuid"`
+	CreatedBy    string     `gorm:"not null"`
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 func (App) TableName() string { return "project_apps" }
@@ -89,7 +91,7 @@ type CreateAppRequest struct {
 
 // Part : un objet créé par l'application, avec son état.
 type Part struct {
-	Role   string `json:"role"` // web, database, cron
+	Role   string `json:"role"` // web, database, cache, cron
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Status string `json:"status"`
