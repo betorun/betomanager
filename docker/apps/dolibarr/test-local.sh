@@ -81,10 +81,14 @@ srv=$(curl -sI "$U/_bisorun/health" | tr -d '\r' | awk -F': ' 'tolower($1)=="ser
 [ "$srv" = "Apache" ] && ok "version d'Apache masquée" || fail "en-tête Server : $srv"
 curl -sI "$U/index.php" | grep -qi '^x-powered-by' && fail "version de PHP exposée" || ok "version de PHP masquée"
 docker exec "$W" sh -c 'touch /var/www/html/index.php' 2>/dev/null && fail "code modifiable" || ok "code en lecture seule"
+[ -z "$(docker image inspect -f '{{range $k, $v := .Config.Volumes}}{{$k}} {{end}}' "$IMAGE")" ] && ok "aucun VOLUME déclaré" || fail "VOLUME déclaré dans l'image"
+docker exec "$W" sh -c 'echo module > /var/www/html/custom/bisorun-essai.txt' && ok "modules externes : dossier custom inscriptible" || fail "custom en lecture seule"
+[ "$(curl -fsS "$U/custom/bisorun-essai.txt")" = module ] && ok "custom servi sous /custom" || fail "custom non servi"
 
 docker rm -f "$W" >/dev/null
 start
 docker exec "$W" grep -q "^\$dolibarr_main_prod='1';" /var/www/documents/.bisorun/conf.php && ok "après redémarrage : mode production" || fail "mode production"
 [ "$(docker exec "$W" stat -c %a /var/www/documents/.bisorun/conf.php)" = 400 ] && ok "configuration en lecture seule" || fail "droits de conf.php"
 [ "$(login)" = 302 ] && ok "après redémarrage : connexion intacte" || fail "connexion après redémarrage"
+[ "$(curl -fsS "$U/custom/bisorun-essai.txt")" = module ] && ok "après redémarrage : custom conservé (disque)" || fail "custom perdu"
 echo "Essai terminé."

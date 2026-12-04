@@ -231,8 +231,11 @@ Le prix estimé est affiché avant la création (grille existante). Une
   d'exemple de `stripe.php` écartées ; manifestes composer ramenés aux
   paquets présents (dépendances de développement listées mais absentes).
   Essai local (`test-local.sh`, 21 points) : assistant, jeton, connexion,
-  cron, redémarrage. Ouverture au catalogue après publication de l'image
-  et essai sur k3d. Mise à jour de version (upgrade de Dolibarr) : à faire
+  cron, redémarrage. Essai k3d : containerd monte un dossier à root sur
+  chaque VOLUME déclaré par l'image officielle (`/var/www/html/custom`,
+  donc sur le disque à travers le lien) : modules externes impossibles.
+  Image désormais aplatie (`FROM scratch` + copie), sans VOLUME. Ouverture
+  au catalogue après publication de cette image. Mise à jour de version (upgrade de Dolibarr) : à faire
   avec l'étape 4.
 - **Quota** : un projet par défaut a 10 Gi de stockage ; un WordPress en
   prend 7 (fichiers 5 Gi, base 2 Gi) : un seul par projet. À trancher.

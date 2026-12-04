@@ -4,7 +4,7 @@
 # disque (/var/www/documents) et /etc/dolibarr lui appartiennent.
 # Construite par la CI, étiquette figée.
 ARG DOLIBARR_TAG=23.0.4-php8.4
-FROM dolibarr/dolibarr:${DOLIBARR_TAG}
+FROM dolibarr/dolibarr:${DOLIBARR_TAG} AS official
 
 USER root
 
@@ -53,6 +53,19 @@ COPY cron.php /usr/local/share/bisorun/cron.php
 COPY --chmod=0755 bisorun-entrypoint.sh /usr/local/bin/bisorun-entrypoint.sh
 RUN a2enconf zz-bisorun
 
+# Image aplatie : l'image officielle déclare VOLUME /var/www/html/custom et
+# /var/www/documents. containerd (k3s) monte alors un dossier à root sur
+# ces chemins — à travers le lien custom, sur le disque — et Dolibarr ne
+# peut plus y installer de modules. Une instruction VOLUME ne s'annule pas :
+# on repart de zéro avec le système de fichiers, sans la configuration.
+FROM scratch
+COPY --from=official / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    PHP_INI_DIR=/usr/local/etc/php \
+    APACHE_CONFDIR=/etc/apache2 \
+    APACHE_ENVVARS=/etc/apache2/envvars
+WORKDIR /var/www/html
+STOPSIGNAL SIGWINCH
 USER www-data
 EXPOSE 8080
 ENTRYPOINT ["bisorun-entrypoint.sh"]

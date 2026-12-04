@@ -22,6 +22,12 @@ php_str() { local v="${1//\\/\\\\}"; printf "'%s'" "${v//\'/\\\'}"; }
 D=/var/www/documents
 B="$D/.bisorun"
 umask 027
+# Disque créé par une image précédente : custom monté à root par containerd
+# (VOLUME de l'image officielle), resté vide. Le disque est ouvert en
+# écriture au groupe : on le recrée à www-data.
+if [ -d "$D/custom" ] && [ ! -w "$D/custom" ]; then
+	rmdir "$D/custom" 2>/dev/null || echo >&2 "Bisorun : $D/custom n'est pas inscriptible"
+fi
 mkdir -p "$D/custom" "$B"
 chmod 0700 "$B"
 
