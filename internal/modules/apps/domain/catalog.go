@@ -482,12 +482,11 @@ var Grafana = Template{
 	},
 }
 
-// GrafanaImage : image publiée par la CI (workflow app-images.yml) ; vide
-// tant qu'elle n'est pas publiée (Grafana hors du catalogue).
-const GrafanaImage = ""
+// GrafanaImage : image publiée par la CI (workflow app-images.yml).
+const GrafanaImage = "ghcr.io/betorun/grafana:13.3.2-20261204-7bf6d96"
 
 // Catalog : applications ouvertes.
-var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot, Keycloak, UptimeKuma}
+var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot, Keycloak, UptimeKuma, Grafana}
 
 // TemplateByID : modèle par identifiant.
 func TemplateByID(id string) (Template, bool) {

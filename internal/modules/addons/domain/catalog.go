@@ -256,9 +256,9 @@ var Announced = []Upcoming{
 	{ID: "mysql", Title: "MySQL", Logo: "mysql", Category: "databases"},
 	{ID: "sms", Title: "SMS", Logo: "sms", Category: "messaging"},
 	{ID: "whatsapp", Title: "WhatsApp", Logo: "whatsapp", Category: "messaging"},
-	// Observabilité et supervision : applications en un clic (ADR 0023),
-	// retirées d'ici à leur ouverture au catalogue des applications.
-	{ID: "grafana", Title: "Grafana", Logo: "grafana", Category: "monitoring"},
+	// Applications en un clic (ADR 0023) à venir : annoncées ici, retirées
+	// à leur ouverture au catalogue des applications (Uptime Kuma et
+	// Grafana : ouverts).
 }
 
 // UpcomingByID : service annoncé (pas encore ouvert).

@@ -443,7 +443,20 @@ Le prix estimé est affiché avant la création (grille existante). Une
   effacé, adresse publique `GF_SERVER_ROOT_URL`, source PostgreSQL
   interrogée, WebSocket relayée, redémarrage sans compte recréé). Modèle
   `domain.Grafana` (small 512 Mi, medium 1 Gi, disque 1 ou 2 Gi, PostgreSQL
-  gérée 1 Gi) ; hors catalogue jusqu'à la publication de l'image.
+  gérée 1 Gi). **Ouvert au catalogue** avec
+  `grafana:13.3.2-20261204-7bf6d96` (paquet GHCR public) et retiré des
+  annonces « Bientôt ». Essai k3d (projet neuf aux quotas par défaut) :
+  création par l'API (web et PostgreSQL gérée, TLS), en marche en 61 s ;
+  en https derrière Traefik : sonde 200, mise en service 403 sans jeton ou
+  avec un mauvais, admin/admin refusé ; lien de la console : formulaire,
+  administrateur choisi (administrateur Grafana), page refermée ; adresse
+  publique juste (`appUrl`) ; WebSocket Grafana Live 101 ; pod non root
+  (472, fsGroup 472, aucune capacité) ; redémarrage du pod (18 s,
+  connexion intacte, page toujours fermée, un seul compte). Environ
+  260 Mi au démarrage pour 512 Mi : `small` suffit pour un usage courant.
+  Pas promis : traces (tempo, jaeger : à installer par le client),
+  greffons d'entreprise, rendu d'images (greffon image-renderer non
+  embarqué), haute disponibilité.
 
 ## Ordre de réalisation (WordPress)
 
