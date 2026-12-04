@@ -266,7 +266,17 @@ Le prix estimé est affiché avant la création (grille existante). Une
   exécute ses tâches planifiées lui-même (`max_cron_threads = 1`). Essai
   local (`test-local.sh`, 17 points, PostgreSQL 18 sans superutilisateur,
   conteneur en 100 sans capacités) ; Trivy : aucune faille HIGH ou CRITICAL
-  corrigible. Hors du catalogue tant que l'image n'est pas publiée.
+  corrigible. **Ouvert au catalogue** avec
+  `odoo:20.0-20261203-20261204-4ca1464` (retiré de « Bientôt »). La base
+  gérée est rattachée par `project_apps.database_id` (migration 000102 ;
+  `addon_id` reste celle d'un service du catalogue). Essai k3d (projet aux
+  quotas par défaut) : création par l'API, base prête en 30 s, Odoo
+  initialisé en moins d'une minute, page de mise en service en https
+  (403 sans jeton ou avec un mauvais), société et compte choisis,
+  `admin/admin` refusé, gestionnaire de bases fermé, page refermée après
+  usage, redémarrage du pod sans réinitialisation. Un Odoo prend 4 Gi
+  (fichiers 2 Gi, base 2 Gi) : deux par projet de 10 Gi, ou un Odoo et
+  deux autres applications.
 
 ## Ordre de réalisation (WordPress)
 

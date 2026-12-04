@@ -271,12 +271,11 @@ var Odoo = Template{
 	},
 }
 
-// OdooImage : image publiée par la CI (vide tant qu'elle ne l'est pas :
-// Odoo reste hors du catalogue).
-const OdooImage = ""
+// OdooImage : image publiée par la CI (workflow app-images.yml).
+const OdooImage = "ghcr.io/betorun/odoo:20.0-20261203-20261204-4ca1464"
 
 // Catalog : applications ouvertes.
-var Catalog = []Template{WordPress, Dolibarr}
+var Catalog = []Template{WordPress, Dolibarr, Odoo}
 
 // TemplateByID : modèle par identifiant.
 func TemplateByID(id string) (Template, bool) {
