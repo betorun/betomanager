@@ -459,9 +459,13 @@ func TestCNPGExtensions(t *testing.T) {
 	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), listKinds)
 	c := &CNPG{Dynamic: dyn, Kube: kubefake.NewClientset()}
 	require.NoError(t, c.Create(ctx, "km-demo", service.ClusterSpec{Name: "db-chat-db", DatabaseID: "d1", Storage: "2Gi",
-		OwnerPassword: "x", Extensions: []string{"vector", "pg_trgm"}}))
+		OwnerPassword: "x", Extensions: []string{"vector", "pg_trgm", "pg_stat_statements"}}))
 	obj, err := dyn.Resource(ClusterGVR).Namespace("km-demo").Get(ctx, "db-chat-db", metav1.GetOptions{})
 	require.NoError(t, err)
 	sql, _, _ := unstructured.NestedStringSlice(obj.Object, "spec", "bootstrap", "initdb", "postInitApplicationSQL")
 	assert.Equal(t, []string{`CREATE EXTENSION IF NOT EXISTS "vector"`, `CREATE EXTENSION IF NOT EXISTS "pg_trgm"`}, sql)
+	// pg_stat_statements : activée par son réglage, créée par CloudNativePG
+	// (qui la supprimerait sinon).
+	max, _, _ := unstructured.NestedString(obj.Object, "spec", "postgresql", "parameters", "pg_stat_statements.max")
+	assert.Equal(t, "1000", max)
 }
