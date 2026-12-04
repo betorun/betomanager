@@ -1,0 +1,203 @@
+# ADR 0023 — Applications en un clic (WordPress d'abord)
+
+Statut : accepté. Date : 2026-12-04. Décisions du propriétaire : voir
+« Décisions (2026-12-04) ».
+
+## Contexte
+
+La roadmap annonce des **applications prêtes à l'emploi** : WordPress (avec
+WooCommerce), Odoo Community, Dolibarr, Chatwoot. Elles figurent déjà au
+catalogue des Services en « Bientôt », avec « Me prévenir »
+(`addons/domain.Announced`). La demande n°1 des PME est un site vitrine ou
+une boutique : WordPress sert de pilote, les autres suivent le même modèle.
+
+Aujourd'hui, un client peut déjà monter WordPress à la main : un conteneur
+`web` avec un disque, un service MariaDB branché, un domaine. Mais il doit
+connaître les variables de l'image, le port, l'utilisateur non root, et
+rien ne sauvegarde ses fichiers (images, extensions). L'application en un
+clic assemble tout cela, et le maintient.
+
+## Ce qui existe déjà et qu'on réutilise
+
+- **Conteneurs** (chart `standard-app`) : sortes `web`, `worker`, `cron`,
+  `service` ; disque persistant à taille fixe ; pods non root
+  (`runAsUser: 1000` par défaut, réglable par modèle comme MariaDB en 999) ;
+  adresse `*.apps.bisocloud.com` en https ; domaines du client avec
+  certificat.
+- **Services** (ADR 0013, module `addons`) : modèles fermés dans le code,
+  MariaDB avec **sauvegarde nocturne** (dump vers le stockage objet, 7 gardées,
+  restauration précédée d'une copie), Valkey, branchement par variable
+  secrète, plafond par projet.
+- **Bases PostgreSQL gérées** (CloudNativePG, sauvegardes, restauration).
+- **Conteneurs gérés** : `workloads.managed_by` bloque les actions qui
+  casseraient un porteur (image, commande, variables, suppression), 409
+  `MANAGED_BY_SERVICE`.
+- **Facturation** à l'usage : conteneur, disque et service sont déjà comptés.
+- **« Me prévenir »** : passer un modèle dans le catalogue envoie un e-mail à
+  chaque demande.
+
+## Décision proposée
+
+### 1. Une application = un modèle fermé, qui compose l'existant
+
+Comme les services : des **modèles dans le code**, revus et maintenus par
+Bisorun ; jamais de chart Helm tiers (ADR 0013, options écartées). Une
+application ne crée aucune ressource nouvelle : elle crée des conteneurs,
+des services et des branchements ordinaires, marqués
+`managed_by = app/<modèle>/<id>`.
+
+```go
+type AppTemplate struct {
+    ID         string        // "wordpress"
+    Title      string        // « WordPress »
+    Versions   []AppVersion  // images figées, la plus récente d'abord
+    Containers []AppContainer // web (et worker, cron pour Chatwoot, Odoo)
+    Services   []AppService  // {Template: "mariadb"} ; Odoo, Chatwoot : PostgreSQL géré, Valkey
+    Wiring     func(ctx Wiring) map[string]Secret // variables propres à l'image (WORDPRESS_DB_HOST…)
+    Setup      *AppJob        // première installation (ex. migrations Chatwoot), facultatif
+    Upgrade    *AppJob        // mise à jour (ex. wp core update-db), facultatif
+    Sizes      []string       // tailles proposées, une recommandée
+    DiskPath   string         // "/var/www/html"
+}
+```
+
+Table `project_apps` (id, projet, modèle, version, nom, état, créé par) et
+rattachement des objets créés par `managed_by`. Supprimer l'application
+supprime ses conteneurs, ses services et ses disques (saga existante),
+après double authentification et une dernière sauvegarde.
+
+### 2. WordPress, le pilote
+
+- **Ce qui est créé** : un conteneur `web` (image WordPress, disque sur
+  `/var/www/html`), un service MariaDB (sauvegardé chaque nuit), un `cron`
+  toutes les 5 minutes qui appelle `wp-cron.php` par le réseau du projet
+  (avec `DISABLE_WP_CRON` : sans visiteurs, les tâches tournent quand même ;
+  le cron n'a pas besoin du disque, qu'un seul pod monte).
+- **Image** : l'image officielle écoute sur le port 80 et démarre en root,
+  ce que la plateforme refuse. On publie **notre image**, dérivée de
+  l'officielle (`wordpress:<version>-php<x>-apache`) : Apache sur le port
+  8080, utilisateur `www-data` (33), `wp-cli` inclus, réglages PHP (taille
+  d'envoi, mémoire). Construite par la CI, étiquette figée, reconstruite à
+  chaque correctif de sécurité de l'image officielle.
+- **Configuration** : l'image officielle lit `WORDPRESS_DB_*` et les clés
+  de salage `WORDPRESS_AUTH_KEY`… ; elles sont générées à la création et
+  posées en variables secrètes, jamais renvoyées par l'API. Adresse du site
+  (`WP_HOME`, `WP_SITEURL`) : l'adresse https du conteneur, puis le domaine
+  du client quand il en branche un (WordPress mémorise son adresse en base :
+  le changement passe par `wp search-replace`, lancé par la plateforme).
+- **Premier administrateur** : la console ouvre la page d'installation de
+  WordPress (« Terminer l'installation »), où le client choisit son
+  identifiant et son mot de passe. Bisorun ne connaît jamais ce mot de passe.
+  Tant que l'installation n'est pas terminée, le site n'est joignable que
+  par un lien à jeton donné dans la console (sinon n'importe qui pourrait
+  prendre la main sur un WordPress neuf).
+- **Taille** : `small` recommandée (512 Mi), disque 5 Gi par défaut ;
+  WooCommerce : `medium` conseillée.
+
+### 3. Mises à jour
+
+- **WordPress lui-même** : les mises à jour mineures automatiques de
+  WordPress restent actives (correctifs de sécurité). Le bouton
+  « Mettre à jour » de la console passe à la version majeure suivante
+  (`wp core update`, puis `wp core update-db`), après une sauvegarde.
+- **Extensions et thèmes** : gérés par le client dans WordPress, comme
+  partout ailleurs. La console affiche combien attendent une mise à jour.
+- **Notre image** (PHP, Apache) : reconstruite et proposée par le même
+  bouton ; jamais de retour en arrière.
+
+### 4. Sauvegardes : la base ET les fichiers
+
+La sauvegarde de MariaDB existe. Il manque **celle du disque** (images
+envoyées, extensions, thèmes) : une sauvegarde d'application = la copie de
+la base + une archive du disque, prises la même nuit, gardées ensemble
+(7), restaurées ensemble. L'archive est prise par un Job dans l'espace du
+projet, sur le même nœud que le disque (stockage `local-path`), disque monté
+en lecture seule, vers le stockage objet. Restauration : copie de l'état
+courant d'abord, comme pour les services.
+
+Ce mécanisme servira aussi aux disques des conteneurs ordinaires plus tard.
+
+### 5. Prix
+
+Les ressources réelles, à l'usage : conteneur, cron, disque, MariaDB.
+Le prix estimé est affiché avant la création (grille existante). Une
+**formule à prix fixe** (« WordPress Essentiel » à N XAF par mois) est une
+étape commerciale suivante, pas un préalable.
+
+### 6. Console, CLI, Copilot
+
+- Console : catégorie « Applications » de la page Services (les cartes
+  « Bientôt » deviennent « Installer »). Création : nom, taille, prix
+  estimé. Page de l'application : adresse, « Terminer l'installation »,
+  domaine, sauvegardes, « Mettre à jour », extensions à mettre à jour,
+  suppression. Les conteneurs et le service créés restent visibles,
+  marqués « Géré par l'application … ».
+- CLI : `betorun apps list | create wordpress <nom> | backups | upgrade | delete`.
+- Copilot : `list_apps`, `get_app` en outils ; création en carte d'action ;
+  suppression et restauration en carte sensible.
+
+## Ensuite, sur le même modèle
+
+| Application | Composition | Particularités |
+|---|---|---|
+| **Dolibarr** (GPL) | web + MariaDB + disque des documents | le plus proche de WordPress : à faire en 2e |
+| **Odoo Community** (LGPL) | web + worker (longpolling) + PostgreSQL géré + disque (filestore) | mémoire plus élevée, modules installés depuis Odoo |
+| **Chatwoot** (MIT pour le cœur) | web + worker Sidekiq + PostgreSQL géré + Valkey + stockage objet | migrations au premier démarrage, envoi d'e-mails nécessaire |
+
+## Ce qui n'est PAS promis en V1
+
+- Pas d'e-mail sortant fourni : WordPress a besoin d'un SMTP pour les mots de
+  passe oubliés et les commandes WooCommerce. La console conseille une
+  extension SMTP avec le fournisseur du client, en attendant l'e-mail
+  transactionnel de la roadmap.
+- Pas de haute disponibilité (une instance), pas de cache de pages fourni
+  (extensions de cache possibles), pas d'agrandissement du disque (limite du
+  stockage `local-path`, ADR 0013).
+- Pas de migration depuis un autre hébergeur en V1 (import d'une archive
+  et d'un dump : lot suivant).
+
+## Décisions (2026-12-04)
+
+1. **Image** : notre image, dérivée de l'officielle (port 8080, non root,
+   wp-cli), construite par la CI et reconstruite à chaque correctif. Jamais
+   de root ni de port 80 dans un conteneur client.
+2. **Ouverture dès l'essai gratuit**, comme les conteneurs : les quotas du
+   projet limitent l'usage.
+3. **Ordre** : WordPress, puis Dolibarr, Odoo, Chatwoot.
+4. **Sauvegardes** : 7 nuits gardées (base et fichiers ensemble), comme les
+   services.
+5. **Marque WordPress** (à vérifier avant l'ouverture) : nom descriptif
+   « WordPress » sur la carte, jamais dans un nom de produit ou de formule,
+   selon la politique de marque de la Fondation WordPress.
+
+## État de réalisation
+
+- **Étape 1, image (2026-12-04, en local)** : `docker/apps/wordpress/`
+  (Dockerfile, réglages Apache et PHP, `test-local.sh`). Base
+  `wordpress:7.1.5-php8.4-apache`, correctifs Debian appliqués à la
+  construction, wp-cli 3.0.1 vérifié par son empreinte SHA-512, Apache sur
+  8080 en `www-data` (33), versions d'Apache et de PHP masquées,
+  `wp-config.php`, `readme.html` et `xmlrpc.php` refusés (403 ; Jetpack, qui
+  utilise XML-RPC, ne fonctionnera pas : à rouvrir sur demande), sonde
+  `/_bisorun/health` hors du site. Essai local dans les conditions du
+  cluster (utilisateur 33, aucune capacité, `no-new-privileges`, disque
+  monté, MariaDB en 999) : installation, accueil, https derrière un
+  mandataire, envoi d'image, extension, redémarrage (site, image et
+  extension intacts), tâches planifiées. Trivy : aucune faille HIGH ou
+  CRITICAL corrigible.
+- **À reporter dans le module** : le conteneur web tourne en 33 avec
+  `fsGroup: 33` (le défaut du chart est 1000/2000), sonde HTTP sur
+  `/_bisorun/health`.
+
+## Ordre de réalisation (WordPress)
+
+1. Image `bisorun/wordpress` (port 8080, non root, wp-cli) et essai à la main
+   sur le cluster : installation, envoi d'images, extension, redémarrage.
+2. Module `apps` : modèle, table, création (conteneur, MariaDB, cron,
+   variables), `managed_by`, suppression ; IAM `apps.instances.*` ; journal.
+3. Sauvegarde du disque et sauvegarde d'application (base + fichiers),
+   restauration.
+4. Installation protégée par jeton, changement d'adresse (`search-replace`),
+   mise à jour.
+5. Console (catégorie Applications, page de l'application), CLI, Copilot,
+   aides ; e-mail « Me prévenir » au passage dans le catalogue.
