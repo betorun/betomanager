@@ -1,0 +1,252 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/thekrauss/kubemanager/internal/modules/apps/domain"
+	dauth "github.com/thekrauss/kubemanager/internal/modules/auth/domain"
+	"github.com/thekrauss/kubemanager/internal/modules/utils"
+)
+
+type fakeProjects struct{ status string }
+
+func (f fakeProjects) GetProjectByID(_ context.Context, id string) (*dauth.Project, error) {
+	return &dauth.Project{ID: uuid.MustParse(id), Status: f.status}, nil
+}
+
+type fakeRepo struct {
+	apps    map[uuid.UUID]domain.App
+	failAdd bool
+}
+
+func (r *fakeRepo) Create(_ context.Context, a *domain.App) error {
+	if r.failAdd {
+		return errors.New("db down")
+	}
+	r.apps[a.ID] = *a
+	return nil
+}
+func (r *fakeRepo) List(_ context.Context, p uuid.UUID) ([]domain.App, error) {
+	var out []domain.App
+	for _, a := range r.apps {
+		if a.ProjectID == p {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+func (r *fakeRepo) Get(_ context.Context, p, id uuid.UUID) (*domain.App, error) {
+	a, ok := r.apps[id]
+	if !ok || a.ProjectID != p {
+		return nil, domain.ErrNotFound
+	}
+	return &a, nil
+}
+func (r *fakeRepo) Count(ctx context.Context, p uuid.UUID) (int64, error) {
+	l, _ := r.List(ctx, p)
+	return int64(len(l)), nil
+}
+func (r *fakeRepo) Delete(_ context.Context, id uuid.UUID) error { delete(r.apps, id); return nil }
+
+type fakeWorkloads struct {
+	deployed map[uuid.UUID]Container
+	names    map[string]bool
+	failKind string
+	deleted  []uuid.UUID
+}
+
+func (w *fakeWorkloads) Deploy(_ context.Context, c Container) (uuid.UUID, error) {
+	if c.Kind == w.failKind {
+		return uuid.Nil, errors.New("quota exceeded")
+	}
+	id := uuid.New()
+	w.deployed[id] = c
+	w.names[c.Name] = true
+	return id, nil
+}
+func (w *fakeWorkloads) Delete(_ context.Context, id uuid.UUID) error {
+	w.deleted = append(w.deleted, id)
+	delete(w.names, w.deployed[id].Name)
+	delete(w.deployed, id)
+	return nil
+}
+func (w *fakeWorkloads) States(_ context.Context, _ uuid.UUID) (map[uuid.UUID]ContainerState, error) {
+	out := map[uuid.UUID]ContainerState{}
+	for id, c := range w.deployed {
+		st := ContainerState{Name: c.Name, Status: "RUNNING"}
+		if c.Kind == "web" {
+			st.URL = "https://" + c.Name + ".apps.example"
+		}
+		out[id] = st
+	}
+	return out, nil
+}
+func (w *fakeWorkloads) NameTaken(_ context.Context, _ uuid.UUID, n string) (bool, error) {
+	return w.names[n], nil
+}
+
+type fakeDatabases struct {
+	created map[uuid.UUID]DatabaseSpec
+	deleted []string
+}
+
+func (d *fakeDatabases) Create(_ context.Context, s DatabaseSpec) (*Database, error) {
+	id := uuid.New()
+	d.created[id] = s
+	return &Database{ID: id, Password: "pw-" + s.Name}, nil
+}
+func (d *fakeDatabases) Delete(_ context.Context, _ uuid.UUID, id uuid.UUID, owner string) error {
+	if d.created[id].ManagedBy != owner {
+		return errors.New("wrong owner")
+	}
+	d.deleted = append(d.deleted, d.created[id].Name)
+	delete(d.created, id)
+	return nil
+}
+
+func newTestService() (*Service, *fakeRepo, *fakeWorkloads, *fakeDatabases) {
+	r := &fakeRepo{apps: map[uuid.UUID]domain.App{}}
+	w := &fakeWorkloads{deployed: map[uuid.UUID]Container{}, names: map[string]bool{}}
+	d := &fakeDatabases{created: map[uuid.UUID]DatabaseSpec{}}
+	return &Service{Repo: r, Projects: fakeProjects{status: utils.ProjectStatusReady}, Workloads: w, Databases: d}, r, w, d
+}
+
+func TestCreateWordPress(t *testing.T) {
+	s, repo, w, d := newTestService()
+	p := uuid.New()
+	v, err := s.Create(context.Background(), p, domain.CreateAppRequest{Template: "wordpress", Name: "blog"}, "user:1")
+	require.NoError(t, err)
+	assert.Equal(t, "7.1", v.Version)
+	assert.Equal(t, "small", v.Size)
+	assert.Equal(t, "5Gi", v.Disk)
+	require.Len(t, repo.apps, 1)
+	owner := "app/wordpress/" + v.ID
+
+	require.Len(t, d.created, 1)
+	for _, spec := range d.created {
+		assert.Equal(t, "blog-db", spec.Name)
+		assert.Equal(t, "mariadb", spec.Template)
+		assert.Equal(t, owner, spec.ManagedBy)
+	}
+
+	var web, cron Container
+	for _, c := range w.deployed {
+		assert.Equal(t, owner, c.ManagedBy, c.Name)
+		switch c.Kind {
+		case "web":
+			web = c
+		case "cron":
+			cron = c
+		}
+	}
+	assert.Equal(t, "blog", web.Name)
+	assert.True(t, strings.HasPrefix(web.Image, "ghcr.io/betorun/wordpress:7.1."))
+	assert.Equal(t, 8080, web.Port)
+	assert.Equal(t, int64(33), web.RunAsUser)
+	assert.Equal(t, "/var/www/html", web.DiskPath)
+	assert.Equal(t, "5Gi", web.Disk)
+	assert.Equal(t, "/_bisorun/health", web.HealthPath)
+	assert.Equal(t, []string{"blog-db:3306"}, web.WaitFor)
+	assert.Equal(t, "blog-db:3306", web.Env["WORDPRESS_DB_HOST"])
+	assert.Equal(t, "app", web.Env["WORDPRESS_DB_USER"])
+	assert.Contains(t, web.Env["WORDPRESS_CONFIG_EXTRA"], "DISABLE_WP_CRON")
+	// Secrets : jamais en variable claire, clés de salage distinctes.
+	assert.Equal(t, "pw-blog-db", web.Secrets["WORDPRESS_DB_PASSWORD"])
+	assert.NotContains(t, web.Env, "WORDPRESS_DB_PASSWORD")
+	seen := map[string]bool{}
+	for _, k := range []string{"WORDPRESS_AUTH_KEY", "WORDPRESS_NONCE_SALT", "WORDPRESS_LOGGED_IN_KEY"} {
+		assert.Len(t, web.Secrets[k], 64, k)
+		assert.False(t, seen[web.Secrets[k]], "clé réutilisée")
+		seen[web.Secrets[k]] = true
+	}
+
+	assert.Equal(t, "blog-cron", cron.Name)
+	assert.Equal(t, "*/5 * * * *", cron.Schedule)
+	assert.Contains(t, strings.Join(cron.Command, " "), "http://blog/wp-cron.php")
+	assert.Empty(t, cron.Disk, "le cron ne monte pas le disque")
+
+	got, err := s.Get(context.Background(), p, uuid.MustParse(v.ID))
+	require.NoError(t, err)
+	assert.Equal(t, "RUNNING", got.Status)
+	assert.Equal(t, "https://blog.apps.example", got.URL)
+	assert.Len(t, got.Parts, 3)
+}
+
+func TestCreateRejects(t *testing.T) {
+	s, _, w, _ := newTestService()
+	p := uuid.New()
+	ctx := context.Background()
+	cases := map[string]struct {
+		in  domain.CreateAppRequest
+		err error
+	}{
+		"modèle":  {domain.CreateAppRequest{Template: "joomla", Name: "blog"}, domain.ErrUnknownTemplate},
+		"nom":     {domain.CreateAppRequest{Template: "wordpress", Name: "Blog"}, domain.ErrInvalidName},
+		"long":    {domain.CreateAppRequest{Template: "wordpress", Name: "a-very-long-application-nam"}, domain.ErrInvalidName},
+		"version": {domain.CreateAppRequest{Template: "wordpress", Name: "blog", Version: "5.0"}, domain.ErrInvalidVersion},
+		"taille":  {domain.CreateAppRequest{Template: "wordpress", Name: "blog", Size: "mini"}, domain.ErrInvalidSize},
+		"disque":  {domain.CreateAppRequest{Template: "wordpress", Name: "blog", Disk: "1Gi"}, domain.ErrInvalidDisk},
+	}
+	for name, c := range cases {
+		_, err := s.Create(ctx, p, c.in, "u")
+		assert.ErrorIs(t, err, c.err, name)
+	}
+	// Une variante déjà prise (blog-db) bloque aussi.
+	w.names["blog-db"] = true
+	_, err := s.Create(ctx, p, domain.CreateAppRequest{Template: "wordpress", Name: "blog"}, "u")
+	assert.ErrorIs(t, err, domain.ErrNameTaken)
+}
+
+func TestCreateLimit(t *testing.T) {
+	s, _, _, _ := newTestService()
+	p := uuid.New()
+	for _, n := range []string{"one", "two", "three"} {
+		_, err := s.Create(context.Background(), p, domain.CreateAppRequest{Template: "wordpress", Name: n}, "u")
+		require.NoError(t, err)
+	}
+	_, err := s.Create(context.Background(), p, domain.CreateAppRequest{Template: "wordpress", Name: "four"}, "u")
+	assert.ErrorIs(t, err, domain.ErrLimitReached)
+}
+
+func TestCreateRollsBack(t *testing.T) {
+	for _, step := range []string{"web", "cron", "register"} {
+		s, repo, w, d := newTestService()
+		if step == "register" {
+			repo.failAdd = true
+		} else {
+			w.failKind = step
+		}
+		_, err := s.Create(context.Background(), uuid.New(), domain.CreateAppRequest{Template: "wordpress", Name: "blog"}, "u")
+		require.Error(t, err, step)
+		assert.Empty(t, d.created, "%s : base supprimée", step)
+		assert.Empty(t, w.deployed, "%s : conteneurs supprimés", step)
+		assert.Empty(t, repo.apps, step)
+	}
+}
+
+func TestDelete(t *testing.T) {
+	s, repo, w, d := newTestService()
+	p := uuid.New()
+	v, err := s.Create(context.Background(), p, domain.CreateAppRequest{Template: "wordpress", Name: "blog"}, "u")
+	require.NoError(t, err)
+	require.NoError(t, s.Delete(context.Background(), p, uuid.MustParse(v.ID)))
+	assert.Empty(t, repo.apps)
+	assert.Empty(t, w.deployed)
+	assert.Len(t, w.deleted, 2)
+	assert.Equal(t, []string{"blog-db"}, d.deleted)
+	// Autre projet : introuvable.
+	assert.ErrorIs(t, s.Delete(context.Background(), uuid.New(), uuid.MustParse(v.ID)), domain.ErrNotFound)
+}
+
+func TestUnavailable(t *testing.T) {
+	s := &Service{}
+	_, err := s.Create(context.Background(), uuid.New(), domain.CreateAppRequest{Template: "wordpress", Name: "blog"}, "u")
+	assert.ErrorIs(t, err, domain.ErrUnavailable)
+}

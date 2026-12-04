@@ -1,0 +1,153 @@
+package router
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/google/uuid"
+	"github.com/loopfz/gadgeto/tonic"
+
+	"github.com/thekrauss/kubemanager/internal/iam"
+	"github.com/thekrauss/kubemanager/internal/middleware/security"
+	addonsDomain "github.com/thekrauss/kubemanager/internal/modules/addons/domain"
+	addonsSvc "github.com/thekrauss/kubemanager/internal/modules/addons/service"
+	"github.com/thekrauss/kubemanager/internal/modules/apps"
+	appsRepo "github.com/thekrauss/kubemanager/internal/modules/apps/repository"
+	appsSvc "github.com/thekrauss/kubemanager/internal/modules/apps/service"
+	"github.com/thekrauss/kubemanager/internal/modules/copilot/tools"
+	workloadsDomain "github.com/thekrauss/kubemanager/internal/modules/workloads/domain"
+	workloadsRepo "github.com/thekrauss/kubemanager/internal/modules/workloads/repository"
+	workloadsSvc "github.com/thekrauss/kubemanager/internal/modules/workloads/service"
+)
+
+// newAppsController : applications en un clic (ADR 0023). Elles s'appuient
+// sur les conteneurs et sur les services (MariaDB) ; sans eux, le contrôleur
+// existe mais répond « indisponible ».
+func (a *App) newAppsController(addons *addonsSvc.Service) *apps.Controller {
+	s := &appsSvc.Service{Repo: &appsRepo.GormRepository{DB: a.DB}, Projects: a.Repos.Project, Logger: a.Logger}
+	if a.Services != nil && a.Services.Workload != nil && a.Variables != nil && addons != nil && addons.Workloads != nil {
+		s.Workloads = &appWorkloads{svc: a.Services.Workload}
+		s.Databases = &appDatabases{addons: addons, vars: a.Variables}
+	}
+	return apps.NewController(s)
+}
+
+// appWorkloads : conteneurs d'une application, par le même chemin que la
+// console (quotas, variables chiffrées, saga de déploiement).
+type appWorkloads struct{ svc workloadsSvc.IWorkloadService }
+
+func (w *appWorkloads) Deploy(ctx context.Context, c appsSvc.Container) (uuid.UUID, error) {
+	req := workloadsDomain.CreateWorkloadRequest{
+		ProjectID: c.ProjectID.String(), Name: c.Name, Image: c.Image, Replicas: 1, Kind: c.Kind,
+		Command: c.Command, Schedule: c.Schedule,
+		CPURequest: c.CPURequest, CPULimit: c.CPULimit, MemoryRequest: c.Memory, MemoryLimit: c.Memory,
+		EnvVars: c.Env, SecretData: c.Secrets, WaitFor: c.WaitFor, ManagedBy: c.ManagedBy,
+	}
+	if c.Kind == workloadsDomain.KindWeb {
+		req.TargetPort, req.ServiceType, req.TLSEnabled = c.Port, "ClusterIP", true
+		req.HealthPath, req.ReadinessPath = c.HealthPath, c.HealthPath
+		req.StartupTimeoutSeconds = c.StartupTimeout
+	}
+	if c.Disk != "" {
+		req.PersistenceEnabled, req.StorageSize, req.MountPath = true, c.Disk, c.DiskPath
+	}
+	if c.RunAsUser > 0 {
+		// Utilisateur de l'image, et groupe du disque (fsGroup) pour qu'il y écrive.
+		req.RunAsUser, req.RunAsGroup = c.RunAsUser, c.RunAsUser
+	}
+	wl, err := w.svc.Deploy(ctx, &workloadsSvc.WorkloadServiceRequest{CreateWorkloadRequest: req, Caller: iam.Principal(c.Caller)})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return wl.ID, nil
+}
+
+func (w *appWorkloads) Delete(ctx context.Context, id uuid.UUID) error { return w.svc.Delete(ctx, id) }
+
+func (w *appWorkloads) States(ctx context.Context, projectID uuid.UUID) (map[uuid.UUID]appsSvc.ContainerState, error) {
+	list, err := w.svc.List(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]appsSvc.ContainerState, len(list))
+	for _, wl := range list {
+		url := wl.PrimaryURL
+		if url == "" {
+			url = wl.ExternalURL
+		}
+		out[wl.ID] = appsSvc.ContainerState{Name: wl.Name, Status: wl.Status, Phase: wl.CurrentPhase, URL: url}
+	}
+	return out, nil
+}
+
+func (w *appWorkloads) NameTaken(ctx context.Context, projectID uuid.UUID, name string) (bool, error) {
+	list, err := w.svc.List(ctx, projectID)
+	if err != nil {
+		return false, err
+	}
+	for _, wl := range list {
+		if wl.Name == name {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// appDatabases : base d'une application = service du catalogue, marqué par
+// l'application (ni suppression ni changement de version par la page Services).
+type appDatabases struct {
+	addons *addonsSvc.Service
+	vars   workloadsRepo.VariableStore
+}
+
+func (d *appDatabases) Create(ctx context.Context, spec appsSvc.DatabaseSpec) (*appsSvc.Database, error) {
+	v, err := d.addons.Create(ctx, spec.ProjectID, addonsDomain.CreateAddonRequest{
+		Template: spec.Template, Name: spec.Name, Size: spec.Size, Disk: spec.Disk, ManagedBy: spec.ManagedBy,
+	}, spec.Caller)
+	if err != nil {
+		return nil, err
+	}
+	id, _ := uuid.Parse(v.ID)
+	carrier, _ := uuid.Parse(v.WorkloadID)
+	// Le mot de passe est lu côté serveur, jamais renvoyé par l'API.
+	values, err := d.vars.Values(ctx, carrier)
+	if err == nil && values[addonsDomain.PasswordVariable] == "" {
+		err = addonsDomain.ErrNotReady
+	}
+	if err != nil {
+		_ = d.addons.DeleteManaged(context.WithoutCancel(ctx), spec.ProjectID, id, spec.ManagedBy)
+		return nil, err
+	}
+	return &appsSvc.Database{ID: id, Password: values[addonsDomain.PasswordVariable]}, nil
+}
+
+func (d *appDatabases) Delete(ctx context.Context, projectID, id uuid.UUID, owner string) error {
+	return d.addons.DeleteManaged(ctx, projectID, id, owner)
+}
+
+func addAppRoutes(app *App) {
+	r := app.Controllers.Apps
+	if r == nil {
+		return
+	}
+	g := newGuards(app)
+	grp := RootGroup.NewGroup("/projects/:id/apps", "Applications").
+		Named("Applications", "Applications en un clic (WordPress) : un site prêt à l'emploi, avec sa base sauvegardée chaque nuit et ses tâches planifiées, maintenu par Bisorun.")
+	project := security.ProjectParam("id")
+	one := security.ProjectChild("id", "apps", "appID")
+
+	grp.AddRoute("/templates", http.MethodGet, "Catalogue des applications : versions, tailles et disques proposés",
+		g.Perm(iam.AppsList, project), tonic.Handler(r.Templates, http.StatusOK))
+	grp.AddRoute("", http.MethodGet, "Lister les applications du projet (avec le plafond)", g.Perm(iam.AppsList, project),
+		tonic.Handler(r.List, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "list_apps"})
+	grp.AddRoute("", http.MethodPost, "Installer une application (WordPress) : conteneur web avec disque, base MariaDB sauvegardée, tâches planifiées",
+		g.Perm(iam.AppsCreate, project), tonic.Handler(r.Create, http.StatusCreated)).
+		ForCopilot(CopilotTool{Name: "create_app", Write: true, Risk: tools.RiskLow, Only: []string{"template", "name", "version", "size", "disk"},
+			Hint: "Installs a ready-to-use application: \"wordpress\" creates a web container <name> with a disk, a MariaDB service <name>-db backed up every night and a cron <name>-cron. The user then finishes the WordPress installation from the site's address."})
+	grp.AddRoute("/:appID", http.MethodGet, "Détails et état d'une application (jamais ses secrets)", g.Perm(iam.AppsGet, one),
+		tonic.Handler(r.Get, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "get_app"})
+	grp.AddRoute("/:appID", http.MethodDelete, "Supprimer une application, sa base et ses disques (données perdues)",
+		g.Perm(iam.AppsDelete, one), tonic.Handler(r.Delete, http.StatusNoContent))
+}

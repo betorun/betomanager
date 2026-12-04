@@ -253,9 +253,12 @@ var copilotDecisions = map[string]copilotDecision{
 		Hint: "The service restarts and can never go back to the previous version."}),
 	"POST /projects/:id/addons/:addonID/backups/:backupID/restore": asStrong("restore_addon_backup", "get_addon", true, "Current data is replaced (a copy is taken first)."),
 	"DELETE /projects/:id/addons/:addonID":                         asStrong("delete_addon", "get_addon", true, "The service and its disk are deleted; attached containers keep their variable."),
-	"GET /addons/waitlist":                                         asGuide("/services"),
-	"PUT /addons/waitlist/:template":                               asGuide("/services"),
-	"DELETE /addons/waitlist/:template":                            asGuide("/services"),
+	// ── Applications (ADR 0023) ─────────────────────────────────────────
+	"GET /projects/:id/apps/templates":  asTool(CopilotTool{Name: "list_app_templates"}),
+	"DELETE /projects/:id/apps/:appID":  asStrong("delete_app", "get_app", true, "The application, its database and its disks are deleted: the site's content is lost."),
+	"GET /addons/waitlist":              asGuide("/services"),
+	"PUT /addons/waitlist/:template":    asGuide("/services"),
+	"DELETE /addons/waitlist/:template": asGuide("/services"),
 
 	// ── Bases de données ───────────────────────────────────────────────
 	"GET /projects/:id/databases/:databaseID/imports":           asTool(CopilotTool{Name: "list_database_imports"}),

@@ -235,6 +235,7 @@ func (a *App) initDomainLayers() error {
 		}
 	}
 
+	addonsController := a.newAddonsController()
 	a.Controllers = &ControllerContainer{
 		Builds:         buildController,
 		GitHub:         a.newGitHubController(a.GitHub),
@@ -264,7 +265,8 @@ func (a *App) initDomainLayers() error {
 		Network:        a.newNetworkController(),
 		Egress:         a.newEgressController(),
 		VPC:            a.newVPCController(),
-		Addons:         a.newAddonsController(),
+		Addons:         addonsController,
+		Apps:           a.newAppsController(addonsController.Service),
 		DiskUsage:      a.newDiskUsageController(),
 		DiskResize:     a.newDiskResizeController(),
 		Alerts:         a.newAlertsController(),

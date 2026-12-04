@@ -94,5 +94,9 @@
  {
   "fr": "La sauvegarde a été interrompue par un redémarrage de la plateforme : lancez-en une nouvelle",
   "en": "the backup was interrupted by a platform restart: start a new one"
+ },
+ {
+  "fr": "Ce service appartient à une application : gérez-le depuis l'application",
+  "en": "this service belongs to an application: manage it from the application"
  }
 ]

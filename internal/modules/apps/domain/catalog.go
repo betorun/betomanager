@@ -1,0 +1,186 @@
+package domain
+
+import (
+	"strings"
+)
+
+// Catalogue fermé, maintenu dans le code (ADR 0023) : chaque version fige
+// une image publiée par la CI (workflow app-images.yml), jamais « latest ».
+
+// Version : une version maintenue d'une application.
+type Version struct {
+	ID    string `json:"id"`
+	Image string `json:"-"`
+}
+
+// Size : ressources du conteneur web (comptées dans le quota du projet).
+type Size struct {
+	ID         string `json:"id"`
+	CPURequest string `json:"cpu_request"`
+	CPULimit   string `json:"cpu_limit"`
+	Memory     string `json:"memory"`
+	// Hint : pour qui (« WooCommerce »), vide sinon.
+	Hint string `json:"hint,omitempty"`
+}
+
+// Database : service de base créé avec l'application (modèle du module
+// des services, sauvegardé chaque nuit).
+type Database struct {
+	Template string
+	Size     string
+	Disk     string
+	Port     int
+	User     string
+	Name     string
+}
+
+// Template : une application du catalogue.
+type Template struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Logo : clé du logo côté console.
+	Logo        string    `json:"logo"`
+	Versions    []Version `json:"versions"` // la recommandée d'abord
+	Recommended string    `json:"recommended_version"`
+	Sizes       []Size    `json:"sizes"` // la recommandée d'abord
+	Disks       []string  `json:"disks"` // le défaut d'abord
+	// Conteneur web.
+	Port           int      `json:"-"`
+	DiskPath       string   `json:"-"`
+	RunAsUser      int64    `json:"-"`
+	HealthPath     string   `json:"-"`
+	StartupTimeout int      `json:"-"`
+	Database       Database `json:"-"`
+	// Cron : tâche planifiée (horaire, commande selon le nom du conteneur web).
+	CronSchedule string                    `json:"-"`
+	cronCommand  func(web string) []string `json:"-"`
+	// wiring : variables du conteneur web (non secrètes, puis secrètes).
+	wiring func(w Wiring) (env, secrets map[string]string) `json:"-"`
+	// SecretNames : variables secrètes générées (clés de salage…).
+	SecretNames []string `json:"-"`
+}
+
+// Wiring : ce que la plateforme connaît au moment de la création.
+type Wiring struct {
+	DatabaseHost     string // nom:port dans le projet
+	DatabaseUser     string
+	DatabaseName     string
+	DatabasePassword string
+	// Generated : une valeur aléatoire par nom de SecretNames.
+	Generated map[string]string
+}
+
+// CronCommand : commande de la tâche planifiée.
+func (t Template) CronCommand(web string) []string { return t.cronCommand(web) }
+
+// Wire : variables du conteneur web.
+func (t Template) Wire(w Wiring) (env, secrets map[string]string) { return t.wiring(w) }
+
+// Version : version demandée ("" : la recommandée).
+func (t Template) Version(id string) (Version, bool) {
+	if id == "" {
+		id = t.Recommended
+	}
+	for _, v := range t.Versions {
+		if v.ID == id {
+			return v, true
+		}
+	}
+	return Version{}, false
+}
+
+// Size : taille demandée ("" : la recommandée).
+func (t Template) Size(id string) (Size, bool) {
+	if id == "" {
+		return t.Sizes[0], true
+	}
+	for _, s := range t.Sizes {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return Size{}, false
+}
+
+// Disk : disque demandé ("" : le défaut).
+func (t Template) Disk(d string) (string, bool) {
+	if d == "" {
+		return t.Disks[0], true
+	}
+	for _, x := range t.Disks {
+		if x == d {
+			return d, true
+		}
+	}
+	return "", false
+}
+
+// wordPressSalts : clés de salage lues par wp-config-docker.php.
+var wordPressSalts = []string{
+	"WORDPRESS_AUTH_KEY", "WORDPRESS_SECURE_AUTH_KEY", "WORDPRESS_LOGGED_IN_KEY", "WORDPRESS_NONCE_KEY",
+	"WORDPRESS_AUTH_SALT", "WORDPRESS_SECURE_AUTH_SALT", "WORDPRESS_LOGGED_IN_SALT", "WORDPRESS_NONCE_SALT",
+}
+
+// WordPress : notre image (docker/apps/wordpress) : Apache sur 8080 en
+// www-data (33), wp-cli, sonde hors du site. Le nom « WordPress » reste
+// descriptif (politique de marque de la Fondation WordPress).
+var WordPress = Template{
+	ID:          "wordpress",
+	Title:       "WordPress",
+	Logo:        "wordpress",
+	Recommended: "7.1",
+	Versions: []Version{
+		{ID: "7.1", Image: "ghcr.io/betorun/wordpress:7.1.5-php8.4-20261204-80164dd"},
+	},
+	Sizes: []Size{
+		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
+		{ID: "medium", CPURequest: "200m", CPULimit: "1000m", Memory: "1Gi", Hint: "WooCommerce"},
+	},
+	Disks:          []string{"5Gi", "10Gi", "20Gi"},
+	Port:           8080,
+	DiskPath:       "/var/www/html",
+	RunAsUser:      33, // www-data : propriétaire de /var/www/html (fsGroup 33)
+	HealthPath:     "/_bisorun/health",
+	StartupTimeout: 300, // premier démarrage : WordPress est copié sur le disque
+	Database:       Database{Template: "mariadb", Size: "mini", Disk: "2Gi", Port: 3306, User: "app", Name: "app"},
+	// Toutes les 5 minutes, par le réseau du projet (port 80 du service) :
+	// les tâches tournent même sans visiteurs ; le cron ne monte pas le disque.
+	CronSchedule: "*/5 * * * *",
+	cronCommand: func(web string) []string {
+		return []string{"curl", "-fsS", "-m", "240", "-o", "/dev/null", "http://" + web + "/wp-cron.php?doing_wp_cron"}
+	},
+	SecretNames: wordPressSalts,
+	wiring: func(w Wiring) (map[string]string, map[string]string) {
+		env := map[string]string{
+			"WORDPRESS_DB_HOST": w.DatabaseHost,
+			"WORDPRESS_DB_USER": w.DatabaseUser,
+			"WORDPRESS_DB_NAME": w.DatabaseName,
+			// Le cron de la plateforme remplace celui déclenché par les visites.
+			"WORDPRESS_CONFIG_EXTRA": "define('DISABLE_WP_CRON', true);",
+		}
+		secrets := map[string]string{"WORDPRESS_DB_PASSWORD": w.DatabasePassword}
+		for _, k := range wordPressSalts {
+			secrets[k] = w.Generated[k]
+		}
+		return env, secrets
+	},
+}
+
+// Catalog : applications ouvertes.
+var Catalog = []Template{WordPress}
+
+// TemplateByID : modèle par identifiant.
+func TemplateByID(id string) (Template, bool) {
+	id = strings.TrimSpace(id)
+	for _, t := range Catalog {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	return Template{}, false
+}
+
+// CatalogView : applications ouvertes.
+type CatalogView struct {
+	Templates []Template `json:"templates"`
+}

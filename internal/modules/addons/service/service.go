@@ -178,8 +178,12 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 	}
 	proc := t.Process(mode, size)
 	addonID := uuid.New()
+	carrierOwner := "addon/" + t.ID + "/" + addonID.String()
+	if in.ManagedBy != "" {
+		carrierOwner = in.ManagedBy // le conteneur renvoie à l'application
+	}
 	c := Carrier{
-		ManagedBy: "addon/" + t.ID + "/" + addonID.String(),
+		ManagedBy: carrierOwner,
 		ProjectID: projectID, Name: name, Image: version.Image, Port: t.Port,
 		Command: proc.Command, Health: proc.Health,
 		CPURequest: size.CPURequest, CPULimit: size.CPULimit, Memory: size.Memory,
@@ -199,7 +203,7 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 	}
 	a := &domain.Addon{
 		ID: addonID, ProjectID: projectID, WorkloadID: workloadID, Name: name, Template: t.ID,
-		Version: version.ID, Mode: mode.ID, Size: size.ID, Disk: c.Disk, CreatedBy: creator,
+		Version: version.ID, Mode: mode.ID, Size: size.ID, Disk: c.Disk, CreatedBy: creator, ManagedBy: in.ManagedBy,
 	}
 	if err := s.Repo.Create(ctx, a); err != nil {
 		if derr := s.Workloads.Delete(context.WithoutCancel(ctx), workloadID); derr != nil {
@@ -270,6 +274,9 @@ func (s *Service) Upgrade(ctx context.Context, projectID, id uuid.UUID, target s
 	if err != nil {
 		return nil, err
 	}
+	if a.ManagedBy != "" {
+		return nil, domain.ErrManagedByApp
+	}
 	t, ok := domain.TemplateByID(a.Template)
 	if !ok {
 		return nil, domain.ErrUnknownTemplate
@@ -292,14 +299,29 @@ func (s *Service) Upgrade(ctx context.Context, projectID, id uuid.UUID, target s
 
 // Delete : supprime le conteneur porteur (et son disque) puis l'instance.
 // Les conteneurs branchés gardent leur variable : on les renvoie pour que
-// la console prévienne.
+// la console prévienne. Un service porté par une application ne se
+// supprime qu'avec elle (DeleteManaged).
 func (s *Service) Delete(ctx context.Context, projectID, id uuid.UUID) (*domain.DeleteResponse, error) {
+	return s.delete(ctx, projectID, id, "")
+}
+
+// DeleteManaged : suppression par l'application qui porte le service
+// (owner = sa marque managed_by).
+func (s *Service) DeleteManaged(ctx context.Context, projectID, id uuid.UUID, owner string) error {
+	_, err := s.delete(ctx, projectID, id, owner)
+	return err
+}
+
+func (s *Service) delete(ctx context.Context, projectID, id uuid.UUID, owner string) (*domain.DeleteResponse, error) {
 	if err := s.available(); err != nil {
 		return nil, err
 	}
 	a, err := s.Repo.Get(ctx, projectID, id)
 	if err != nil {
 		return nil, err
+	}
+	if a.ManagedBy != owner {
+		return nil, domain.ErrManagedByApp
 	}
 	attached, err := s.attachments(ctx, []domain.Addon{*a})
 	if err != nil {
@@ -400,7 +422,7 @@ func (s *Service) view(a domain.Addon, st CarrierState, attached []domain.Attach
 	v := domain.AddonView{
 		ID: a.ID.String(), Name: a.Name, Template: a.Template, Version: a.Version, Mode: a.Mode,
 		Size: a.Size, Disk: a.Disk, Status: st.Status, Phase: st.Phase, WorkloadID: a.WorkloadID.String(),
-		Host: a.Name, Attachments: attached, CreatedAt: a.CreatedAt,
+		Host: a.Name, Attachments: attached, ManagedBy: a.ManagedBy, CreatedAt: a.CreatedAt,
 	}
 	if v.Status == "" {
 		v.Status = "UNKNOWN"

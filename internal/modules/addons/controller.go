@@ -40,7 +40,8 @@ func apiError(err error) error {
 		return betoerrors.New(betoerrors.CodeInvalidInput, err.Error())
 	case errors.Is(err, domain.ErrNotFound), errors.Is(err, domain.ErrWorkloadNotFound):
 		return betoerrors.New(betoerrors.CodeNotFound, err.Error())
-	case errors.Is(err, domain.ErrNameTaken), errors.Is(err, domain.ErrNotReady), errors.Is(err, domain.ErrNoUpgrade):
+	case errors.Is(err, domain.ErrNameTaken), errors.Is(err, domain.ErrNotReady), errors.Is(err, domain.ErrNoUpgrade),
+		errors.Is(err, domain.ErrManagedByApp):
 		return betoerrors.New(betoerrors.CodeConflict, err.Error())
 	case errors.Is(err, domain.ErrLimitReached):
 		return betoerrors.New(betoerrors.CodeUnprocessable, err.Error())

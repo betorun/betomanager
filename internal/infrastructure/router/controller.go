@@ -3,6 +3,7 @@ package router
 import (
 	"github.com/thekrauss/kubemanager/internal/modules/addons"
 	"github.com/thekrauss/kubemanager/internal/modules/alerts"
+	"github.com/thekrauss/kubemanager/internal/modules/apps"
 	"github.com/thekrauss/kubemanager/internal/modules/assistance"
 	controller "github.com/thekrauss/kubemanager/internal/modules/auth"
 	authRepos "github.com/thekrauss/kubemanager/internal/modules/auth/repository"
@@ -91,6 +92,8 @@ type ControllerContainer struct {
 	VPC *vpc.Controller
 	// Addons : services additionnels (Redis via Valkey…).
 	Addons *addons.Controller
+	// Apps : applications en un clic (WordPress…, ADR 0023).
+	Apps *apps.Controller
 	// DiskUsage : usage réel des disques des projets.
 	DiskUsage *diskusage.Controller
 	// Insights : « L'assistant a remarqué » (constats d'un projet).
@@ -141,6 +144,7 @@ func AddAllRoutes(a *App) {
 	addEgressRoutes(a)
 	addVPCRoutes(a)
 	addAddonRoutes(a)
+	addAppRoutes(a)
 	addDiskResizeRoutes(a)
 	addAlertPreferenceRoutes(a)
 	addBillingRoutes(a)

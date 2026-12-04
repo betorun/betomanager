@@ -190,9 +190,23 @@ Le prix estimé est affiché avant la création (grille existante). Une
   Trivy bloquant, essai non root, puis envoi sur `dev` et `main` ;
   reconstruction chaque lundi pour les correctifs. Étiquette figée
   `<version>-<date>-<commit>`, jamais réécrite.
-- **À reporter dans le module** : le conteneur web tourne en 33 avec
-  `fsGroup: 33` (le défaut du chart est 1000/2000), sonde HTTP sur
-  `/_bisorun/health`.
+- **Étape 2, module `apps` (2026-12-04, en local)** : migration 000100
+  (`project_apps`, `project_addons.managed_by`), routes
+  `/projects/:id/apps` (catalogue, liste, création, détail, suppression),
+  IAM `apps.instances.{list,get,create,delete}` (lecture : lecteur ;
+  création et suppression : éditeur ; suppression sensible), 3 applications
+  au plus par projet. Création de `<nom>` (web, 8080, utilisateur et
+  `fsGroup` 33, disque 5 Gi sur `/var/www/html`, sonde
+  `/_bisorun/health`, attend `<nom>-db:3306`), `<nom>-db` (MariaDB `mini`,
+  disque 2 Gi, sauvegardée chaque nuit) et `<nom>-cron` (toutes les
+  5 minutes, `curl http://<nom>/wp-cron.php`), tous marqués
+  `app/wordpress/<id>` ; mot de passe de la base et 8 clés de salage en
+  variables secrètes ; un échec en route défait ce qui a été créé. La base
+  d'une application ne se supprime ni ne change de version par la page
+  Services (409). Copilot : `list_app_templates`, `list_apps`, `get_app`,
+  création en carte d'action, suppression en carte sensible. Essai local :
+  routes, droits, validation et quota ; pas de cluster local pour lancer
+  les pods.
 
 ## Ordre de réalisation (WordPress)
 
