@@ -3566,5 +3566,13 @@
  {
   "fr": "Disque des fichiers (images, extensions) : 5Gi (défaut), 10Gi ou 20Gi",
   "en": "Disk for files (images, plugins): 5Gi (default), 10Gi or 20Gi"
+ },
+ {
+  "fr": "Lien d'installation de l'application (jeton compris) : le client y choisit son identifiant et son mot de passe",
+  "en": "Installation link of the application (token included): the customer chooses their username and password there"
+ },
+ {
+  "fr": "Lien d'installation de l'application",
+  "en": "Installation link of the application"
  }
 ]

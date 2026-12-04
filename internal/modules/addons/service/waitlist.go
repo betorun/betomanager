@@ -84,13 +84,25 @@ func (s *Service) LeaveWaitlist(ctx context.Context, user uuid.UUID, template st
 	return s.Waitlists.Leave(ctx, user, template)
 }
 
+// Opened : produit ouvert hors du catalogue des services (application en
+// un clic, ADR 0023), dont les demandes « Me prévenir » sont à servir.
+type Opened struct {
+	ID    string
+	Title string
+}
+
 // NotifyOpened : prévient les demandes des services désormais ouverts. Un
 // e-mail raté est retenté au passage suivant (notified_at reste vide).
 func (s *Service) NotifyOpened(ctx context.Context) {
 	if s.Waitlists == nil || s.Announcer == nil {
 		return
 	}
+	opened := make([]Opened, 0, len(domain.Catalog)+len(s.Opened))
 	for _, t := range domain.Catalog {
+		opened = append(opened, Opened{ID: t.ID, Title: t.Title})
+	}
+	opened = append(opened, s.Opened...)
+	for _, t := range opened {
 		subs, err := s.Waitlists.Pending(ctx, t.ID, notifyBatch)
 		if err != nil {
 			s.warn("addon waitlist: pending lookup failed", "template", t.ID, "error", err)

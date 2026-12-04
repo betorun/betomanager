@@ -12,6 +12,7 @@ import (
 	addonsDomain "github.com/thekrauss/kubemanager/internal/modules/addons/domain"
 	addonsSvc "github.com/thekrauss/kubemanager/internal/modules/addons/service"
 	"github.com/thekrauss/kubemanager/internal/modules/apps"
+	appsDomain "github.com/thekrauss/kubemanager/internal/modules/apps/domain"
 	appsRepo "github.com/thekrauss/kubemanager/internal/modules/apps/repository"
 	appsSvc "github.com/thekrauss/kubemanager/internal/modules/apps/service"
 	"github.com/thekrauss/kubemanager/internal/modules/copilot/tools"
@@ -26,7 +27,7 @@ import (
 func (a *App) newAppsController(addons *addonsSvc.Service) *apps.Controller {
 	s := &appsSvc.Service{Repo: &appsRepo.GormRepository{DB: a.DB}, Projects: a.Repos.Project, Logger: a.Logger}
 	if a.Services != nil && a.Services.Workload != nil && a.Variables != nil && addons != nil && addons.Workloads != nil {
-		s.Workloads = &appWorkloads{svc: a.Services.Workload}
+		s.Workloads = &appWorkloads{svc: a.Services.Workload, vars: a.Variables}
 		s.Databases = &appDatabases{addons: addons, vars: a.Variables}
 	}
 	return apps.NewController(s)
@@ -34,7 +35,19 @@ func (a *App) newAppsController(addons *addonsSvc.Service) *apps.Controller {
 
 // appWorkloads : conteneurs d'une application, par le même chemin que la
 // console (quotas, variables chiffrées, saga de déploiement).
-type appWorkloads struct{ svc workloadsSvc.IWorkloadService }
+type appWorkloads struct {
+	svc  workloadsSvc.IWorkloadService
+	vars workloadsRepo.VariableStore
+}
+
+// Secret : valeur en clair d'une variable (lue côté serveur).
+func (w *appWorkloads) Secret(ctx context.Context, id uuid.UUID, name string) (string, error) {
+	values, err := w.vars.Values(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return values[name], nil
+}
 
 func (w *appWorkloads) Deploy(ctx context.Context, c appsSvc.Container) (uuid.UUID, error) {
 	req := workloadsDomain.CreateWorkloadRequest{
@@ -125,6 +138,16 @@ func (d *appDatabases) Delete(ctx context.Context, projectID, id uuid.UUID, owne
 	return d.addons.DeleteManaged(ctx, projectID, id, owner)
 }
 
+// openedApps : applications ouvertes, pour servir les « Me prévenir »
+// déposés quand elles étaient annoncées sur la page Services.
+func openedApps() []addonsSvc.Opened {
+	out := make([]addonsSvc.Opened, 0, len(appsDomain.Catalog))
+	for _, t := range appsDomain.Catalog {
+		out = append(out, addonsSvc.Opened{ID: t.ID, Title: t.Title})
+	}
+	return out
+}
+
 func addAppRoutes(app *App) {
 	r := app.Controllers.Apps
 	if r == nil {
@@ -148,6 +171,8 @@ func addAppRoutes(app *App) {
 	grp.AddRoute("/:appID", http.MethodGet, "Détails et état d'une application (jamais ses secrets)", g.Perm(iam.AppsGet, one),
 		tonic.Handler(r.Get, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "get_app"})
+	grp.AddRoute("/:appID/setup", http.MethodGet, "Lien d'installation de l'application (jeton compris) : le client y choisit son identifiant et son mot de passe",
+		g.Perm(iam.AppsCreate, one), tonic.Handler(r.Setup, http.StatusOK))
 	grp.AddRoute("/:appID", http.MethodDelete, "Supprimer une application, sa base et ses disques (données perdues)",
 		g.Perm(iam.AppsDelete, one), tonic.Handler(r.Delete, http.StatusNoContent))
 }

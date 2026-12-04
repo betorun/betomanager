@@ -272,7 +272,7 @@ func (a *App) RunWorker(ctx context.Context) error {
 	// « Me prévenir » : e-mail quand un service annoncé ouvre (ADR 0013).
 	if n := a.alertNotifier(); n != nil {
 		waitlist := &addonsSvc.Service{Waitlists: &addonsSvc.GormWaitlist{DB: a.DB}, Announcer: n,
-			Logger: a.Logger.With("component", "addon-waitlist")}
+			Logger: a.Logger.With("component", "addon-waitlist"), Opened: openedApps()}
 		a.goWith(ctx, "addon-waitlist", func(ctx context.Context) { waitlist.RunWaitlistNotifier(ctx, addonsSvc.WaitlistEvery) })
 	}
 

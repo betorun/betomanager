@@ -88,6 +88,9 @@ func (w *fakeWorkloads) States(_ context.Context, _ uuid.UUID) (map[uuid.UUID]Co
 	}
 	return out, nil
 }
+func (w *fakeWorkloads) Secret(_ context.Context, id uuid.UUID, name string) (string, error) {
+	return w.deployed[id].Secrets[name], nil
+}
 func (w *fakeWorkloads) NameTaken(_ context.Context, _ uuid.UUID, n string) (bool, error) {
 	return w.names[n], nil
 }
@@ -250,4 +253,24 @@ func TestUnavailable(t *testing.T) {
 	s := &Service{}
 	_, err := s.Create(context.Background(), uuid.New(), domain.CreateAppRequest{Template: "wordpress", Name: "blog"}, "u")
 	assert.ErrorIs(t, err, domain.ErrUnavailable)
+}
+
+func TestSetupLink(t *testing.T) {
+	s, _, w, _ := newTestService()
+	p := uuid.New()
+	v, err := s.Create(context.Background(), p, domain.CreateAppRequest{Template: "wordpress", Name: "blog"}, "u")
+	require.NoError(t, err)
+	link, err := s.SetupLink(context.Background(), p, uuid.MustParse(v.ID))
+	require.NoError(t, err)
+	var token string
+	for _, c := range w.deployed {
+		if c.Kind == "web" {
+			token = c.Secrets["BISORUN_SETUP_TOKEN"]
+			assert.NotContains(t, c.Env, "BISORUN_SETUP_TOKEN", "jeton en variable secrète seulement")
+		}
+	}
+	assert.Len(t, token, 64)
+	assert.Equal(t, "https://blog.apps.example/wp-admin/install.php?bisorun_setup="+token, link.URL)
+	_, err = s.SetupLink(context.Background(), uuid.New(), uuid.MustParse(v.ID))
+	assert.ErrorIs(t, err, domain.ErrNotFound)
 }

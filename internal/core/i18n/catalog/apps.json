@@ -26,5 +26,13 @@
  {
   "fr": "Application inconnue : voir le catalogue",
   "en": "unknown application: see the catalog"
+ },
+ {
+  "fr": "L'application n'a pas encore d'adresse : attendez qu'elle soit en marche",
+  "en": "the application has no address yet: wait until it is running"
+ },
+ {
+  "fr": "Cette application n'a pas de page d'installation",
+  "en": "this application has no installation page"
  }
 ]

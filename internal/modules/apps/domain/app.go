@@ -35,6 +35,8 @@ var (
 	ErrNameTaken       = errors.New("a container, service or application already uses this name (or its -db, -cron variants) in the project")
 	ErrLimitReached    = errors.New("the project has reached its maximum number of applications")
 	ErrNotFound        = errors.New("application not found")
+	ErrNoSetup         = errors.New("this application has no installation page")
+	ErrNotReachable    = errors.New("the application has no address yet: wait until it is running")
 )
 
 // App : une instance enregistrée (table project_apps).
@@ -107,6 +109,11 @@ type AppView struct {
 	URL       string    `json:"url,omitempty"`
 	Parts     []Part    `json:"parts"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// SetupLink : lien d'installation (jeton compris), à ouvrir par le client.
+type SetupLink struct {
+	URL string `json:"url"`
 }
 
 // AppList : applications du projet et plafond.

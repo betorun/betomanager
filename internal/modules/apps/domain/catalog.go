@@ -58,6 +58,10 @@ type Template struct {
 	wiring func(w Wiring) (env, secrets map[string]string) `json:"-"`
 	// SecretNames : variables secrètes générées (clés de salage…).
 	SecretNames []string `json:"-"`
+	// SetupToken / SetupPath : variable secrète qui ouvre la page
+	// d'installation, et adresse de cette page (le jeton est ajouté au bout).
+	SetupToken string `json:"-"`
+	SetupPath  string `json:"-"`
 }
 
 // Wiring : ce que la plateforme connaît au moment de la création.
@@ -150,7 +154,10 @@ var WordPress = Template{
 		return []string{"curl", "-fsS", "-m", "240", "--retry", "3", "--retry-connrefused", "--retry-delay", "5",
 			"-o", "/dev/null", "http://" + web + "/wp-cron.php?doing_wp_cron"}
 	},
-	SecretNames: wordPressSalts,
+	SecretNames: append(append([]string{}, wordPressSalts...), "BISORUN_SETUP_TOKEN"),
+	// Installation fermée sans le jeton (réglage Apache de notre image).
+	SetupToken: "BISORUN_SETUP_TOKEN",
+	SetupPath:  "/wp-admin/install.php?bisorun_setup=",
 	wiring: func(w Wiring) (map[string]string, map[string]string) {
 		env := map[string]string{
 			"WORDPRESS_DB_HOST": w.DatabaseHost,
@@ -163,6 +170,7 @@ var WordPress = Template{
 		for _, k := range wordPressSalts {
 			secrets[k] = w.Generated[k]
 		}
+		secrets["BISORUN_SETUP_TOKEN"] = w.Generated["BISORUN_SETUP_TOKEN"]
 		return env, secrets
 	},
 }

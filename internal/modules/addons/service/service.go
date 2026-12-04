@@ -90,6 +90,8 @@ type Service struct {
 	// Waitlists / Announcer : « Me prévenir » des services annoncés.
 	Waitlists WaitlistStore
 	Announcer Announcer
+	// Opened : applications ouvertes (module apps), annoncées ici avant.
+	Opened []Opened
 	// Backups : sauvegardes des services qui en ont (nil : indisponibles).
 	Backups *BackupConfig
 	Logger  *zap.SugaredLogger

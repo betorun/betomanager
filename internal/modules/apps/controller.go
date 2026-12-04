@@ -29,9 +29,9 @@ func apiError(err error) error {
 	case errors.Is(err, domain.ErrUnknownTemplate), errors.Is(err, domain.ErrInvalidName), errors.Is(err, domain.ErrInvalidVersion),
 		errors.Is(err, domain.ErrInvalidSize), errors.Is(err, domain.ErrInvalidDisk):
 		return betoerrors.New(betoerrors.CodeInvalidInput, err.Error())
-	case errors.Is(err, domain.ErrNotFound):
+	case errors.Is(err, domain.ErrNotFound), errors.Is(err, domain.ErrNoSetup):
 		return betoerrors.New(betoerrors.CodeNotFound, err.Error())
-	case errors.Is(err, domain.ErrNameTaken):
+	case errors.Is(err, domain.ErrNameTaken), errors.Is(err, domain.ErrNotReachable):
 		return betoerrors.New(betoerrors.CodeConflict, err.Error())
 	case errors.Is(err, domain.ErrLimitReached):
 		return betoerrors.New(betoerrors.CodeUnprocessable, err.Error())
@@ -94,6 +94,16 @@ func (h *Controller) Get(c *gin.Context, in *domain.AppPath) (*domain.AppView, e
 		return nil, err
 	}
 	out, err := h.Service.Get(c.Request.Context(), p, a)
+	return out, apiError(err)
+}
+
+// Setup : lien d'installation (jeton compris).
+func (h *Controller) Setup(c *gin.Context, in *domain.AppPath) (*domain.SetupLink, error) {
+	p, a, err := ids(in.ProjectID, in.AppID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.Service.SetupLink(c.Request.Context(), p, a)
 	return out, apiError(err)
 }
 
