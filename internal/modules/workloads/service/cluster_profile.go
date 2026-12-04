@@ -32,13 +32,24 @@ func (s *WorkloadService) configProfile() profile {
 	p := profile{
 		IngressClass:     configs.AppConfig.Kubernetes.IngressClass,
 		IngressNamespace: configs.AppConfig.Kubernetes.IngressNamespace,
-		PublicIP:         strings.TrimSpace(configs.AppConfig.Vps.AdressIp),
+		PublicIP:         ipv4OrEmpty(configs.AppConfig.Vps.AdressIp),
 		AppsDomain:       strings.Trim(strings.TrimSpace(configs.AppConfig.Kubernetes.AppsDomain), "."),
 	}
 	if s.DomainCfg != nil {
 		p.Target = s.DomainCfg.Target
 	}
 	return p
+}
+
+// ipv4OrEmpty : adresse IPv4 de la configuration, sinon vide (pas d'adresse
+// automatique) : une valeur illisible (« invalid IP » d'un nœud arrêté au
+// démarrage) donnerait un nom d'hôte faux et aucune entrée.
+func ipv4OrEmpty(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if ip := net.ParseIP(raw); ip != nil && ip.To4() != nil {
+		return raw
+	}
+	return ""
 }
 
 // profileFor : réglages du cluster du projet. Une erreur de lecture est
@@ -81,7 +92,7 @@ func (s *WorkloadService) profileFor(ctx context.Context, project uuid.UUID) (pr
 	}
 	// Le joker *.<apps_domain> pointe vers le point d'entrée de la
 	// configuration : un autre cluster garde les adresses sslip.io.
-	if p.AppsDomain != "" && p.PublicIP != strings.TrimSpace(configs.AppConfig.Vps.AdressIp) {
+	if p.AppsDomain != "" && p.PublicIP != ipv4OrEmpty(configs.AppConfig.Vps.AdressIp) {
 		p.AppsDomain = ""
 	}
 	return p, nil

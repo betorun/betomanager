@@ -134,7 +134,7 @@ var WordPress = Template{
 	Logo:        "wordpress",
 	Recommended: "7.1",
 	Versions: []Version{
-		{ID: "7.1", Image: "ghcr.io/betorun/wordpress:7.1.5-php8.4-20261204-80164dd"},
+		{ID: "7.1", Image: "ghcr.io/betorun/wordpress:7.1.5-php8.4-20261204-690fa4b"},
 	},
 	Sizes: []Size{
 		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
