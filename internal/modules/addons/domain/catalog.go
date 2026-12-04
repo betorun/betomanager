@@ -246,7 +246,6 @@ type Upcoming struct {
 // Announced : services annoncés, dans l'ordre d'affichage.
 var Announced = []Upcoming{
 	{ID: "mysql", Title: "MySQL", Logo: "mysql", Category: "databases"},
-	{ID: "wordpress", Title: "WordPress", Logo: "wordpress", Category: "apps"},
 	{ID: "odoo", Title: "Odoo", Logo: "odoo", Category: "apps"},
 	{ID: "dolibarr", Title: "Dolibarr", Logo: "dolibarr", Category: "apps"},
 	{ID: "chatwoot", Title: "Chatwoot", Logo: "chatwoot", Category: "apps"},

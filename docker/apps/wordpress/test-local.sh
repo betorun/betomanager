@@ -6,6 +6,7 @@ set -euo pipefail
 IMAGE="${1:-bisorun-wordpress:dev}"
 NET=bwp-test; DB=bwp-db; WP=bwp-web; VOL=bwp-html; DBVOL=bwp-mysql; PORT=18090
 DBPASS="$(openssl rand -hex 24)"
+SETUP="$(openssl rand -hex 32)"
 cleanup() { docker rm -f "$WP" "$DB" >/dev/null 2>&1 || true; docker volume rm "$VOL" "$DBVOL" >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 cleanup
@@ -29,7 +30,7 @@ start_wp() {
     -e WORDPRESS_DB_HOST="$DB" -e WORDPRESS_DB_USER=app -e WORDPRESS_DB_PASSWORD="$DBPASS" -e WORDPRESS_DB_NAME=app \
     -e WORDPRESS_AUTH_KEY="$(openssl rand -hex 32)" -e WORDPRESS_SECURE_AUTH_KEY="$(openssl rand -hex 32)" \
     -e WORDPRESS_LOGGED_IN_KEY="$(openssl rand -hex 32)" -e WORDPRESS_NONCE_KEY="$(openssl rand -hex 32)" \
-    -e WORDPRESS_CONFIG_EXTRA="define('DISABLE_WP_CRON', true);" \
+    -e WORDPRESS_CONFIG_EXTRA="define('DISABLE_WP_CRON', true);" -e BISORUN_SETUP_TOKEN="$SETUP" \
     "$IMAGE" >/dev/null
   for _ in $(seq 60); do curl -fsS "http://127.0.0.1:$PORT/_bisorun/health" >/dev/null 2>&1 && return 0; sleep 1; done
   docker logs "$WP" | tail -20; fail "WordPress ne répond pas"
@@ -39,6 +40,11 @@ ok "Apache répond sur 8080, sonde /_bisorun/health"
 [ "$(docker exec "$WP" id -u)" = 33 ] && ok "processus en utilisateur 33" || fail "pas en utilisateur 33"
 code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/")
 [ "$code" = 302 ] && ok "site neuf : redirection vers l'installation" || fail "site neuf : $code"
+inst="http://127.0.0.1:$PORT/wp-admin/install.php"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$inst")" = 403 ] && ok "installation fermée sans jeton (403)" || fail "installation ouverte sans jeton"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$inst?bisorun_setup=$(openssl rand -hex 32)")" = 403 ] && ok "mauvais jeton refusé" || fail "mauvais jeton accepté"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$inst?bisorun_setup=$SETUP")" = 200 ] && ok "installation ouverte avec le jeton" || fail "jeton refusé"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -b "bisorun_setup=$SETUP" "$inst?step=1")" = 200 ] && ok "étapes suivantes par le cookie" || fail "cookie refusé"
 
 wp() { docker exec "$WP" wp --path=/var/www/html "$@"; }
 wp core install --url="http://127.0.0.1:$PORT" --title="Essai Bisorun" --admin_user=essai \

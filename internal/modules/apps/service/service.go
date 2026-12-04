@@ -92,6 +92,8 @@ type Workloads interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 	States(ctx context.Context, projectID uuid.UUID) (map[uuid.UUID]ContainerState, error)
 	NameTaken(ctx context.Context, projectID uuid.UUID, name string) (bool, error)
+	// Secret : valeur d'une variable secrète (lue côté serveur).
+	Secret(ctx context.Context, id uuid.UUID, name string) (string, error)
 }
 
 // Service : applications. Workloads ou Databases nil = indisponible.
@@ -276,6 +278,39 @@ func (s *Service) Get(ctx context.Context, projectID, id uuid.UUID) (*domain.App
 	}
 	v := s.view(*a, states)
 	return &v, nil
+}
+
+// SetupLink : adresse de la page d'installation, avec le jeton qui
+// l'ouvre. Seul le client la reçoit : il y choisit son identifiant et son
+// mot de passe, que Bisorun ne connaît jamais.
+func (s *Service) SetupLink(ctx context.Context, projectID, id uuid.UUID) (*domain.SetupLink, error) {
+	if err := s.available(); err != nil {
+		return nil, err
+	}
+	a, err := s.Repo.Get(ctx, projectID, id)
+	if err != nil {
+		return nil, err
+	}
+	t, ok := domain.TemplateByID(a.Template)
+	if !ok || t.SetupToken == "" || a.WebWorkloadID == nil {
+		return nil, domain.ErrNoSetup
+	}
+	states, err := s.states(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	base := strings.TrimRight(states[*a.WebWorkloadID].URL, "/")
+	if base == "" {
+		return nil, domain.ErrNotReachable
+	}
+	token, err := s.Workloads.Secret(ctx, *a.WebWorkloadID, t.SetupToken)
+	if err != nil {
+		return nil, err
+	}
+	if token == "" {
+		return nil, domain.ErrNoSetup
+	}
+	return &domain.SetupLink{URL: base + t.SetupPath + token}, nil
 }
 
 // Delete : supprime la tâche planifiée, le conteneur web (et son disque),
