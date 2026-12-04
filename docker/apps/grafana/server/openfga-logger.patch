@@ -1,0 +1,14 @@
+diff --git a/pkg/services/authz/zanzana/logger/logger.go b/pkg/services/authz/zanzana/logger/logger.go
+index 1e1f2a64..4df35a3f 100644
+--- a/pkg/services/authz/zanzana/logger/logger.go
++++ b/pkg/services/authz/zanzana/logger/logger.go
+@@ -94,3 +94,9 @@ func (l *ZanzanaLogger) PanicWithContext(ctx context.Context, msg string, fields
+ func (l *ZanzanaLogger) FatalWithContext(ctx context.Context, msg string, fields ...zap.Field) {
+ 	l.logger.Error(msg, zapFieldsToArgs(fields)...)
+ }
++
++// Level implements logger.Logger (openfga >= 1.23) : le filtrage reste celui
++// du journal de Grafana, rien n'est écarté en amont.
++func (l *ZanzanaLogger) Level() zapcore.Level {
++	return zapcore.DebugLevel
++}

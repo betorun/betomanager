@@ -145,6 +145,7 @@ Le prix estimé est affiché avant la création (grille existante). Une
 | **Chatwoot** (MIT pour le cœur) | web + worker Sidekiq + PostgreSQL géré + Valkey + stockage objet | migrations au premier démarrage, envoi d'e-mails nécessaire |
 | **Keycloak** (Apache 2.0) | web + PostgreSQL géré | Java (1 Gi au moins), une seule instance, premier administrateur choisi par le client |
 | **Uptime Kuma** (MIT) | web + MariaDB + disque | catégorie « Observabilité et supervision » de la console ; Grafana ensuite |
+| **Grafana** (AGPL v3, édition OSS) | web + PostgreSQL géré + disque | serveur recompilé tant que l'officiel porte une faille corrigée ailleurs |
 
 ## Ce qui n'est PAS promis en V1
 
@@ -407,6 +408,42 @@ Le prix estimé est affiché avant la création (grille existante). Une
   fsGroup 1000, aucune capacité) ; redémarrage du pod (15 s, connexion
   intacte). Environ 110 Mi au repos pour 512 Mi : `small` suffit. Pas promis : surveillance par ping ICMP (conteneur sans capacité
   NET_RAW), supervision Docker, navigateur intégré (image slim).
+- **Grafana (2026-12-04)** : deuxième application de la catégorie
+  « Observabilité et supervision ». `docker/apps/grafana/`, image dérivée de
+  l'officielle 13.3.2 (OSS, AGPL v3 : seule modification, le correctif de
+  sécurité ci-dessous, publié avec le Dockerfile dans ce dépôt public, ce
+  qui tient lieu de sources du serveur modifié), utilisateur 472, PostgreSQL gérée par
+  l'environnement (`GF_DATABASE_*`, TLS exigé). Grafana crée son
+  administrateur `admin` au premier démarrage avec le mot de passe de
+  l'environnement (`admin` par défaut) : le point d'entrée Go
+  `bisorun-grafana` tire ce mot de passe au hasard **dans le conteneur**
+  (fichier 0600 sur le disque, passé par `GF_SECURITY_ADMIN_PASSWORD__FILE`,
+  jamais en argument), lance Grafana sur 127.0.0.1:3000 et relaie le port
+  8080 (WebSocket de Grafana Live comprise) ; le jeton de mise en service
+  n'est pas transmis à Grafana. `/_bisorun/setup` (jeton de la console)
+  fait choisir au client son identifiant et son mot de passe (12
+  caractères au moins), puis efface le mot de passe initial et se referme ;
+  ensuite `GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION` : aucun compte par
+  défaut recréé. Inscription, accès anonyme et télémétrie coupés. Sécurité
+  de l'image : Grafana 13.3.2 (dernière version) porte des failles HIGH
+  corrigées en amont mais pas encore livrées : serveur **recompilé depuis
+  les sources du tag** (commit épinglé) avec openfga 1.23.0
+  (CVE-2026-137181, une seule adaptation : `server/openfga-logger.patch`) ;
+  greffons de sources de données PostgreSQL 14.0.0, MySQL, MSSQL, Loki,
+  OpenTSDB, Pyroscope repris du catalogue grafana.com dans leurs versions
+  corrigées (sha256 vérifiés) ; tempo et jaeger retirés (aucune version
+  corrigée à date ; installables par le client depuis le catalogue de
+  Grafana, sur son disque) ; code et greffons en lecture seule (0777 dans
+  l'image officielle) ; image aplatie. Trivy : aucune faille HIGH ou
+  CRITICAL corrigeable. Ces correctifs sont à retirer dès qu'une version
+  officielle les embarque. Essai local (`test-local.sh`, 29 points : non
+  root, 512 Mio, secrets hors des arguments, jeton hors de Grafana, code en
+  lecture seule, admin/admin refusé, mise en service fermée sans jeton,
+  contrôles du formulaire, administrateur choisi, mot de passe initial
+  effacé, adresse publique `GF_SERVER_ROOT_URL`, source PostgreSQL
+  interrogée, WebSocket relayée, redémarrage sans compte recréé). Modèle
+  `domain.Grafana` (small 512 Mi, medium 1 Gi, disque 1 ou 2 Gi, PostgreSQL
+  gérée 1 Gi) ; hors catalogue jusqu'à la publication de l'image.
 
 ## Ordre de réalisation (WordPress)
 

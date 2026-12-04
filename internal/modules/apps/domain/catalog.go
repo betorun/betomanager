@@ -436,6 +436,56 @@ var UptimeKuma = Template{
 // UptimeKumaImage : image publiée par la CI (workflow app-images.yml).
 const UptimeKumaImage = "ghcr.io/betorun/uptime-kuma:2.5.13-20261204-350c5bd"
 
+// Grafana : notre image (docker/apps/grafana), tableaux de bord et alertes.
+// Point d'entrée bisorun-grafana en utilisateur 472 sur 8080 (Grafana
+// derrière lui sur 127.0.0.1:3000), PostgreSQL gérée. L'administrateur
+// initial a un mot de passe aléatoire tiré dans le conteneur ; le client
+// choisit son identifiant et son mot de passe sur /_bisorun/setup (jeton).
+var Grafana = Template{
+	ID:          "grafana",
+	Title:       "Grafana",
+	Logo:        "grafana",
+	Recommended: "13.3",
+	Versions: []Version{
+		{ID: "13.3", Image: GrafanaImage},
+	},
+	Sizes: []Size{
+		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
+		{ID: "medium", CPURequest: "250m", CPULimit: "1000m", Memory: "1Gi"},
+	},
+	// Greffons installés par le client, images des rapports : les tableaux
+	// de bord et les alertes sont dans la base.
+	Disks:          []string{"1Gi", "2Gi"},
+	Port:           8080,
+	DiskPath:       "/var/lib/grafana",
+	RunAsUser:      472, // grafana
+	HealthPath:     "/_bisorun/health",
+	StartupTimeout: 300, // premier démarrage : migrations du schéma
+	Database:       Database{Template: "postgresql", Disk: "1Gi", Port: 5432, User: "app", Name: "app"},
+	SecretNames:    []string{"BISORUN_SETUP_TOKEN"},
+	SetupToken:     "BISORUN_SETUP_TOKEN",
+	SetupPath:      "/_bisorun/setup?bisorun_setup=",
+	wiring: func(w Wiring) (map[string]string, map[string]string) {
+		env := map[string]string{
+			"GF_DATABASE_TYPE": "postgres", "GF_DATABASE_HOST": w.DatabaseHost,
+			"GF_DATABASE_NAME": w.DatabaseName, "GF_DATABASE_USER": w.DatabaseUser,
+			"GF_DATABASE_SSL_MODE": "require",
+		}
+		if w.PublicURL != "" {
+			env["GF_SERVER_ROOT_URL"] = strings.TrimSuffix(w.PublicURL, "/") + "/"
+		}
+		secrets := map[string]string{
+			"GF_DATABASE_PASSWORD": w.DatabasePassword,
+			"BISORUN_SETUP_TOKEN":  w.Generated["BISORUN_SETUP_TOKEN"],
+		}
+		return env, secrets
+	},
+}
+
+// GrafanaImage : image publiée par la CI (workflow app-images.yml) ; vide
+// tant qu'elle n'est pas publiée (Grafana hors du catalogue).
+const GrafanaImage = ""
+
 // Catalog : applications ouvertes.
 var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot, Keycloak, UptimeKuma}
 

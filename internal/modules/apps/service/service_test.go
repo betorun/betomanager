@@ -594,6 +594,42 @@ func TestUptimeKumaInCatalog(t *testing.T) {
 	assert.False(t, announced)
 }
 
+func TestGrafanaTemplate(t *testing.T) {
+	g := domain.Grafana
+	assert.True(t, g.Database.Managed())
+	assert.Equal(t, "1Gi", g.Database.Disk)
+	assert.Equal(t, "/_bisorun/setup?bisorun_setup=", g.SetupPath)
+	assert.Equal(t, "/_bisorun/health", g.HealthPath)
+	assert.EqualValues(t, 472, g.RunAsUser)
+	assert.Equal(t, "/var/lib/grafana", g.DiskPath)
+	env, secrets := g.Wire(domain.Wiring{DatabaseHost: "tableaux-db-rw:5432", DatabaseUser: "app", DatabaseName: "app",
+		DatabasePassword: "pw", PublicURL: "https://tableaux-ab12cd.apps.example.com",
+		Generated: map[string]string{"BISORUN_SETUP_TOKEN": "jeton"}})
+	assert.Equal(t, "postgres", env["GF_DATABASE_TYPE"])
+	assert.Equal(t, "tableaux-db-rw:5432", env["GF_DATABASE_HOST"])
+	assert.Equal(t, "app", env["GF_DATABASE_NAME"])
+	assert.Equal(t, "app", env["GF_DATABASE_USER"])
+	assert.Equal(t, "require", env["GF_DATABASE_SSL_MODE"])
+	assert.Equal(t, "https://tableaux-ab12cd.apps.example.com/", env["GF_SERVER_ROOT_URL"])
+	assert.Equal(t, "pw", secrets["GF_DATABASE_PASSWORD"])
+	assert.Equal(t, "jeton", secrets["BISORUN_SETUP_TOKEN"])
+	for k := range env {
+		assert.NotContains(t, k, "PASSWORD", "mot de passe hors des variables en clair")
+	}
+	// Sans adresse publique : Grafana garde la sienne.
+	env, _ = g.Wire(domain.Wiring{DatabaseHost: "db:5432", Generated: map[string]string{}})
+	_, has := env["GF_SERVER_ROOT_URL"]
+	assert.False(t, has)
+}
+
+func TestGrafanaNotYetInCatalog(t *testing.T) {
+	// Image pas encore publiée : hors du catalogue, toujours annoncée « Bientôt ».
+	_, ok := domain.TemplateByID("grafana")
+	assert.False(t, ok)
+	_, announced := addonsDomain.UpcomingByID("grafana")
+	assert.True(t, announced)
+}
+
 func TestChatwootInCatalog(t *testing.T) {
 	c, ok := domain.TemplateByID("chatwoot")
 	require.True(t, ok)
