@@ -157,3 +157,18 @@ func TestPublicRoute_AppsDomain(t *testing.T) {
 	assert.Equal(t, "web-"+other.String()[:6]+".198.51.100.7.sslip.io", r.Host)
 	assert.False(t, r.DefaultCert)
 }
+
+// Adresse de la configuration illisible (« invalid IP » d'un nœud arrêté au
+// démarrage) : pas d'adresse automatique plutôt qu'un nom d'hôte faux.
+func TestConfigProfile_InvalidPublicIP(t *testing.T) {
+	saved := configs.AppConfig
+	defer func() { configs.AppConfig = saved }()
+	for _, raw := range []string{"invalid IP", "", "2001:db8::1", "edge.example"} {
+		configs.AppConfig.Vps.AdressIp = raw
+		p := (&WorkloadService{}).configProfile()
+		assert.Empty(t, p.PublicIP, raw)
+		assert.Empty(t, routeFor(domain.KindWeb, "web", uuid.New(), false, false, p).URL, raw)
+	}
+	configs.AppConfig.Vps.AdressIp = " 5.196.223.196 "
+	assert.Equal(t, "5.196.223.196", (&WorkloadService{}).configProfile().PublicIP)
+}
