@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	addonsDomain "github.com/thekrauss/kubemanager/internal/modules/addons/domain"
 	"github.com/thekrauss/kubemanager/internal/modules/apps/domain"
 	dauth "github.com/thekrauss/kubemanager/internal/modules/auth/domain"
 	"github.com/thekrauss/kubemanager/internal/modules/utils"
@@ -580,9 +581,17 @@ func TestUptimeKumaTemplate(t *testing.T) {
 	for k := range env {
 		assert.NotContains(t, k, "PASSWORD", "mot de passe hors des variables en clair")
 	}
-	// N'entre au catalogue qu'avec son image publiée.
-	_, listed := domain.TemplateByID("uptime-kuma")
-	assert.Equal(t, domain.UptimeKumaImage != "", listed)
+}
+
+func TestUptimeKumaInCatalog(t *testing.T) {
+	k, ok := domain.TemplateByID("uptime-kuma")
+	require.True(t, ok)
+	v, _ := k.Version("")
+	assert.Equal(t, domain.UptimeKumaImage, v.Image)
+	assert.NotEmpty(t, v.Image)
+	// Ouvert : plus annoncé « Bientôt ».
+	_, announced := addonsDomain.UpcomingByID("uptime-kuma")
+	assert.False(t, announced)
 }
 
 func TestChatwootInCatalog(t *testing.T) {

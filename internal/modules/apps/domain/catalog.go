@@ -433,12 +433,11 @@ var UptimeKuma = Template{
 	},
 }
 
-// UptimeKumaImage : image publiée par la CI (workflow app-images.yml). Vide
-// tant qu'elle n'est pas publiée : Uptime Kuma n'entre au catalogue qu'ensuite.
-const UptimeKumaImage = ""
+// UptimeKumaImage : image publiée par la CI (workflow app-images.yml).
+const UptimeKumaImage = "ghcr.io/betorun/uptime-kuma:2.5.13-20261204-350c5bd"
 
 // Catalog : applications ouvertes.
-var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot, Keycloak}
+var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot, Keycloak, UptimeKuma}
 
 // TemplateByID : modèle par identifiant.
 func TemplateByID(id string) (Template, bool) {
