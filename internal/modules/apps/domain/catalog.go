@@ -34,6 +34,10 @@ type Database struct {
 	Name     string `json:"-"`
 }
 
+// Managed : base PostgreSQL gérée (CloudNativePG, sauvegardes continues),
+// pas un service du catalogue.
+func (d Database) Managed() bool { return d.Template == "postgresql" }
+
 // Template : une application du catalogue.
 type Template struct {
 	ID    string `json:"id"`
@@ -228,6 +232,48 @@ var Dolibarr = Template{
 		return env, secrets
 	},
 }
+
+// Odoo : notre image (docker/apps/odoo) : Odoo Community sur 8069 en odoo
+// (100), base PostgreSQL gérée (propriétaire « app », sans superutilisateur),
+// gestionnaire de bases fermé. Au premier démarrage la base est initialisée
+// (français, module bisorun_setup) ; la page /bisorun/setup, ouverte par le
+// jeton, fait choisir au client sa société et son compte administrateur.
+var Odoo = Template{
+	ID:          "odoo",
+	Title:       "Odoo",
+	Logo:        "odoo",
+	Recommended: "20.0",
+	Versions: []Version{
+		{ID: "20.0", Image: OdooImage},
+	},
+	Sizes: []Size{
+		{ID: "small", CPURequest: "250m", CPULimit: "1000m", Memory: "1Gi"},
+		{ID: "medium", CPURequest: "500m", CPULimit: "2000m", Memory: "2Gi"},
+	},
+	Disks:      []string{"2Gi", "5Gi", "10Gi", "20Gi"}, // pièces jointes (filestore)
+	Port:       8069,
+	DiskPath:   "/var/lib/odoo",
+	RunAsUser:  100, // odoo
+	HealthPath: "/web/health",
+	// Premier démarrage : la base attend son instance, puis l'initialisation
+	// (base + français) prend quelques minutes.
+	StartupTimeout: 600,
+	// 2 Gi : PostgreSQL garde ses journaux (WAL) sur le même disque.
+	Database:    Database{Template: "postgresql", Disk: "2Gi", Port: 5432, User: "app", Name: "app"},
+	SecretNames: []string{"BISORUN_SETUP_TOKEN"},
+	SetupToken:  "BISORUN_SETUP_TOKEN",
+	SetupPath:   "/bisorun/setup?bisorun_setup=",
+	wiring: func(w Wiring) (map[string]string, map[string]string) {
+		host, port, _ := strings.Cut(w.DatabaseHost, ":")
+		env := map[string]string{"HOST": host, "PORT": port, "USER": w.DatabaseUser}
+		secrets := map[string]string{"PASSWORD": w.DatabasePassword, "BISORUN_SETUP_TOKEN": w.Generated["BISORUN_SETUP_TOKEN"]}
+		return env, secrets
+	},
+}
+
+// OdooImage : image publiée par la CI (vide tant qu'elle ne l'est pas :
+// Odoo reste hors du catalogue).
+const OdooImage = ""
 
 // Catalog : applications ouvertes.
 var Catalog = []Template{WordPress, Dolibarr}

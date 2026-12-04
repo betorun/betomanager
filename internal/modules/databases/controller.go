@@ -48,7 +48,7 @@ func apiError(err error) error {
 		return betoerrors.New(betoerrors.CodeUnprocessable, err.Error())
 	case errors.Is(err, domain.ErrNotReady), errors.Is(err, domain.ErrStopped), errors.Is(err, domain.ErrNotStopped):
 		return betoerrors.New(betoerrors.CodeConflict, err.Error())
-	case errors.Is(err, domain.ErrNameTaken):
+	case errors.Is(err, domain.ErrNameTaken), errors.Is(err, domain.ErrManagedByApp):
 		return betoerrors.New(betoerrors.CodeConflict, err.Error())
 	case errors.Is(err, domain.ErrNotADump), errors.Is(err, domain.ErrDumpTooLarge):
 		return betoerrors.New(betoerrors.CodeInvalidInput, err.Error())

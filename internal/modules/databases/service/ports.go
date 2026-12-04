@@ -54,6 +54,10 @@ type ClusterSpec struct {
 	Storage    string
 	// Restore : née des sauvegardes d'une autre base (nil : base vide).
 	Restore *RestoreSource
+	// OwnerPassword : mot de passe du propriétaire « app » choisi par
+	// l'appelant (application : connu dès la création) ; vide : généré par
+	// CloudNativePG.
+	OwnerPassword string
 }
 
 // RestoreSource : base dont on lit les sauvegardes, et jusqu'à quand.
