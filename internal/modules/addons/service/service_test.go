@@ -379,3 +379,25 @@ func TestCatalog_ImagesArePinned(t *testing.T) {
 		assert.False(t, announced, "%s : ouvert et encore annoncé", tpl.ID)
 	}
 }
+
+// Base d'une application (ADR 0023) : la page Services ne la supprime pas et
+// ne change pas sa version ; seule l'application qui la porte la supprime.
+func TestManagedByApp(t *testing.T) {
+	s, repo, wl, project := newTestService(t, 0)
+	owner := "app/wordpress/" + uuid.NewString()
+	v, err := s.Create(context.Background(), project, domain.CreateAddonRequest{Template: "mariadb", Name: "blog-db", Version: "11.4", ManagedBy: owner}, "")
+	require.NoError(t, err)
+	assert.Equal(t, owner, v.ManagedBy)
+	assert.Equal(t, owner, wl.deployed[0].ManagedBy, "le conteneur renvoie à l'application")
+	id := uuid.MustParse(v.ID)
+
+	_, err = s.Delete(context.Background(), project, id)
+	assert.ErrorIs(t, err, domain.ErrManagedByApp)
+	_, err = s.Upgrade(context.Background(), project, id, "11.8")
+	assert.ErrorIs(t, err, domain.ErrManagedByApp)
+	assert.ErrorIs(t, s.DeleteManaged(context.Background(), project, id, "app/wordpress/"+uuid.NewString()), domain.ErrManagedByApp)
+	require.Len(t, repo.rows, 1)
+
+	require.NoError(t, s.DeleteManaged(context.Background(), project, id, owner))
+	assert.Empty(t, repo.rows)
+}

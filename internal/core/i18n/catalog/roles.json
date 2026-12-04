@@ -496,6 +496,22 @@
   "en": "Attach a service to a container"
  },
  {
+  "fr": "Lister les applications d'un projet",
+  "en": "List a project's applications"
+ },
+ {
+  "fr": "Voir une application",
+  "en": "View an application"
+ },
+ {
+  "fr": "Installer une application (WordPress…)",
+  "en": "Install an application (WordPress…)"
+ },
+ {
+  "fr": "Supprimer une application (sa base et ses fichiers sont perdus)",
+  "en": "Delete an application (its database and files are lost)"
+ },
+ {
   "fr": "Arrêter et relancer une base de données (ses données sont gardées)",
   "en": "Stop and start a database (its data is kept)"
  },

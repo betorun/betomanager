@@ -38,6 +38,7 @@ var (
 		StorageBucketsList, StorageBucketsGet, StorageObjectsList,
 		EgressAddressesGet,
 		AddonsList, AddonsGet,
+		AppsList, AppsGet,
 		VPSList, VPSGet,
 		SupportTicketsList, SupportTicketsGet,
 		ServiceAccountsList, ServiceAccountsGet, ServiceAccountKeysList, APIKeysList,
@@ -72,6 +73,8 @@ var (
 		DatabasesCreate, DatabasesDelete, DatabasesImport, DatabasesReset, DatabasesStop,
 		// Un service occupe des ressources et sa suppression perd des données : éditeur.
 		AddonsCreate, AddonsUpdate, AddonsDelete, AddonsRestore,
+		// Une application crée des conteneurs, une base et des disques : éditeur.
+		AppsCreate, AppsDelete,
 		// Un bucket occupe de l'espace facturé ; une clé ouvre son contenu : éditeur.
 		StorageBucketsCreate, StorageBucketsUpdate, StorageBucketsConnect,
 		StorageObjectsDelete, StorageObjectsShare,
@@ -114,6 +117,7 @@ var (
 		SitesList, SitesGet, SiteDeploymentsList, SiteDomainsList, SiteDeploymentsActive,
 		DatabasesList, DatabasesGet, DatabasesStop,
 		AddonsList, AddonsGet,
+		AppsList, AppsGet,
 		VPSList, VPSGet, VPSStart, VPSStop, VPSReboot,
 	}
 )

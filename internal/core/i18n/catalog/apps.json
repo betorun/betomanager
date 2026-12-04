@@ -1,0 +1,30 @@
+[
+ {
+  "fr": "Un conteneur, un service ou une application porte déjà ce nom (ou ses variantes en -db, -cron) dans le projet",
+  "en": "a container, service or application already uses this name (or its -db, -cron variants) in the project"
+ },
+ {
+  "fr": "Application introuvable",
+  "en": "application not found"
+ },
+ {
+  "fr": "Les applications ne sont pas disponibles sur cette plateforme",
+  "en": "applications are not available on this platform"
+ },
+ {
+  "fr": "Nom d'application invalide : 3 à 25 caractères (minuscules, chiffres, tirets), commençant par une lettre",
+  "en": "invalid application name: 3 to 25 lowercase letters, digits and hyphens, starting with a letter"
+ },
+ {
+  "fr": "Le projet a atteint son nombre maximal d'applications",
+  "en": "the project has reached its maximum number of applications"
+ },
+ {
+  "fr": "Cette version n'est pas proposée pour cette application",
+  "en": "this version is not offered for this application"
+ },
+ {
+  "fr": "Application inconnue : voir le catalogue",
+  "en": "unknown application: see the catalog"
+ }
+]

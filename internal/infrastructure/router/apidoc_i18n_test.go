@@ -20,6 +20,7 @@ import (
 
 	"github.com/thekrauss/kubemanager/internal/modules/addons"
 	"github.com/thekrauss/kubemanager/internal/modules/alerts"
+	"github.com/thekrauss/kubemanager/internal/modules/apps"
 	"github.com/thekrauss/kubemanager/internal/modules/billing"
 	"github.com/thekrauss/kubemanager/internal/modules/clusters"
 	clustersRepo "github.com/thekrauss/kubemanager/internal/modules/clusters/repository"
@@ -106,6 +107,7 @@ func documentedAPI(t *testing.T) *fizz.Fizz {
 				Egress:         &egress.Controller{},
 				VPC:            &vpc.Controller{},
 				Addons:         &addons.Controller{},
+				Apps:           &apps.Controller{},
 				DiskUsage:      &diskusage.Controller{},
 				Insights:       &insights.Controller{},
 				DiskResize:     &diskresize.Controller{},
@@ -180,7 +182,7 @@ var httpStatusNames = map[string]bool{
 
 // Pas de traduction à faire : mêmes mots, ou formats et valeurs techniques.
 var sameInBothLanguages = map[string]bool{
-	"IAM": true, "Builds": true, "PKCE S256": true,
+	"IAM": true, "Builds": true, "PKCE S256": true, "Applications": true,
 	"authenticated | mfa_required": true, "google | github": true,
 	"http://127.0.0.1:<port>/callback": true, "organizations|projects/<uuid>/roles/<id>": true,
 }

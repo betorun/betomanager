@@ -1,0 +1,364 @@
+// Package service : cycle de vie des applications en un clic (ADR 0023).
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+
+	"github.com/thekrauss/kubemanager/internal/modules/apps/domain"
+	dauth "github.com/thekrauss/kubemanager/internal/modules/auth/domain"
+	"github.com/thekrauss/kubemanager/internal/modules/utils"
+)
+
+// Projects : projet par identifiant (état).
+type Projects interface {
+	GetProjectByID(ctx context.Context, id string) (*dauth.Project, error)
+}
+
+// Repository : applications enregistrées.
+type Repository interface {
+	Create(ctx context.Context, a *domain.App) error
+	List(ctx context.Context, projectID uuid.UUID) ([]domain.App, error)
+	Get(ctx context.Context, projectID, id uuid.UUID) (*domain.App, error)
+	Count(ctx context.Context, projectID uuid.UUID) (int64, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+// Database : service de base créé pour l'application.
+type Database struct {
+	ID       uuid.UUID
+	Password string
+}
+
+// DatabaseSpec : demande au module des services.
+type DatabaseSpec struct {
+	ProjectID uuid.UUID
+	Name      string
+	Template  string
+	Size      string
+	Disk      string
+	ManagedBy string
+	Caller    string
+}
+
+// Databases : services de base (module addons).
+type Databases interface {
+	Create(ctx context.Context, spec DatabaseSpec) (*Database, error)
+	Delete(ctx context.Context, projectID, id uuid.UUID, owner string) error
+}
+
+// Container : conteneur créé pour l'application (web ou cron).
+type Container struct {
+	ProjectID      uuid.UUID
+	Name           string
+	Kind           string // web, cron
+	Image          string
+	Port           int
+	Command        []string
+	Schedule       string
+	CPURequest     string
+	CPULimit       string
+	Memory         string
+	Disk           string
+	DiskPath       string
+	RunAsUser      int64
+	HealthPath     string
+	StartupTimeout int
+	Env            map[string]string
+	Secrets        map[string]string
+	WaitFor        []string
+	ManagedBy      string
+	Caller         string
+}
+
+// ContainerState : état d'un conteneur, et son adresse publique.
+type ContainerState struct {
+	Name   string
+	Status string
+	Phase  string
+	URL    string
+}
+
+// Workloads : les conteneurs vus par ce module (câblés au module workloads).
+type Workloads interface {
+	Deploy(ctx context.Context, c Container) (uuid.UUID, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+	States(ctx context.Context, projectID uuid.UUID) (map[uuid.UUID]ContainerState, error)
+	NameTaken(ctx context.Context, projectID uuid.UUID, name string) (bool, error)
+}
+
+// Service : applications. Workloads ou Databases nil = indisponible.
+type Service struct {
+	Repo      Repository
+	Projects  Projects
+	Workloads Workloads
+	Databases Databases
+	Logger    *zap.SugaredLogger
+}
+
+func (s *Service) available() error {
+	if s.Workloads == nil || s.Databases == nil {
+		return domain.ErrUnavailable
+	}
+	return nil
+}
+
+// Catalog : applications ouvertes.
+func (s *Service) Catalog() []domain.Template { return domain.Catalog }
+
+// Names : noms des objets créés pour l'application <name>.
+func dbName(name string) string   { return name + "-db" }
+func cronName(name string) string { return name + "-cron" }
+
+// Create : vérifie la demande, crée la base, le conteneur web puis la tâche
+// planifiée, et enregistre l'application. Un échec en route défait ce qui a
+// été créé : rien d'orphelin ne reste facturé.
+func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.CreateAppRequest, creator string) (*domain.AppView, error) {
+	if err := s.available(); err != nil {
+		return nil, err
+	}
+	t, ok := domain.TemplateByID(in.Template)
+	if !ok {
+		return nil, domain.ErrUnknownTemplate
+	}
+	name := strings.TrimSpace(in.Name)
+	if !domain.ValidName(name) {
+		return nil, domain.ErrInvalidName
+	}
+	version, ok := t.Version(strings.TrimSpace(in.Version))
+	if !ok {
+		return nil, domain.ErrInvalidVersion
+	}
+	size, ok := t.Size(strings.TrimSpace(in.Size))
+	if !ok {
+		return nil, domain.ErrInvalidSize
+	}
+	disk, ok := t.Disk(strings.TrimSpace(in.Disk))
+	if !ok {
+		return nil, domain.ErrInvalidDisk
+	}
+
+	project, err := s.Projects.GetProjectByID(ctx, projectID.String())
+	if err != nil {
+		return nil, err
+	}
+	if project.Status != utils.ProjectStatusReady {
+		return nil, fmt.Errorf("project is not ready (%s)", project.Status)
+	}
+	if n, err := s.Repo.Count(ctx, projectID); err != nil {
+		return nil, err
+	} else if n >= domain.DefaultMaxPerProject {
+		return nil, domain.ErrLimitReached
+	}
+	for _, n := range []string{name, dbName(name), cronName(name)} {
+		if taken, err := s.Workloads.NameTaken(ctx, projectID, n); err != nil {
+			return nil, err
+		} else if taken {
+			return nil, domain.ErrNameTaken
+		}
+	}
+
+	generated := map[string]string{}
+	for _, k := range t.SecretNames {
+		v, err := randomHex(32)
+		if err != nil {
+			return nil, err
+		}
+		generated[k] = v
+	}
+
+	app := &domain.App{ID: uuid.New(), ProjectID: projectID, Name: name, Template: t.ID,
+		Version: version.ID, Size: size.ID, Disk: disk, CreatedBy: creator}
+	owner := app.ManagedBy()
+	var undo []func(context.Context)
+	rollback := func() {
+		c := context.WithoutCancel(ctx)
+		for i := len(undo) - 1; i >= 0; i-- {
+			undo[i](c)
+		}
+	}
+
+	db, err := s.Databases.Create(ctx, DatabaseSpec{ProjectID: projectID, Name: dbName(name), Template: t.Database.Template,
+		Size: t.Database.Size, Disk: t.Database.Disk, ManagedBy: owner, Caller: creator})
+	if err != nil {
+		return nil, err
+	}
+	app.AddonID = &db.ID
+	undo = append(undo, func(c context.Context) {
+		if err := s.Databases.Delete(c, projectID, db.ID, owner); err != nil {
+			s.warn("app: database left after failed creation", "addon", db.ID, "error", err)
+		}
+	})
+
+	dbHost := dbName(name) + ":" + strconv.Itoa(t.Database.Port)
+	env, secrets := t.Wire(domain.Wiring{DatabaseHost: dbHost, DatabaseUser: t.Database.User,
+		DatabaseName: t.Database.Name, DatabasePassword: db.Password, Generated: generated})
+	web, err := s.Workloads.Deploy(ctx, Container{
+		ProjectID: projectID, Name: name, Kind: "web", Image: version.Image, Port: t.Port,
+		CPURequest: size.CPURequest, CPULimit: size.CPULimit, Memory: size.Memory,
+		Disk: disk, DiskPath: t.DiskPath, RunAsUser: t.RunAsUser, HealthPath: t.HealthPath,
+		StartupTimeout: t.StartupTimeout, Env: env, Secrets: secrets, WaitFor: []string{dbHost},
+		ManagedBy: owner, Caller: creator,
+	})
+	if err != nil {
+		rollback()
+		return nil, err
+	}
+	app.WebWorkloadID = &web
+	undo = append(undo, s.undoWorkload(web))
+
+	if t.CronSchedule != "" {
+		cron, err := s.Workloads.Deploy(ctx, Container{
+			ProjectID: projectID, Name: cronName(name), Kind: "cron", Image: version.Image,
+			Command: t.CronCommand(name), Schedule: t.CronSchedule,
+			CPURequest: "20m", CPULimit: "200m", Memory: "64Mi", ManagedBy: owner, Caller: creator,
+		})
+		if err != nil {
+			rollback()
+			return nil, err
+		}
+		app.CronWorkloadID = &cron
+		undo = append(undo, s.undoWorkload(cron))
+	}
+
+	if err := s.Repo.Create(ctx, app); err != nil {
+		rollback()
+		return nil, err
+	}
+	v := s.view(*app, nil)
+	return &v, nil
+}
+
+func (s *Service) undoWorkload(id uuid.UUID) func(context.Context) {
+	return func(c context.Context) {
+		if err := s.Workloads.Delete(c, id); err != nil {
+			s.warn("app: container left after failed creation", "workload", id, "error", err)
+		}
+	}
+}
+
+// List : applications du projet, avec l'état de leurs objets.
+func (s *Service) List(ctx context.Context, projectID uuid.UUID) (*domain.AppList, error) {
+	out := &domain.AppList{Apps: []domain.AppView{}, Max: domain.DefaultMaxPerProject}
+	rows, err := s.Repo.List(ctx, projectID)
+	if err != nil || len(rows) == 0 {
+		return out, err
+	}
+	states, err := s.states(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range rows {
+		out.Apps = append(out.Apps, s.view(a, states))
+	}
+	return out, nil
+}
+
+// Get : une application du projet.
+func (s *Service) Get(ctx context.Context, projectID, id uuid.UUID) (*domain.AppView, error) {
+	a, err := s.Repo.Get(ctx, projectID, id)
+	if err != nil {
+		return nil, err
+	}
+	states, err := s.states(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	v := s.view(*a, states)
+	return &v, nil
+}
+
+// Delete : supprime la tâche planifiée, le conteneur web (et son disque),
+// la base (et son disque) puis l'application. Relancer après un échec
+// reprend là où la suppression s'est arrêtée.
+func (s *Service) Delete(ctx context.Context, projectID, id uuid.UUID) error {
+	if err := s.available(); err != nil {
+		return err
+	}
+	a, err := s.Repo.Get(ctx, projectID, id)
+	if err != nil {
+		return err
+	}
+	for _, w := range []*uuid.UUID{a.CronWorkloadID, a.WebWorkloadID} {
+		if w == nil {
+			continue
+		}
+		if err := s.Workloads.Delete(ctx, *w); err != nil && !isNotFound(err) {
+			return err
+		}
+	}
+	if a.AddonID != nil {
+		if err := s.Databases.Delete(ctx, projectID, *a.AddonID, a.ManagedBy()); err != nil && !isNotFound(err) {
+			return err
+		}
+	}
+	return s.Repo.Delete(ctx, a.ID)
+}
+
+func (s *Service) states(ctx context.Context, projectID uuid.UUID) (map[uuid.UUID]ContainerState, error) {
+	if s.Workloads == nil {
+		return map[uuid.UUID]ContainerState{}, nil
+	}
+	return s.Workloads.States(ctx, projectID)
+}
+
+func (s *Service) view(a domain.App, states map[uuid.UUID]ContainerState) domain.AppView {
+	v := domain.AppView{ID: a.ID.String(), Name: a.Name, Template: a.Template, Version: a.Version,
+		Size: a.Size, Disk: a.Disk, Status: utils.WorkloadStarting, Parts: []domain.Part{}, CreatedAt: a.CreatedAt}
+	if t, ok := domain.TemplateByID(a.Template); ok {
+		v.Title, v.Logo = t.Title, t.Logo
+	}
+	part := func(role string, id *uuid.UUID, fallback string) {
+		if id == nil {
+			return
+		}
+		p := domain.Part{Role: role, ID: id.String(), Name: fallback, Status: utils.WorkloadStarting}
+		if st, ok := states[*id]; ok {
+			p.Name, p.Status, p.Phase = st.Name, st.Status, st.Phase
+			if role == "web" {
+				v.Status, v.URL = st.Status, st.URL
+			}
+		} else if states != nil {
+			p.Status = "UNKNOWN"
+		}
+		v.Parts = append(v.Parts, p)
+	}
+	part("web", a.WebWorkloadID, a.Name)
+	part("cron", a.CronWorkloadID, cronName(a.Name))
+	if a.AddonID != nil {
+		// Le conteneur porteur de la base : retrouvé par son nom.
+		p := domain.Part{Role: "database", ID: a.AddonID.String(), Name: dbName(a.Name), Status: "UNKNOWN"}
+		for _, st := range states {
+			if st.Name == p.Name {
+				p.Status, p.Phase = st.Status, st.Phase
+			}
+		}
+		v.Parts = append(v.Parts, p)
+	}
+	return v
+}
+
+func isNotFound(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "not found")
+}
+
+func randomHex(n int) (string, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("app secret: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func (s *Service) warn(msg string, kv ...any) {
+	if s.Logger != nil {
+		s.Logger.Warnw(msg, kv...)
+	}
+}

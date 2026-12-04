@@ -125,7 +125,15 @@ const (
 	AddonsRestore Permission = "addons.instances.restore"
 	// AddonsConnect : brancher un service sur un conteneur (il reçoit
 	// l'adresse de connexion, mot de passe compris).
-	AddonsConnect         Permission = "addons.instances.connect"
+	AddonsConnect Permission = "addons.instances.connect"
+
+	// Applications en un clic (ADR 0023 : WordPress…).
+	AppsList   Permission = "apps.instances.list"
+	AppsGet    Permission = "apps.instances.get"
+	AppsCreate Permission = "apps.instances.create"
+	// AppsDelete : supprime l'application, sa base et ses disques.
+	AppsDelete Permission = "apps.instances.delete"
+
 	SiteDeploymentsList   Permission = "sites.deployments.list"
 	SiteDeploymentsCreate Permission = "sites.deployments.create"
 	SiteDeploymentsActive Permission = "sites.deployments.activate"
@@ -315,6 +323,10 @@ var catalog = map[Permission]PermissionInfo{
 	AddonsDelete:            {Title: "Supprimer un service (ses données sont perdues)", CustomRoles: true, Sensitive: true},
 	AddonsRestore:           {Title: "Restaurer la sauvegarde d'un service (ses données actuelles sont remplacées)", CustomRoles: true, Sensitive: true},
 	AddonsConnect:           {Title: "Brancher un service sur un conteneur", CustomRoles: true},
+	AppsList:                {Title: "Lister les applications d'un projet", CustomRoles: true},
+	AppsGet:                 {Title: "Voir une application", CustomRoles: true},
+	AppsCreate:              {Title: "Installer une application (WordPress…)", CustomRoles: true},
+	AppsDelete:              {Title: "Supprimer une application (sa base et ses fichiers sont perdus)", CustomRoles: true, Sensitive: true},
 	SitesUpdate:             {Title: "Modifier un site", CustomRoles: true},
 	SitesDelete:             {Title: "Supprimer un site", CustomRoles: true},
 	SiteDeploymentsList:     {Title: "Voir les déploiements d'un site", CustomRoles: true},
@@ -370,8 +382,8 @@ var catalog = map[Permission]PermissionInfo{
 	SupportTicketsGet:    {Title: "Voir un ticket de support", CustomRoles: true},
 	SupportTicketsCreate: {Title: "Ouvrir un ticket de support et y répondre", CustomRoles: true},
 
-	OrganizationsGrantAssistance:   {Title: "Accorder un accès d'assistance à l'équipe Bisorun", CustomRoles: true, Sensitive: true},
-	OrganizationsRevokeAssistance:  {Title: "Refuser ou retirer un accès d'assistance de l'équipe Bisorun", CustomRoles: true},
+	OrganizationsGrantAssistance:  {Title: "Accorder un accès d'assistance à l'équipe Bisorun", CustomRoles: true, Sensitive: true},
+	OrganizationsRevokeAssistance: {Title: "Refuser ou retirer un accès d'assistance de l'équipe Bisorun", CustomRoles: true},
 }
 
 // Known : la permission figure au catalogue.
