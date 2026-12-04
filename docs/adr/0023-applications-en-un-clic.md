@@ -143,6 +143,7 @@ Le prix estimé est affiché avant la création (grille existante). Une
 | **Dolibarr** (GPL) | web + MariaDB + disque des documents | le plus proche de WordPress : à faire en 2e |
 | **Odoo Community** (LGPL) | web + worker (longpolling) + PostgreSQL géré + disque (filestore) | mémoire plus élevée, modules installés depuis Odoo |
 | **Chatwoot** (MIT pour le cœur) | web + worker Sidekiq + PostgreSQL géré + Valkey + stockage objet | migrations au premier démarrage, envoi d'e-mails nécessaire |
+| **Keycloak** (Apache 2.0) | web + PostgreSQL géré | Java (1 Gi au moins), une seule instance, premier administrateur choisi par le client |
 
 ## Ce qui n'est PAS promis en V1
 
@@ -330,6 +331,39 @@ Le prix estimé est affiché avant la création (grille existante). Une
   quota de l'API ; plusieurs bases réduisent donc la marge d'une mise à jour
   d'un gros conteneur. À surveiller ; sans effet pour un projet par défaut
   avec une application.
+
+- **Keycloak (2026-12-04, en local)** : `docker/apps/keycloak/`, image
+  dérivée de l'officielle 26.8.2 (utilisateur 1000, port 8080, une seule
+  instance avec `KC_CACHE=local`, réglé au démarrage, pas à la
+  construction). Base PostgreSQL gérée lue dans `KC_DB_URL_*` (rien dans les
+  arguments du processus). Adresse déduite de la requête
+  (`KC_PROXY_HEADERS=xforwarded`, `KC_HOSTNAME_STRICT=false`) : l'adresse
+  automatique et un domaine du client marchent sans reconfiguration, et
+  l'émetteur des jetons suit l'hôte demandé (le cluster ne route que les
+  hôtes connus). Aucun compte au démarrage. La page de bienvenue de Keycloak
+  ne crée un administrateur que depuis localhost, et `KC_BOOTSTRAP_ADMIN_*`
+  ferait connaître un mot de passe à Bisorun. D'où l'extension
+  `bisorun-setup` (Java, `RealmResourceProvider`, index Jandex et
+  `@Path("")` exigés par RESTEasy Reactive), qui sert
+  `/realms/master/bisorun-setup` : fermée sans le jeton (403), refermée dès
+  qu'un utilisateur existe dans master, identifiant et mot de passe
+  (12 caractères au moins) choisis par le client, rôle `admin` du realm
+  master. Interface d'extension interne à Keycloak : la recompiler et
+  rejouer l'essai à chaque montée de version. Sécurité de l'image : paquets
+  du système mis à jour par `dnf --installroot` (UBI micro sans gestionnaire
+  de paquets) ; Guava 33.6.0 de Keycloak remplacé par 33.7.2 (faille HIGH),
+  à retirer quand Keycloak l'embarque. Essai local (`test-local.sh`,
+  21 points : non root, 1 Gio, admin/admin refusé, jeton, confirmation,
+  mot de passe court, pas de second administrateur, API d'administration,
+  émetteur derrière le proxy, redémarrage). Trivy : aucune faille HIGH ou
+  CRITICAL corrigeable. Modèle `domain.Keycloak` (small 1 Gi, medium 2 Gi,
+  disque 1 Gi pour `/opt/keycloak/data`, base gérée 2 Gi, sonde
+  `/realms/master`, car `/health/ready` est sur le port 9000), testé, mais
+  **pas encore au catalogue** : `KeycloakImage` reste vide tant que la CI
+  (`app-images.yml`, job keycloak) n'a pas publié l'image. E-mails : le SMTP
+  se règle dans la console d'administration du realm, sans variable
+  d'environnement. Pas promis : haute disponibilité (cluster Infinispan),
+  thèmes et extensions du client, montées de version majeures automatiques.
 
 ## Ordre de réalisation (WordPress)
 

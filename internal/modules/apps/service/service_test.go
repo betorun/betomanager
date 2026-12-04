@@ -494,6 +494,69 @@ func TestCreateChatwootRollsBackCache(t *testing.T) {
 	assert.Empty(t, repo.apps)
 }
 
+func TestCreateKeycloak(t *testing.T) {
+	saved := domain.Catalog
+	k := domain.Keycloak
+	k.Versions = []domain.Version{{ID: "26.8", Image: "ghcr.io/betorun/keycloak:test"}}
+	domain.Catalog = append(append([]domain.Template{}, saved...), k)
+	t.Cleanup(func() { domain.Catalog = saved })
+
+	s, repo, w, d := newTestService()
+	p := uuid.New()
+	v, err := s.Create(context.Background(), p, domain.CreateAppRequest{Template: "keycloak", Name: "auth"}, "user:1")
+	require.NoError(t, err)
+
+	var pg DatabaseSpec
+	for _, spec := range d.created {
+		if spec.Template == "postgresql" {
+			pg = spec
+		}
+	}
+	assert.Equal(t, "auth-db", pg.Name)
+	assert.Empty(t, pg.Extensions)
+
+	require.Len(t, w.deployed, 1, "un seul conteneur, sans cron")
+	var web Container
+	for _, c := range w.deployed {
+		web = c
+	}
+	assert.Equal(t, "db-auth-db-rw", web.Env["KC_DB_URL_HOST"])
+	assert.Equal(t, "5432", web.Env["KC_DB_URL_PORT"])
+	assert.Equal(t, "app", web.Env["KC_DB_URL_DATABASE"])
+	assert.Equal(t, "app", web.Env["KC_DB_USERNAME"])
+	assert.Equal(t, "pw-auth-db", web.Secrets["KC_DB_PASSWORD"])
+	assert.Len(t, web.Secrets["BISORUN_SETUP_TOKEN"], 64)
+	for k := range web.Secrets {
+		assert.NotContains(t, web.Env, k, "secret hors des variables en clair")
+	}
+	assert.Equal(t, []string{"db-auth-db-rw:5432"}, web.WaitFor)
+	assert.Equal(t, int64(1000), web.RunAsUser)
+	assert.Equal(t, "/opt/keycloak/data", web.DiskPath)
+	assert.Equal(t, "/realms/master", web.HealthPath)
+	assert.Equal(t, 600, web.StartupTimeout)
+
+	app := repo.apps[uuid.MustParse(v.ID)]
+	require.NotNil(t, app.DatabaseID)
+	assert.Nil(t, app.CacheAddonID)
+
+	require.NoError(t, s.Delete(context.Background(), p, uuid.MustParse(v.ID)))
+	assert.Equal(t, []string{"auth-db"}, d.managedDeleted)
+	assert.Empty(t, repo.apps)
+}
+
+func TestKeycloakTemplate(t *testing.T) {
+	k := domain.Keycloak
+	assert.True(t, k.Database.Managed())
+	assert.Equal(t, "26.8", k.Recommended)
+	sz, ok := k.Size("")
+	require.True(t, ok)
+	assert.Equal(t, "1Gi", sz.Memory, "Java : 1 Gi au moins")
+	assert.Equal(t, "/realms/master/bisorun-setup?bisorun_setup=", k.SetupPath)
+	// N'entre au catalogue qu'avec son image publiée.
+	_, listed := domain.TemplateByID("keycloak")
+	assert.Equal(t, domain.KeycloakImage != "", listed)
+}
+
 func TestChatwootInCatalog(t *testing.T) {
 	c, ok := domain.TemplateByID("chatwoot")
 	require.True(t, ok)

@@ -343,6 +343,55 @@ var Chatwoot = Template{
 // ChatwootImage : image publiée par la CI (workflow app-images.yml).
 const ChatwootImage = "ghcr.io/betorun/chatwoot:4.20.3-20261204-40707df"
 
+// Keycloak : notre image (docker/apps/keycloak) : Keycloak sur 8080 en
+// keycloak (1000), une seule instance (cache local), base PostgreSQL gérée.
+// Adresse déduite de la requête (en-têtes du cluster) : l'adresse
+// automatique et le domaine du client marchent sans reconfiguration. Aucun
+// compte au démarrage : la page /realms/master/bisorun-setup, ouverte par le
+// jeton, fait choisir au client son administrateur. Le nom « Keycloak » est
+// descriptif (projet de la CNCF, licence Apache 2.0).
+var Keycloak = Template{
+	ID:          "keycloak",
+	Title:       "Keycloak",
+	Logo:        "keycloak",
+	Recommended: "26.8",
+	Versions: []Version{
+		{ID: "26.8", Image: KeycloakImage},
+	},
+	// Java : 1 Gi au moins.
+	Sizes: []Size{
+		{ID: "small", CPURequest: "250m", CPULimit: "1000m", Memory: "1Gi"},
+		{ID: "medium", CPURequest: "500m", CPULimit: "2000m", Memory: "2Gi"},
+	},
+	// Fichiers temporaires de Keycloak : tout le reste est dans la base.
+	Disks:     []string{"1Gi"},
+	Port:      8080,
+	DiskPath:  "/opt/keycloak/data",
+	RunAsUser: 1000, // keycloak
+	// La sonde officielle (/health/ready) est sur le port de gestion 9000 ;
+	// le realm master répond 200 une fois le démarrage fini.
+	HealthPath: "/realms/master",
+	// Premier démarrage : la base attend son instance, puis le schéma est créé.
+	StartupTimeout: 600,
+	Database:       Database{Template: "postgresql", Disk: "2Gi", Port: 5432, User: "app", Name: "app"},
+	SecretNames:    []string{"BISORUN_SETUP_TOKEN"},
+	SetupToken:     "BISORUN_SETUP_TOKEN",
+	SetupPath:      "/realms/master/bisorun-setup?bisorun_setup=",
+	wiring: func(w Wiring) (map[string]string, map[string]string) {
+		host, port, _ := strings.Cut(w.DatabaseHost, ":")
+		env := map[string]string{
+			"KC_DB_URL_HOST": host, "KC_DB_URL_PORT": port,
+			"KC_DB_URL_DATABASE": w.DatabaseName, "KC_DB_USERNAME": w.DatabaseUser,
+		}
+		secrets := map[string]string{"KC_DB_PASSWORD": w.DatabasePassword, "BISORUN_SETUP_TOKEN": w.Generated["BISORUN_SETUP_TOKEN"]}
+		return env, secrets
+	},
+}
+
+// KeycloakImage : image publiée par la CI (workflow app-images.yml). Vide
+// tant qu'elle n'est pas publiée : Keycloak n'entre au catalogue qu'ensuite.
+const KeycloakImage = ""
+
 // Catalog : applications ouvertes.
 var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot}
 

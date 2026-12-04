@@ -49,6 +49,8 @@ mesurent la demande avant de construire.
     francophone ;
   - **Chatwoot** (MIT pour le cœur) : support client multicanal, dont
     WhatsApp.
+  - **Keycloak** (Apache 2.0) : authentification et SSO pour les
+    applications du client (OIDC, SAML, double authentification).
 
 Annoncés aussi, dans une catégorie « Messagerie » : **SMS** et **WhatsApp** (voir section 4).
 
