@@ -552,9 +552,14 @@ func TestKeycloakTemplate(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "1Gi", sz.Memory, "Java : 1 Gi au moins")
 	assert.Equal(t, "/realms/master/bisorun-setup?bisorun_setup=", k.SetupPath)
-	// N'entre au catalogue qu'avec son image publiée.
-	_, listed := domain.TemplateByID("keycloak")
-	assert.Equal(t, domain.KeycloakImage != "", listed)
+}
+
+func TestKeycloakInCatalog(t *testing.T) {
+	k, ok := domain.TemplateByID("keycloak")
+	require.True(t, ok)
+	v, _ := k.Version("")
+	assert.Equal(t, domain.KeycloakImage, v.Image)
+	assert.NotEmpty(t, v.Image)
 }
 
 func TestChatwootInCatalog(t *testing.T) {

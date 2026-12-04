@@ -388,12 +388,11 @@ var Keycloak = Template{
 	},
 }
 
-// KeycloakImage : image publiée par la CI (workflow app-images.yml). Vide
-// tant qu'elle n'est pas publiée : Keycloak n'entre au catalogue qu'ensuite.
-const KeycloakImage = ""
+// KeycloakImage : image publiée par la CI (workflow app-images.yml).
+const KeycloakImage = "ghcr.io/betorun/keycloak:26.8.2-20261204-9f132e4"
 
 // Catalog : applications ouvertes.
-var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot}
+var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot, Keycloak}
 
 // TemplateByID : modèle par identifiant.
 func TemplateByID(id string) (Template, bool) {
