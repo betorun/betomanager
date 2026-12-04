@@ -312,7 +312,7 @@ var Meilisearch = Template{
 // Alpine mis à jour, configuration écrite au démarrage (mot de passe jamais
 // en argument), supervision sur 127.0.0.1 seulement. Étiquette publiée par
 // la CI (app-images.yml), jamais réécrite.
-const NatsImage = "ghcr.io/betorun/nats:2.15.3-20261204-ee057bb"
+const NatsImage = "ghcr.io/betorun/nats:2.15.3-20261204-fe6f19d"
 
 // Nats : courtier de messages (ADR 0026). Persistant : JetStream sur le
 // disque (flux, clé-valeur, objets gardés) ; mémoire : rien sur disque,
