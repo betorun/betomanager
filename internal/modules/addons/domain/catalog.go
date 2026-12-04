@@ -70,7 +70,7 @@ type Template struct {
 	// Logo : clé du logo côté console, celui du logiciel RÉELLEMENT installé.
 	Title string `json:"title"`
 	Logo  string `json:"logo"`
-	// Category : rangement du catalogue (databases, cache, search, apps, messaging).
+	// Category : rangement du catalogue (databases, cache, search, apps, messaging, monitoring).
 	Category string `json:"category"`
 	// Compatible : protocole repris (« MySQL »), vide sinon.
 	Compatible string `json:"compatible,omitempty"`
