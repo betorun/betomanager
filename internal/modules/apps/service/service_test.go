@@ -486,9 +486,10 @@ func TestCreateChatwootRollsBackCache(t *testing.T) {
 	assert.Empty(t, repo.apps)
 }
 
-func TestChatwootHiddenUntilPublished(t *testing.T) {
-	if domain.ChatwootImage == "" {
-		_, ok := domain.TemplateByID("chatwoot")
-		assert.False(t, ok)
-	}
+func TestChatwootInCatalog(t *testing.T) {
+	c, ok := domain.TemplateByID("chatwoot")
+	require.True(t, ok)
+	v, _ := c.Version("")
+	assert.Equal(t, domain.ChatwootImage, v.Image)
+	require.NotNil(t, c.Cache)
 }
