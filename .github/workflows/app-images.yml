@@ -1,6 +1,7 @@
 name: Images des applications
 
-# Images des applications en un clic (ADR 0023), publiques sur GHCR pour que
+# Images des applications en un clic (ADR 0023) et des services maison
+# (NATS, ADR 0026), publiques sur GHCR pour que
 # les nœuds du cluster les tirent sans identifiants, comme mariadb ou valkey.
 # Étiquette figée : <version de l'application>-<date>-<commit>, jamais
 # réécrite.
@@ -382,6 +383,49 @@ jobs:
 
       - name: Essais (identifiants, authentification, envoi et lecture, réglages, redémarrage, régénération)
         run: docker/apps/victoria-metrics/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  nats:
+    name: NATS
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/nats
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # NATS_TAG = version de nats-server (ex. 2.15.3). Service du catalogue
+      # (ADR 0026), rangé ici pour profiter de la même chaîne.
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG NATS_TAG=//p' docker/apps/nats/Dockerfile)
+          [ -n "$v" ] || { echo "NATS_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/nats
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (refus, non root, mot de passe hors arguments, supervision fermée, flux, redémarrage, mode mémoire)
+        run: docker/apps/nats/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
 
       - name: Publication
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
