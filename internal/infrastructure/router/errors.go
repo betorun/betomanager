@@ -132,6 +132,7 @@ var sentinelErrors = []sentinelMapping{
 	{workloadsDomain.ErrSingleInstance, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{workloadsDomain.ErrInvalidWaitFor, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{workloadsDomain.ErrManaged, http.StatusConflict, "MANAGED_BY_SERVICE", false},
+	{workloadsDomain.ErrProtectedVariable, http.StatusConflict, "PROTECTED_VARIABLE", false},
 	{workloadsDomain.ErrDiskResizeRoute, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{workloadsDomain.ErrInvalidTimeZone, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{workloadsDomain.ErrMaxDuration, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},

@@ -311,8 +311,25 @@ Le prix estimé est affiché avant la création (grille existante). Une
   pas un Chatwoot et un Odoo (1 000 m) ensemble. E-mails : SMTP réglé par
   variables d'environnement chez Chatwoot, or les variables d'un conteneur
   d'application sont verrouillées ; en attendant, comptes des agents créés
-  avec mot de passe dans `/super_admin`. À trancher : ouvrir des variables
-  non protégées aux conteneurs d'application, ou un réglage e-mail dédié.
+  avec mot de passe dans `/super_admin`.
+- **Variables d'une application (tranché le 2026-12-04)** : le client ajoute
+  ses propres variables au conteneur web d'une application (SMTP de
+  Chatwoot…) ; celles posées par l'application (base, Valkey, clés, jeton,
+  adresse : les noms produits par son câblage) restent verrouillées (409
+  `PROTECTED_VARIABLE`). Cron d'une application et porteurs de services :
+  toujours verrouillés.
+- **Place dans le projet (tranché le 2026-12-04)** : quotas par défaut
+  inchangés. L'API vérifie la place **avant** de créer quoi que ce soit (CPU,
+  mémoire, stockage : site, MariaDB ou Valkey en `mini`, cron ; la base
+  gérée ne compte pas dans le quota de l'API) et répond 422 avec un message
+  clair. Le catalogue donne le besoin de chaque taille (`sizes[].need`), la
+  liste la place libre (`room`) : la console prévient avant le clic.
+- **Constat (préexistant)** : les instances CloudNativePG (500 m chacune)
+  comptent dans le quota Kubernetes de l'espace de noms (deux fois la
+  limite du projet, marge des mises à jour progressives) mais pas dans le
+  quota de l'API ; plusieurs bases réduisent donc la marge d'une mise à jour
+  d'un gros conteneur. À surveiller ; sans effet pour un projet par défaut
+  avec une application.
 
 ## Ordre de réalisation (WordPress)
 

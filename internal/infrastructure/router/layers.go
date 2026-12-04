@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	appsDomain "github.com/thekrauss/kubemanager/internal/modules/apps/domain"
 	"strings"
 
 	"github.com/google/uuid"
@@ -135,6 +136,8 @@ func (a *App) initDomainLayers() error {
 	}
 	projectController := projectCtrl.NewProjectHandlers(projectService, projectAccess)
 	workloadController := workloadsCtrl.NewWorkloadHandler(workloadService)
+	// Conteneurs d'application : le client y ajoute ses variables (ADR 0023).
+	workloadController.ProtectedVariables = appsDomain.ProtectedVariables
 
 	realtimeController := realtimeCtrl.NewController(a.Config.Centrifugo, a.RealtimeSigner, a.IAM)
 

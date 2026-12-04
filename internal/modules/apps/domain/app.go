@@ -10,6 +10,7 @@ package domain
 import (
 	"errors"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -65,6 +66,35 @@ func (App) TableName() string { return "project_apps" }
 
 // ManagedBy : marque posée sur les objets de l'application.
 func (a App) ManagedBy() string { return ManagedBy(a.Template, a.ID) }
+
+// ProtectedVariables : variables posées par l'application sur son
+// conteneur web (base, Valkey, clés, jeton, adresse) ; le client ajoute les
+// siennes à côté (SMTP…). ok faux : pas un conteneur web d'application
+// connue, ses variables restent verrouillées.
+func ProtectedVariables(managedBy, kind string) (map[string]bool, bool) {
+	rest, found := strings.CutPrefix(managedBy, "app/")
+	if !found || kind != "web" {
+		return nil, false
+	}
+	id, _, _ := strings.Cut(rest, "/")
+	t, ok := TemplateByID(id)
+	if !ok || t.wiring == nil {
+		return nil, false
+	}
+	gen := make(map[string]string, len(t.SecretNames))
+	for _, k := range t.SecretNames {
+		gen[k] = "x"
+	}
+	env, secrets := t.Wire(Wiring{Generated: gen})
+	out := make(map[string]bool, len(env)+len(secrets))
+	for k := range env {
+		out[k] = true
+	}
+	for k := range secrets {
+		out[k] = true
+	}
+	return out, true
+}
 
 // ManagedBy : « app/<modèle>/<id> ».
 func ManagedBy(template string, id uuid.UUID) string { return "app/" + template + "/" + id.String() }
@@ -125,4 +155,7 @@ type SetupLink struct {
 type AppList struct {
 	Apps []AppView `json:"apps"`
 	Max  int       `json:"max"`
+	// Room : place encore libre dans les quotas du projet (absente si
+	// inconnue).
+	Room *Footprint `json:"room,omitempty"`
 }
