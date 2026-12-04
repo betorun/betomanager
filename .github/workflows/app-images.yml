@@ -171,3 +171,45 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
           echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  chatwoot:
+    name: Chatwoot
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/chatwoot
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # CHATWOOT_TAG = v<version>-ce (édition communautaire) → <version>.
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG CHATWOOT_TAG=v//p' docker/apps/chatwoot/Dockerfile | sed 's/-ce$//')
+          [ -n "$v" ] || { echo "CHATWOOT_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/chatwoot
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (mise en service, jeton, pièces jointes, redémarrage)
+        run: docker/apps/chatwoot/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"

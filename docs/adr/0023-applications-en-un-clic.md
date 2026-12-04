@@ -277,6 +277,30 @@ Le prix estimé est affiché avant la création (grille existante). Une
   usage, redémarrage du pod sans réinitialisation. Un Odoo prend 4 Gi
   (fichiers 2 Gi, base 2 Gi) : deux par projet de 10 Gi, ou un Odoo et
   deux autres applications.
+- **Chatwoot (préparé, 2026-12-04)** : image `docker/apps/chatwoot`, dérivée
+  de `chatwoot/chatwoot:v4.20.3-ce` (édition communautaire, MIT), aplatie,
+  utilisateur `chatwoot` (1000), port 3000, pièces jointes sur le disque
+  `/app/storage`. Rails et Sidekiq tournent **dans le même conteneur** (si
+  l'un s'arrête, le conteneur s'arrête) : ils partagent le disque, qu'un
+  seul pod peut monter ; pas de worker séparé. Gems corrigées à la
+  construction (`rack` 3.2.9, `oauth2` 2.1.0, `image_processing` 2.x ;
+  vignettes libvips vérifiées), clé de test de `web-push` retirée. Base
+  PostgreSQL gérée avec les extensions du schéma de Chatwoot (`vector`,
+  `pg_trgm`, `pgcrypto`, `pg_stat_statements`), créées par le
+  superutilisateur à l'initialisation (`postInitApplicationSQL` de
+  CloudNativePG ; liste fermée `ManagedExtensions`). Valkey du catalogue
+  (`<nom>-kv`, `mini`, 1 Gi, persistant) pour Sidekiq et l'état de la mise
+  en service (`project_apps.cache_addon_id`, migration 000103). Adresse du
+  site (`FRONTEND_URL`) calculée avant le déploiement (adresse automatique ;
+  un domaine ajouté plus tard ne la change pas : à reprendre avec l'étape 4).
+  Mise en service : `/installation/onboarding` fermée sans le jeton (middleware
+  Rack ; le lien pose un cookie d'empreinte et renvoie vers l'adresse sans le
+  jeton), inscription publique fermée (`ENABLE_ACCOUNT_SIGNUP=false`).
+  Essai local (`test-local.sh`, 18 points, PostgreSQL 18 + pgvector sans
+  superutilisateur, Valkey avec mot de passe) ; Trivy : aucune faille HIGH
+  ou CRITICAL corrigible. Environ 800 Mi au repos : taille `small` 1,5 Gi.
+  Un Chatwoot prend 5 Gi (fichiers 2, base 2, Valkey 1). Hors du catalogue
+  tant que l'image n'est pas publiée.
 
 ## Ordre de réalisation (WordPress)
 

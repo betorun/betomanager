@@ -126,6 +126,9 @@ type ManagedSpec struct {
 	// l'application pour câbler son conteneur sans attendre la base.
 	Password string
 	Creator  string
+	// Extensions : extensions PostgreSQL dont l'application a besoin
+	// (domain.ManagedExtensions), créées à l'initialisation.
+	Extensions []string
 }
 
 // CreateManaged : base d'une application. Seule l'application la supprime
@@ -144,7 +147,12 @@ func (s *Service) CreateManaged(ctx context.Context, projectID uuid.UUID, in Man
 	if !domain.AllowedStorage[size] {
 		return nil, domain.ErrInvalidStorage
 	}
-	return s.provisionWith(ctx, projectID, in.Name, size, in.Creator, nil, nil, in.Owner, in.Password)
+	for _, e := range in.Extensions {
+		if !domain.ManagedExtensions[e] {
+			return nil, fmt.Errorf("managed database: extension %q not offered", e)
+		}
+	}
+	return s.provisionWith(ctx, projectID, in.Name, size, in.Creator, nil, nil, in)
 }
 
 // Restore : NOUVELLE base née des sauvegardes de la base id, jusqu'à
@@ -187,10 +195,12 @@ func (s *Service) Restore(ctx context.Context, projectID, id uuid.UUID, name str
 const retentionGuard = 7 * 24 * time.Hour
 
 func (s *Service) provision(ctx context.Context, projectID uuid.UUID, name, size, creator string, restore *RestoreSource, from *uuid.UUID) (*domain.DatabaseView, error) {
-	return s.provisionWith(ctx, projectID, name, size, creator, restore, from, "", "")
+	return s.provisionWith(ctx, projectID, name, size, creator, restore, from, ManagedSpec{})
 }
 
-func (s *Service) provisionWith(ctx context.Context, projectID uuid.UUID, name, size, creator string, restore *RestoreSource, from *uuid.UUID, owner, password string) (*domain.DatabaseView, error) {
+// provisionWith : m vide pour une base de la console ; sinon base d'une
+// application (propriétaire, mot de passe, extensions).
+func (s *Service) provisionWith(ctx context.Context, projectID uuid.UUID, name, size, creator string, restore *RestoreSource, from *uuid.UUID, m ManagedSpec) (*domain.DatabaseView, error) {
 	if !domain.ValidName(name) {
 		return nil, domain.ErrInvalidName
 	}
@@ -211,7 +221,7 @@ func (s *Service) provisionWith(ctx context.Context, projectID uuid.UUID, name, 
 		return nil, err
 	}
 	d := &domain.Database{ID: uuid.New(), ProjectID: projectID, Name: name, Engine: domain.EnginePostgres,
-		StorageSize: size, Status: domain.StatusProvisioning, CreatedBy: creator, RestoredFrom: from, ManagedBy: owner}
+		StorageSize: size, Status: domain.StatusProvisioning, CreatedBy: creator, RestoredFrom: from, ManagedBy: m.Owner}
 	if restore != nil {
 		d.RestoreTarget = restore.TargetTime
 	}
@@ -219,7 +229,7 @@ func (s *Service) provisionWith(ctx context.Context, projectID uuid.UUID, name, 
 		return nil, err
 	}
 	spec := ClusterSpec{Name: d.ClusterName(), DatabaseID: d.ID.String(), ProjectID: projectID.String(), Storage: size, Restore: restore,
-		OwnerPassword: password}
+		OwnerPassword: m.Password, Extensions: m.Extensions}
 	if err := s.Clusters.Create(ctx, ns, spec); err != nil {
 		s.Logger.Errorw("database: cluster creation failed", "database", d.ID, "error", err)
 		_ = s.Repo.SetStatus(context.WithoutCancel(ctx), d.ID, domain.StatusFailed)

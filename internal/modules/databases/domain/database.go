@@ -34,6 +34,10 @@ const (
 	DefaultStorage = "1Gi"
 )
 
+// ManagedExtensions : extensions qu'une application peut demander à la
+// création de sa base (présentes dans l'image de CloudNativePG).
+var ManagedExtensions = map[string]bool{"vector": true, "pg_trgm": true, "pgcrypto": true, "pg_stat_statements": true}
+
 // AllowedStorage : tailles proposées (le disque compte dans le quota du projet).
 var AllowedStorage = map[string]bool{"1Gi": true, "2Gi": true, "5Gi": true, "10Gi": true, "20Gi": true}
 

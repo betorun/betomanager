@@ -43,6 +43,16 @@ type appWorkloads struct {
 	vars workloadsRepo.VariableStore
 }
 
+// PublicURL : adresse https automatique du futur conteneur web.
+func (w *appWorkloads) PublicURL(ctx context.Context, projectID uuid.UUID, name string) (string, error) {
+	if p, ok := w.svc.(interface {
+		PublicURL(context.Context, uuid.UUID, string) (string, error)
+	}); ok {
+		return p.PublicURL(ctx, projectID, name)
+	}
+	return "", nil
+}
+
 // Secret : valeur en clair d'une variable (lue côté serveur).
 func (w *appWorkloads) Secret(ctx context.Context, id uuid.UUID, name string) (string, error) {
 	values, err := w.vars.Values(ctx, id)
@@ -156,7 +166,8 @@ func (d *appDatabases) createManaged(ctx context.Context, spec appsSvc.DatabaseS
 		return nil, err
 	}
 	v, err := d.managed.CreateManaged(ctx, spec.ProjectID, databasesSvc.ManagedSpec{
-		Name: spec.Name, Storage: spec.Disk, Owner: spec.ManagedBy, Password: pw, Creator: spec.Caller})
+		Name: spec.Name, Storage: spec.Disk, Owner: spec.ManagedBy, Password: pw, Creator: spec.Caller,
+		Extensions: spec.Extensions})
 	if err != nil {
 		return nil, err
 	}

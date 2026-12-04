@@ -471,15 +471,20 @@ func TestManagedDatabase(t *testing.T) {
 	if _, err := s.CreateManaged(ctx, p, ManagedSpec{Name: "erp-db", Password: strings.Repeat("a", 32)}); err == nil {
 		t.Fatal("sans propriétaire : refus attendu")
 	}
+	if _, err := s.CreateManaged(ctx, p, ManagedSpec{Name: "erp-db", Owner: "app/odoo/1", Password: strings.Repeat("a", 32),
+		Extensions: []string{"plpython3u"}}); err == nil {
+		t.Fatal("extension non proposée : refus attendu")
+	}
 	pw := strings.Repeat("b", 32)
-	v, err := s.CreateManaged(ctx, p, ManagedSpec{Name: "erp-db", Storage: "2Gi", Owner: "app/odoo/1", Password: pw, Creator: "user:1"})
+	v, err := s.CreateManaged(ctx, p, ManagedSpec{Name: "erp-db", Storage: "2Gi", Owner: "app/odoo/1", Password: pw, Creator: "user:1",
+		Extensions: []string{"vector"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if v.ManagedBy != "app/odoo/1" || v.StorageSize != "2Gi" {
 		t.Fatalf("vue : %+v", v)
 	}
-	if len(fc.created) != 1 || fc.created[0].OwnerPassword != pw || fc.created[0].Name != "db-erp-db" {
+	if len(fc.created) != 1 || fc.created[0].OwnerPassword != pw || len(fc.created[0].Extensions) != 1 || fc.created[0].Name != "db-erp-db" {
 		t.Fatalf("cluster : %+v", fc.created)
 	}
 	id := uuid.MustParse(v.ID)

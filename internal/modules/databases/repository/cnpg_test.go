@@ -451,3 +451,17 @@ func TestCNPGOwnerPassword(t *testing.T) {
 	_, err = kube.CoreV1().Secrets("km-demo").Get(ctx, "db-main-app", metav1.GetOptions{})
 	assert.Error(t, err)
 }
+
+// Extensions demandées par une application : créées par le superutilisateur
+// après initdb (postInitApplicationSQL).
+func TestCNPGExtensions(t *testing.T) {
+	ctx := context.Background()
+	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), listKinds)
+	c := &CNPG{Dynamic: dyn, Kube: kubefake.NewClientset()}
+	require.NoError(t, c.Create(ctx, "km-demo", service.ClusterSpec{Name: "db-chat-db", DatabaseID: "d1", Storage: "2Gi",
+		OwnerPassword: "x", Extensions: []string{"vector", "pg_trgm"}}))
+	obj, err := dyn.Resource(ClusterGVR).Namespace("km-demo").Get(ctx, "db-chat-db", metav1.GetOptions{})
+	require.NoError(t, err)
+	sql, _, _ := unstructured.NestedStringSlice(obj.Object, "spec", "bootstrap", "initdb", "postInitApplicationSQL")
+	assert.Equal(t, []string{`CREATE EXTENSION IF NOT EXISTS "vector"`, `CREATE EXTENSION IF NOT EXISTS "pg_trgm"`}, sql)
+}

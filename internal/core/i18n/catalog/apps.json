@@ -1,7 +1,7 @@
 [
  {
-  "fr": "Un conteneur, un service ou une application porte déjà ce nom (ou ses variantes en -db, -cron) dans le projet",
-  "en": "a container, service or application already uses this name (or its -db, -cron variants) in the project"
+  "fr": "Un conteneur, un service ou une application porte déjà ce nom (ou ses variantes en -db, -kv, -cron) dans le projet",
+  "en": "a container, service or application already uses this name (or its -db, -kv, -cron variants) in the project"
  },
  {
   "fr": "Application introuvable",

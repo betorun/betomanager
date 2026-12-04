@@ -115,3 +115,14 @@ func (s *WorkloadService) domainTarget(ctx context.Context, workload uuid.UUID) 
 	}
 	return p.Target
 }
+
+// PublicURL : adresse https automatique qu'aura le conteneur web <name> du
+// projet ("" : aucune). Une application la connaît avant le déploiement
+// (adresse du site dans sa configuration).
+func (s *WorkloadService) PublicURL(ctx context.Context, projectID uuid.UUID, name string) (string, error) {
+	prof, err := s.profileFor(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	return publicRoute(name, projectID, true, prof).URL, nil
+}
