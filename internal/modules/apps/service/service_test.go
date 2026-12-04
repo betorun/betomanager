@@ -622,12 +622,15 @@ func TestGrafanaTemplate(t *testing.T) {
 	assert.False(t, has)
 }
 
-func TestGrafanaNotYetInCatalog(t *testing.T) {
-	// Image pas encore publiée : hors du catalogue, toujours annoncée « Bientôt ».
-	_, ok := domain.TemplateByID("grafana")
-	assert.False(t, ok)
+func TestGrafanaInCatalog(t *testing.T) {
+	g, ok := domain.TemplateByID("grafana")
+	require.True(t, ok)
+	v, _ := g.Version("")
+	assert.Equal(t, domain.GrafanaImage, v.Image)
+	assert.NotEmpty(t, v.Image)
+	// Ouvert : plus annoncé « Bientôt ».
 	_, announced := addonsDomain.UpcomingByID("grafana")
-	assert.True(t, announced)
+	assert.False(t, announced)
 }
 
 func TestChatwootInCatalog(t *testing.T) {
