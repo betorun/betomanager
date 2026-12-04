@@ -391,6 +391,52 @@ var Keycloak = Template{
 // KeycloakImage : image publiée par la CI (workflow app-images.yml).
 const KeycloakImage = "ghcr.io/betorun/keycloak:26.8.2-20261204-9f132e4"
 
+// UptimeKuma : notre image (docker/apps/uptime-kuma), surveillance des
+// sites et API, pages de statut, alertes. Node en utilisateur 1000, port
+// 8080, MariaDB d'application imposée par l'environnement (pas d'écran de
+// choix de base). Tout est fermé tant que l'administrateur n'est pas créé,
+// sauf au lien de la console (porte de notre image, cookie signé).
+var UptimeKuma = Template{
+	ID:          "uptime-kuma",
+	Title:       "Uptime Kuma",
+	Logo:        "uptime-kuma",
+	Recommended: "2.5",
+	Versions: []Version{
+		{ID: "2.5", Image: UptimeKumaImage},
+	},
+	Sizes: []Size{
+		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
+		{ID: "medium", CPURequest: "250m", CPULimit: "1000m", Memory: "1Gi"},
+	},
+	// Configuration et logos des pages de statut : l'historique est dans la base.
+	Disks:          []string{"1Gi", "2Gi"},
+	Port:           8080,
+	DiskPath:       "/app/data",
+	RunAsUser:      1000, // node
+	HealthPath:     "/_bisorun/health",
+	StartupTimeout: 300, // premier démarrage : schéma créé dans MariaDB
+	Database:       Database{Template: "mariadb", Size: "mini", Disk: "1Gi", Port: 3306, User: "app", Name: "app"},
+	SecretNames:    []string{"BISORUN_SETUP_TOKEN"},
+	SetupToken:     "BISORUN_SETUP_TOKEN",
+	SetupPath:      "/?bisorun_setup=",
+	wiring: func(w Wiring) (map[string]string, map[string]string) {
+		host, port, _ := strings.Cut(w.DatabaseHost, ":")
+		env := map[string]string{
+			"UPTIME_KUMA_DB_HOSTNAME": host, "UPTIME_KUMA_DB_PORT": port,
+			"UPTIME_KUMA_DB_NAME": w.DatabaseName, "UPTIME_KUMA_DB_USERNAME": w.DatabaseUser,
+		}
+		secrets := map[string]string{
+			"UPTIME_KUMA_DB_PASSWORD": w.DatabasePassword,
+			"BISORUN_SETUP_TOKEN":     w.Generated["BISORUN_SETUP_TOKEN"],
+		}
+		return env, secrets
+	},
+}
+
+// UptimeKumaImage : image publiée par la CI (workflow app-images.yml). Vide
+// tant qu'elle n'est pas publiée : Uptime Kuma n'entre au catalogue qu'ensuite.
+const UptimeKumaImage = ""
+
 // Catalog : applications ouvertes.
 var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot, Keycloak}
 
