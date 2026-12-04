@@ -55,7 +55,7 @@ func (t Template) Footprint(size Size, disk string) Footprint {
 		f.MemoryMi += Mebi(CompanionMemory)
 		f.StorageMi += Mebi(d)
 	}
-	if !t.Database.Managed() {
+	if t.Database.Template != "" && !t.Database.Managed() {
 		companion(t.Database.Disk)
 	}
 	if t.Cache != nil {

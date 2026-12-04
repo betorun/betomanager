@@ -216,30 +216,34 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 		}
 	}
 
-	db, err := s.Databases.Create(ctx, DatabaseSpec{ProjectID: projectID, Name: dbName(name), Template: t.Database.Template,
-		Size: t.Database.Size, Disk: t.Database.Disk, ManagedBy: owner, Caller: creator, Extensions: t.Database.Extensions})
-	if err != nil {
-		return nil, err
-	}
-	if db.Managed {
-		app.DatabaseID = &db.ID
-	} else {
-		app.AddonID = &db.ID
-	}
-	undo = append(undo, func(c context.Context) {
-		if err := s.Databases.Delete(c, projectID, db.ID, owner, db.Managed); err != nil {
-			s.warn("app: database left after failed creation", "addon", db.ID, "error", err)
+	wiring := domain.Wiring{Generated: generated}
+	var waitFor []string
+	// Base de l'application (aucune pour un modèle sans Database.Template).
+	if t.Database.Template != "" {
+		db, err := s.Databases.Create(ctx, DatabaseSpec{ProjectID: projectID, Name: dbName(name), Template: t.Database.Template,
+			Size: t.Database.Size, Disk: t.Database.Disk, ManagedBy: owner, Caller: creator, Extensions: t.Database.Extensions})
+		if err != nil {
+			return nil, err
 		}
-	})
-
-	host := db.Host
-	if host == "" {
-		host = dbName(name)
+		if db.Managed {
+			app.DatabaseID = &db.ID
+		} else {
+			app.AddonID = &db.ID
+		}
+		undo = append(undo, func(c context.Context) {
+			if err := s.Databases.Delete(c, projectID, db.ID, owner, db.Managed); err != nil {
+				s.warn("app: database left after failed creation", "addon", db.ID, "error", err)
+			}
+		})
+		host := db.Host
+		if host == "" {
+			host = dbName(name)
+		}
+		dbHost := host + ":" + strconv.Itoa(t.Database.Port)
+		wiring.DatabaseHost, wiring.DatabaseUser = dbHost, t.Database.User
+		wiring.DatabaseName, wiring.DatabasePassword = t.Database.Name, db.Password
+		waitFor = append(waitFor, dbHost)
 	}
-	dbHost := host + ":" + strconv.Itoa(t.Database.Port)
-	wiring := domain.Wiring{DatabaseHost: dbHost, DatabaseUser: t.Database.User,
-		DatabaseName: t.Database.Name, DatabasePassword: db.Password, Generated: generated}
-	waitFor := []string{dbHost}
 
 	if t.Cache != nil {
 		kv, err := s.Databases.Create(ctx, DatabaseSpec{ProjectID: projectID, Name: kvName(name), Template: t.Cache.Template,

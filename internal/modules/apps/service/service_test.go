@@ -633,6 +633,51 @@ func TestGrafanaInCatalog(t *testing.T) {
 	assert.False(t, announced)
 }
 
+func TestVictoriaMetricsTemplate(t *testing.T) {
+	v := domain.VictoriaMetrics
+	assert.Empty(t, v.Database.Template, "aucune base d'application")
+	assert.Equal(t, "/_bisorun/setup?bisorun_setup=", v.SetupPath)
+	assert.Equal(t, "/_bisorun/health", v.HealthPath)
+	assert.EqualValues(t, 1000, v.RunAsUser)
+	assert.Equal(t, "/storage", v.DiskPath)
+	env, secrets := v.Wire(domain.Wiring{Generated: map[string]string{"BISORUN_SETUP_TOKEN": "jeton"}})
+	assert.Empty(t, env)
+	assert.Equal(t, map[string]string{"BISORUN_SETUP_TOKEN": "jeton"}, secrets)
+	// Quota : le conteneur et son disque, sans compagnon.
+	small, _ := v.Size("")
+	f := v.Footprint(small, "2Gi")
+	assert.Equal(t, domain.Footprint{CPUm: 500, MemoryMi: 512, StorageMi: 2048}, f)
+	_, ok := domain.TemplateByID("victoria-metrics")
+	assert.False(t, ok, "hors catalogue tant que l'image n'est pas publiée")
+}
+
+func TestCreateWithoutDatabase(t *testing.T) {
+	saved := domain.Catalog
+	vm := domain.VictoriaMetrics
+	vm.Versions = []domain.Version{{ID: "1.157", Image: "ghcr.io/betorun/victoria-metrics:test"}}
+	domain.Catalog = append(append([]domain.Template{}, saved...), vm)
+	t.Cleanup(func() { domain.Catalog = saved })
+
+	s, repo, w, d := newTestService()
+	v, err := s.Create(context.Background(), uuid.New(), domain.CreateAppRequest{Template: "victoria-metrics", Name: "metriques"}, "user:1")
+	require.NoError(t, err)
+	assert.Empty(t, d.created, "aucune base créée")
+	require.Len(t, w.deployed, 1)
+	for _, c := range w.deployed {
+		assert.Empty(t, c.WaitFor)
+		assert.Equal(t, "/storage", c.DiskPath)
+		assert.Empty(t, c.Env)
+	}
+	require.Len(t, repo.apps, 1)
+	for _, a := range repo.apps {
+		assert.Nil(t, a.AddonID)
+		assert.Nil(t, a.DatabaseID)
+	}
+	for _, p := range v.Parts {
+		assert.NotEqual(t, "database", p.Role)
+	}
+}
+
 func TestChatwootInCatalog(t *testing.T) {
 	c, ok := domain.TemplateByID("chatwoot")
 	require.True(t, ok)
