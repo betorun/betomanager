@@ -562,6 +562,29 @@ func TestKeycloakInCatalog(t *testing.T) {
 	assert.NotEmpty(t, v.Image)
 }
 
+func TestUptimeKumaTemplate(t *testing.T) {
+	k := domain.UptimeKuma
+	assert.Equal(t, "mariadb", k.Database.Template)
+	assert.False(t, k.Database.Managed())
+	assert.Equal(t, "/?bisorun_setup=", k.SetupPath)
+	assert.Equal(t, "/_bisorun/health", k.HealthPath)
+	assert.EqualValues(t, 1000, k.RunAsUser)
+	env, secrets := k.Wire(domain.Wiring{DatabaseHost: "suivi-db:3306", DatabaseUser: "app", DatabaseName: "app",
+		DatabasePassword: "pw", Generated: map[string]string{"BISORUN_SETUP_TOKEN": "jeton"}})
+	assert.Equal(t, "suivi-db", env["UPTIME_KUMA_DB_HOSTNAME"])
+	assert.Equal(t, "3306", env["UPTIME_KUMA_DB_PORT"])
+	assert.Equal(t, "app", env["UPTIME_KUMA_DB_NAME"])
+	assert.Equal(t, "app", env["UPTIME_KUMA_DB_USERNAME"])
+	assert.Equal(t, "pw", secrets["UPTIME_KUMA_DB_PASSWORD"])
+	assert.Equal(t, "jeton", secrets["BISORUN_SETUP_TOKEN"])
+	for k := range env {
+		assert.NotContains(t, k, "PASSWORD", "mot de passe hors des variables en clair")
+	}
+	// N'entre au catalogue qu'avec son image publiée.
+	_, listed := domain.TemplateByID("uptime-kuma")
+	assert.Equal(t, domain.UptimeKumaImage != "", listed)
+}
+
 func TestChatwootInCatalog(t *testing.T) {
 	c, ok := domain.TemplateByID("chatwoot")
 	require.True(t, ok)

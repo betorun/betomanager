@@ -144,6 +144,7 @@ Le prix estimé est affiché avant la création (grille existante). Une
 | **Odoo Community** (LGPL) | web + worker (longpolling) + PostgreSQL géré + disque (filestore) | mémoire plus élevée, modules installés depuis Odoo |
 | **Chatwoot** (MIT pour le cœur) | web + worker Sidekiq + PostgreSQL géré + Valkey + stockage objet | migrations au premier démarrage, envoi d'e-mails nécessaire |
 | **Keycloak** (Apache 2.0) | web + PostgreSQL géré | Java (1 Gi au moins), une seule instance, premier administrateur choisi par le client |
+| **Uptime Kuma** (MIT) | web + MariaDB + disque | catégorie « Observabilité et supervision » de la console ; Grafana ensuite |
 
 ## Ce qui n'est PAS promis en V1
 
@@ -373,6 +374,31 @@ Le prix estimé est affiché avant la création (grille existante). Une
   se règle dans la console d'administration du realm, sans variable
   d'environnement. Pas promis : haute disponibilité (cluster Infinispan),
   thèmes et extensions du client, montées de version majeures automatiques.
+- **Uptime Kuma (2026-12-04, en local)** : ouvre la catégorie
+  « Observabilité et supervision » demandée par le propriétaire (Uptime Kuma,
+  puis Grafana). `docker/apps/uptime-kuma/`, image dérivée de l'officielle
+  2.5.13 « slim-rootless » (sans MariaDB embarquée ni navigateur),
+  utilisateur 1000, port 8080, MariaDB d'application imposée par
+  l'environnement (`UPTIME_KUMA_DB_*`) : pas d'écran de choix de base.
+  Uptime Kuma laisse le premier venu créer l'administrateur (événement
+  `setup` du socket) : la porte `bisorun-gate.js`, chargée avant le serveur
+  (`node -r`), ferme tout (pages, socket.io en polling et en WebSocket)
+  tant qu'aucun compte n'existe, sauf à qui ouvre le lien de la console
+  (`/?bisorun_setup=<jeton>`, cookie HMAC HttpOnly, Secure, SameSite
+  Strict, renvoi vers `/setup`) ; elle s'efface dès qu'un compte existe (lu
+  dans la base). Sonde `/_bisorun/health` servie par la porte. Sécurité de
+  l'image : npm, yarn et la sonde Go de l'image officielle retirés,
+  dépendances corrigées par `overrides` (axios, ws, engine.io, mysql2,
+  nodemailer 10, protobufjs, grpc-js, jsonata, tar, lodash…), image
+  aplatie ; Trivy : aucune faille HIGH ou CRITICAL corrigeable. Essai local
+  (`test-local.sh`, 25 points : non root, 512 Mio, tout fermé sans le lien,
+  mauvais jeton et cookie forgé refusés, administrateur créé par le lien,
+  porte effacée, pas de second administrateur, connexion, alerte e-mail
+  reçue par un SMTP d'essai, surveillance HTTP en ligne, redémarrage).
+  Modèle `domain.UptimeKuma` (small 512 Mi, medium 1 Gi, disque 1 ou 2 Gi,
+  MariaDB mini 1 Gi), **hors catalogue** tant que `UptimeKumaImage` est
+  vide. Pas promis : surveillance par ping ICMP (conteneur sans capacité
+  NET_RAW), supervision Docker, navigateur intégré (image slim).
 
 ## Ordre de réalisation (WordPress)
 
