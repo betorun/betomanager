@@ -52,7 +52,7 @@ mesurent la demande avant de construire.
   - **Keycloak** (Apache 2.0) : authentification et SSO pour les
     applications du client (OIDC, SAML, double authentification).
 
-Annoncés aussi, dans une catégorie « Messagerie » : **SMS** et **WhatsApp** (voir section 4).
+SMS et WhatsApp ne sont plus annoncés (2026-12-04, décision du propriétaire) : les webhooks suffisent pour brancher le fournisseur de son choix (voir section 4).
 
 Une application = un conteneur et sa base branchée automatiquement, https,
 sauvegarde nocturne, bouton « Mettre à jour ». WordPress sert de pilote, les
@@ -62,7 +62,11 @@ autres suivent le même modèle.
 formules packagées à prix fixe mensuel, ventes additionnelles (domaine,
 e-mail pro, options), programme revendeur pour les agences et intégrateurs.
 
-## 4. Messagerie (à venir)
+## 4. Messagerie (retirée des annonces le 2026-12-04)
+
+Plus annoncée ni sur la landing ni dans la console : les clients branchent
+leur fournisseur de SMS ou WhatsApp par les webhooks. Pistes gardées pour
+plus tard :
 
 Une API unique pour parler aux utilisateurs des clients, facturée au message
 sur le portefeuille prépayé. Ordre retenu :
