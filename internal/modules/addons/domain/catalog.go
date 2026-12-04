@@ -258,7 +258,6 @@ var Announced = []Upcoming{
 	{ID: "whatsapp", Title: "WhatsApp", Logo: "whatsapp", Category: "messaging"},
 	// Observabilité et supervision : applications en un clic (ADR 0023),
 	// retirées d'ici à leur ouverture au catalogue des applications.
-	{ID: "uptime-kuma", Title: "Uptime Kuma", Logo: "uptime-kuma", Category: "monitoring"},
 	{ID: "grafana", Title: "Grafana", Logo: "grafana", Category: "monitoring"},
 }
 

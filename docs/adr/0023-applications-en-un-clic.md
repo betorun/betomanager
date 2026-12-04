@@ -374,7 +374,7 @@ Le prix estimé est affiché avant la création (grille existante). Une
   se règle dans la console d'administration du realm, sans variable
   d'environnement. Pas promis : haute disponibilité (cluster Infinispan),
   thèmes et extensions du client, montées de version majeures automatiques.
-- **Uptime Kuma (2026-12-04, en local)** : ouvre la catégorie
+- **Uptime Kuma (2026-12-04)** : ouvre la catégorie
   « Observabilité et supervision » demandée par le propriétaire (Uptime Kuma,
   puis Grafana). `docker/apps/uptime-kuma/`, image dérivée de l'officielle
   2.5.13 « slim-rootless » (sans MariaDB embarquée ni navigateur),
@@ -396,8 +396,16 @@ Le prix estimé est affiché avant la création (grille existante). Une
   porte effacée, pas de second administrateur, connexion, alerte e-mail
   reçue par un SMTP d'essai, surveillance HTTP en ligne, redémarrage).
   Modèle `domain.UptimeKuma` (small 512 Mi, medium 1 Gi, disque 1 ou 2 Gi,
-  MariaDB mini 1 Gi), **hors catalogue** tant que `UptimeKumaImage` est
-  vide. Pas promis : surveillance par ping ICMP (conteneur sans capacité
+  MariaDB mini 1 Gi). **Ouvert au catalogue** avec
+  `uptime-kuma:2.5.13-20261204-350c5bd` (paquet GHCR public) et retiré des
+  annonces « Bientôt ». Essai k3d (projet neuf aux quotas par défaut) :
+  création par l'API (web et MariaDB), en marche en 41 s ; en https
+  derrière Traefik, pages, socket.io et sonde : 403 sans le lien, 200 pour
+  la sonde ; lien de la console : renvoi vers `/setup`, cookie HttpOnly,
+  Secure, SameSite Strict ; création de l'administrateur refusée sans le
+  cookie, faite avec ; porte effacée ; connexion ; pod non root (1000,
+  fsGroup 1000, aucune capacité) ; redémarrage du pod (15 s, connexion
+  intacte). Environ 110 Mi au repos pour 512 Mi : `small` suffit. Pas promis : surveillance par ping ICMP (conteneur sans capacité
   NET_RAW), supervision Docker, navigateur intégré (image slim).
 
 ## Ordre de réalisation (WordPress)
