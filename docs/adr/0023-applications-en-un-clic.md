@@ -299,8 +299,20 @@ Le prix estimé est affiché avant la création (grille existante). Une
   Essai local (`test-local.sh`, 18 points, PostgreSQL 18 + pgvector sans
   superutilisateur, Valkey avec mot de passe) ; Trivy : aucune faille HIGH
   ou CRITICAL corrigible. Environ 800 Mi au repos : taille `small` 1,5 Gi.
-  Un Chatwoot prend 5 Gi (fichiers 2, base 2, Valkey 1). Hors du catalogue
-  tant que l'image n'est pas publiée.
+  Un Chatwoot prend 5 Gi (fichiers 2, base 2, Valkey 1). **Ouvert au
+  catalogue** avec `chatwoot:4.20.3-20261204-40707df` (retiré de
+  « Bientôt »). Essai k3d : création par l'API (web, base gérée, Valkey),
+  `FRONTEND_URL` égale à l'adresse réelle, mise en service en https (403
+  sans jeton ou avec un mauvais, cookie `Secure` limité à `/installation`),
+  connexion, page refermée, redémarrage du pod. Corrigé en route :
+  `pg_stat_statements` supprimée par CloudNativePG faute de réglage
+  `pg_stat_statements.*` (#181). Quota : en CPU, un projet par défaut
+  (2 000 m de limite) accueille un Chatwoot (1 500 m + Valkey 250 m), mais
+  pas un Chatwoot et un Odoo (1 000 m) ensemble. E-mails : SMTP réglé par
+  variables d'environnement chez Chatwoot, or les variables d'un conteneur
+  d'application sont verrouillées ; en attendant, comptes des agents créés
+  avec mot de passe dans `/super_admin`. À trancher : ouvrir des variables
+  non protégées aux conteneurs d'application, ou un réglage e-mail dédié.
 
 ## Ordre de réalisation (WordPress)
 

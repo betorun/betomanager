@@ -336,12 +336,11 @@ var Chatwoot = Template{
 	},
 }
 
-// ChatwootImage : image publiée par la CI (vide tant qu'elle ne l'est pas :
-// Chatwoot reste hors du catalogue).
-const ChatwootImage = ""
+// ChatwootImage : image publiée par la CI (workflow app-images.yml).
+const ChatwootImage = "ghcr.io/betorun/chatwoot:4.20.3-20261204-40707df"
 
 // Catalog : applications ouvertes.
-var Catalog = []Template{WordPress, Dolibarr, Odoo}
+var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot}
 
 // TemplateByID : modèle par identifiant.
 func TemplateByID(id string) (Template, bool) {
