@@ -31,7 +31,7 @@ func TestBusinessRoles_Exact(t *testing.T) {
 			"iam.staff.setIamPolicy", "iam.staff.suspend", "logging.platformAuditLogs.read"},
 		RolePlatformSupport: {"billing.customerAccounts.get", "clusters.clusters.get", "clusters.clusters.list",
 			"operator.agent.use", "status.incidents.get", "support.assistance.request", "support.queue.get", "support.queue.manage"},
-		RolePlatformSupportLead: {"billing.customerAccounts.get", "clusters.clusters.get", "clusters.clusters.list",
+		RolePlatformSupportLead: {"billing.customerAccounts.get", "clusters.clusters.get", "clusters.clusters.list", "network.publicPorts.list",
 			"operator.agent.use", "resourcemanager.organizationQuotas.update", "resourcemanager.projectAddons.update",
 			"resourcemanager.projectQuotas.update", "status.incidents.get", "support.assistance.request",
 			"support.macros.update", "support.queue.get", "support.queue.manage"},
@@ -43,15 +43,16 @@ func TestBusinessRoles_Exact(t *testing.T) {
 		RolePlatformLegal: {"legal.documents.update", "mail.suppressions.update"},
 		RolePlatformOncall: {"clusters.agentKeys.list", "clusters.clusters.check", "clusters.clusters.get",
 			"clusters.clusters.list", "compute.customerVps.resume", "compute.customerVps.suspend", "compute.fleet.get",
-			"compute.fleet.reconcile", "operator.agent.use", "status.incidents.get", "status.incidents.manage"},
+			"compute.fleet.reconcile", "network.publicPorts.cut", "network.publicPorts.list", "operator.agent.use",
+			"status.incidents.get", "status.incidents.manage"},
 		RolePlatformSRE: {"clusters.agentKeys.create", "clusters.agentKeys.list", "clusters.agentKeys.revoke",
 			"clusters.agentKeys.rotate", "clusters.clusters.check", "clusters.clusters.create", "clusters.clusters.delete",
 			"clusters.clusters.get", "clusters.clusters.list", "clusters.clusters.setCredentials", "clusters.clusters.update",
 			"compute.customerVps.attach", "compute.customerVps.resume", "compute.customerVps.setSmtp",
 			"compute.customerVps.suspend", "compute.customerVps.terminate", "compute.customerVps.unblockSpam",
 			"compute.fleet.get", "compute.fleet.reconcile", "compute.providerMails.update", "compute.quotas.update",
-			"iam.approvals.approve", "iam.approvals.list", "locations.regions.update", "network.clusterEgress.update", "operator.agent.use",
-			"status.incidents.get", "status.incidents.manage"},
+			"iam.approvals.approve", "iam.approvals.list", "locations.regions.update", "network.clusterEgress.update",
+			"network.publicPorts.cut", "network.publicPorts.list", "operator.agent.use", "status.incidents.get", "status.incidents.manage"},
 	}
 	for role, perms := range want {
 		assert.Equal(t, perms, roleSet(t, role), role)

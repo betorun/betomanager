@@ -37,6 +37,14 @@ type PortStore interface {
 	OrgWorkloads(ctx context.Context, org uuid.UUID) ([]uuid.UUID, error)
 	// SetProjectMax : plafond du projet (équipe). false si le projet n'existe pas.
 	SetProjectMax(ctx context.Context, project uuid.UUID, max int) (bool, error)
+	// AdminList : ports publiés, d'un cluster et d'une organisation si donnés.
+	AdminList(ctx context.Context, cluster string, org *uuid.UUID) ([]domain.AdminPublicPort, error)
+	// ClusterUsage : ports actifs et en quarantaine (rendus après since), par cluster.
+	ClusterUsage(ctx context.Context, since time.Time) ([]domain.PublicPortClusterUsage, error)
+	// Find : port publié (actif ou rendu). gorm.ErrRecordNotFound sinon.
+	Find(ctx context.Context, id uuid.UUID) (*domain.PublicPort, error)
+	// OrgState : autorisation de l'organisation. found faux si elle n'existe pas.
+	OrgState(ctx context.Context, org uuid.UUID) (enabled, found bool, err error)
 }
 
 // ReplacePorts : entrée de Replace.
@@ -218,4 +226,61 @@ func (s *gormPortStore) OrgWorkloads(ctx context.Context, org uuid.UUID) ([]uuid
 func (s *gormPortStore) SetProjectMax(ctx context.Context, project uuid.UUID, max int) (bool, error) {
 	res := s.db.WithContext(ctx).Exec(`UPDATE projects SET max_public_ports = ?, updated_at = now() WHERE id = ? AND deleted_at IS NULL`, max, project)
 	return res.RowsAffected > 0, res.Error
+}
+
+func (s *gormPortStore) AdminList(ctx context.Context, cluster string, org *uuid.UUID) ([]domain.AdminPublicPort, error) {
+	q := s.db.WithContext(ctx).Table("public_ports pp").
+		Select(`pp.id::text AS id, pp.cluster_key, pp.node_port AS public_port, pp.protocol, pp.container_port,
+			o.id::text AS organization_id, o.display_name AS organization_name, p.id::text AS project_id, p.name AS project_name,
+			w.id::text AS workload_id, w.name AS workload_name, pp.created_by, pp.created_at`).
+		Joins("JOIN projects p ON p.id = pp.project_id").
+		Joins("JOIN organizations o ON o.id = p.organization_id").
+		Joins("JOIN workloads w ON w.id = pp.workload_id").
+		Where("pp.released_at IS NULL")
+	if cluster != "" {
+		q = q.Where("pp.cluster_key = ?", cluster)
+	}
+	if org != nil {
+		q = q.Where("p.organization_id = ?", *org)
+	}
+	out := []domain.AdminPublicPort{}
+	err := q.Order("pp.cluster_key, pp.node_port").Scan(&out).Error
+	return out, err
+}
+
+func (s *gormPortStore) ClusterUsage(ctx context.Context, since time.Time) ([]domain.PublicPortClusterUsage, error) {
+	var rows []struct {
+		ClusterKey          string
+		Active, Quarantined int
+	}
+	err := s.db.WithContext(ctx).Raw(`SELECT cluster_key,
+			count(*) FILTER (WHERE released_at IS NULL) AS active,
+			count(*) FILTER (WHERE released_at > ?) AS quarantined
+		FROM public_ports WHERE released_at IS NULL OR released_at > ?
+		GROUP BY cluster_key ORDER BY cluster_key`, since, since).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.PublicPortClusterUsage, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, domain.NewClusterUsage(r.ClusterKey, r.Active, r.Quarantined))
+	}
+	return out, nil
+}
+
+func (s *gormPortStore) Find(ctx context.Context, id uuid.UUID) (*domain.PublicPort, error) {
+	var p domain.PublicPort
+	if err := s.db.WithContext(ctx).Where("id = ?", id).First(&p).Error; err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+func (s *gormPortStore) OrgState(ctx context.Context, org uuid.UUID) (bool, bool, error) {
+	var rows []bool
+	err := s.db.WithContext(ctx).Raw(`SELECT public_ports_enabled FROM organizations WHERE id = ? AND deleted_at IS NULL`, org).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return false, false, err
+	}
+	return rows[0], true, nil
 }

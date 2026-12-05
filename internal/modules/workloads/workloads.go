@@ -28,6 +28,9 @@ type IWorkloadController interface {
 	SetPublicPorts(c *gin.Context, in *SetPublicPortsParams) (*domain.PublicPortsResponse, error)
 	SetOrganizationPublicPorts(c *gin.Context, in *SetOrganizationPublicPortsRequest) (*OrganizationPublicPortsResponse, error)
 	SetProjectMaxPublicPorts(c *gin.Context, in *SetProjectMaxPublicPortsRequest) (*ProjectMaxPublicPortsResponse, error)
+	AdminListPublicPorts(c *gin.Context, in *AdminListPublicPortsRequest) (*domain.AdminPublicPortsResponse, error)
+	CutPublicPort(c *gin.Context, in *CutPublicPortRequest) (*domain.PublicPort, error)
+	GetOrganizationPublicPorts(c *gin.Context, in *OrganizationIDRequest) (*domain.OrganizationPublicPorts, error)
 	AddDomain(c *gin.Context, in *AddDomainParams) (*domain.DomainResponse, error)
 	VerifyDomain(c *gin.Context, in *DomainPath) (*domain.DomainResponse, error)
 	RemoveDomain(c *gin.Context, in *DomainPath) error
@@ -276,6 +279,57 @@ func (h *WorkloadController) SetProjectMaxPublicPorts(c *gin.Context, in *SetPro
 		return nil, err
 	}
 	return &ProjectMaxPublicPortsResponse{MaxPublicPorts: *in.MaxPublicPorts}, nil
+}
+
+// AdminListPublicPortsRequest : filtres de la liste de l'équipe.
+type AdminListPublicPortsRequest struct {
+	Cluster        string `query:"cluster" binding:"omitempty,max=100" description:"Clé du cluster (« default » pour le cluster par défaut) ; vide : tous"`
+	OrganizationID string `query:"organization_id" description:"ID de l'organisation ; vide : toutes"`
+}
+
+// AdminListPublicPorts : ports publiés de tous les clients et occupation de
+// la plage de chaque cluster (ADR 0027). Réservé à l'équipe.
+func (h *WorkloadController) AdminListPublicPorts(c *gin.Context, in *AdminListPublicPortsRequest) (*domain.AdminPublicPortsResponse, error) {
+	var org *uuid.UUID
+	if in.OrganizationID != "" {
+		id, err := uuid.Parse(in.OrganizationID)
+		if err != nil {
+			return nil, betoerrors.New(betoerrors.CodeInvalidInput, "invalid organization id")
+		}
+		org = &id
+	}
+	return h.WorkloadService.AdminListPublicPorts(c.Request.Context(), in.Cluster, org)
+}
+
+// CutPublicPortRequest : coupure d'un port par l'équipe, avec motif.
+type CutPublicPortRequest struct {
+	ID     string `path:"id" binding:"required" description:"ID du port public"`
+	Reason string `json:"reason" binding:"required,min=3,max=500" description:"Motif (abus, attaque, incident…), noté au journal"`
+}
+
+// CutPublicPort : retire un port publié ; les autres ports du conteneur restent.
+func (h *WorkloadController) CutPublicPort(c *gin.Context, in *CutPublicPortRequest) (*domain.PublicPort, error) {
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, betoerrors.New(betoerrors.CodeInvalidInput, "invalid public port id")
+	}
+	audit.Annotate(c.Request.Context(), "reason", in.Reason)
+	caller, _ := security.PrincipalFromContext(c)
+	return h.WorkloadService.CutPublicPort(c.Request.Context(), id, string(caller))
+}
+
+// OrganizationIDRequest : organisation dans le chemin.
+type OrganizationIDRequest struct {
+	OrganizationID string `path:"id" binding:"required" description:"ID de l'organisation"`
+}
+
+// GetOrganizationPublicPorts : autorisation d'une organisation et ses ports publiés.
+func (h *WorkloadController) GetOrganizationPublicPorts(c *gin.Context, in *OrganizationIDRequest) (*domain.OrganizationPublicPorts, error) {
+	org, err := uuid.Parse(in.OrganizationID)
+	if err != nil {
+		return nil, betoerrors.New(betoerrors.CodeInvalidInput, "invalid organization id")
+	}
+	return h.WorkloadService.OrganizationPublicPorts(c.Request.Context(), org)
 }
 
 // AddDomain : nouvelle demande, sans effet sur le routage.

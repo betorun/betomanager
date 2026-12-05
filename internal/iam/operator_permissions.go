@@ -36,6 +36,10 @@ const (
 	LocationsRegionsUpdate Permission = "locations.regions.update"
 	// network : adresses de sortie déclarées sur le nœud passerelle d'un cluster.
 	NetworkClusterEgressUpdate Permission = "network.clusterEgress.update"
+	// Ports publics TCP et UDP des conteneurs (ADR 0027) : voir l'occupation
+	// de la plage de chaque cluster, couper le port d'un client.
+	NetworkPublicPortsList Permission = "network.publicPorts.list"
+	NetworkPublicPortsCut  Permission = "network.publicPorts.cut"
 
 	// compute : flotte des VPS de tous les clients.
 	ComputeFleetGet               Permission = "compute.fleet.get"
@@ -163,6 +167,8 @@ var operatorCatalog = map[Permission]PermissionInfo{
 
 	LocationsRegionsUpdate:     {Title: "Modifier le catalogue des régions et la région suggérée par pays", Guard: GuardNone, DataAccess: DataAccessNone},
 	NetworkClusterEgressUpdate: {Title: "Déclarer ou retirer une adresse de sortie d'un cluster", Sensitive: true, Guard: GuardElevation, DataAccess: DataAccessNone},
+	NetworkPublicPortsList:     {Title: "Voir les ports publics de tous les clients et l'occupation de la plage", Guard: GuardNone, DataAccess: DataAccessMetadata},
+	NetworkPublicPortsCut:      {Title: "Couper le port public d'un client (abus, incident)", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
 
 	ComputeFleetGet:               {Title: "Voir les VPS de tous les clients, le relevé du fournisseur et les limites", Guard: GuardNone, DataAccess: DataAccessMetadata},
 	ComputeFleetReconcile:         {Title: "Lancer un rapprochement avec le fournisseur, relever sa boîte, le tester", Guard: GuardNone, DataAccess: DataAccessNone},

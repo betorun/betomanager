@@ -143,3 +143,65 @@ func PublicPortAddress(host string, nodePort int) string {
 	}
 	return host + ":" + strconv.Itoa(nodePort)
 }
+
+// ── Vue de l'équipe (back-office) ───────────────────────────────────────
+
+// PublicPortCapacity : ports de la plage des clients (31000-32767).
+const PublicPortCapacity = PublicPortMax - PublicPortMin + 1
+
+// PublicPortsNearlyFull : part de la plage (actifs et quarantaine) au-delà de
+// laquelle l'équipe est alertée.
+const PublicPortsNearlyFull = 0.9
+
+// AdminPublicPort : port publié, avec son organisation, son projet et son
+// conteneur.
+type AdminPublicPort struct {
+	ID               string    `json:"id"`
+	ClusterKey       string    `json:"cluster"`
+	PublicPort       int       `json:"public_port"`
+	Protocol         string    `json:"protocol"`
+	ContainerPort    int       `json:"container_port"`
+	OrganizationID   string    `json:"organization_id"`
+	OrganizationName string    `json:"organization_name"`
+	ProjectID        string    `json:"project_id"`
+	ProjectName      string    `json:"project_name"`
+	WorkloadID       string    `json:"workload_id"`
+	WorkloadName     string    `json:"workload_name"`
+	CreatedBy        string    `json:"created_by"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+// PublicPortClusterUsage : occupation de la plage d'un cluster.
+type PublicPortClusterUsage struct {
+	ClusterKey string `json:"cluster"`
+	// Active : ports publiés ; Quarantined : rendus depuis moins de 7 jours.
+	Active      int `json:"active"`
+	Quarantined int `json:"quarantined"`
+	Capacity    int `json:"capacity"`
+	Free        int `json:"free"`
+	// NearlyFull : 90 % de la plage pris (alerte).
+	NearlyFull bool `json:"nearly_full"`
+}
+
+// AdminPublicPortsResponse : vue de l'équipe.
+type AdminPublicPortsResponse struct {
+	Enabled  bool                     `json:"enabled"`
+	Clusters []PublicPortClusterUsage `json:"clusters"`
+	Ports    []AdminPublicPort        `json:"ports"`
+}
+
+// NewClusterUsage : occupation calculée d'un cluster.
+func NewClusterUsage(key string, active, quarantined int) PublicPortClusterUsage {
+	free := PublicPortCapacity - active - quarantined
+	if free < 0 {
+		free = 0
+	}
+	return PublicPortClusterUsage{ClusterKey: key, Active: active, Quarantined: quarantined, Capacity: PublicPortCapacity,
+		Free: free, NearlyFull: float64(active+quarantined) >= PublicPortsNearlyFull*PublicPortCapacity}
+}
+
+// OrganizationPublicPorts : autorisation d'une organisation et ses ports publiés.
+type OrganizationPublicPorts struct {
+	Enabled bool              `json:"enabled"`
+	Ports   []AdminPublicPort `json:"ports"`
+}

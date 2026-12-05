@@ -300,6 +300,16 @@ func addProjectRoutes(app *App) {
 	adminOrgs.AddRoute("/:id/public-ports", http.MethodPatch,
 		"Autoriser une organisation à publier des ports TCP et UDP, ou lui retirer (toutes ses publications coupées)",
 		g.Perm(iam.OrganizationQuotasUpdate, security.PlatformResource).Staff(security.StaffOrganization("id")), tonic.Handler(app.Controllers.Workload.SetOrganizationPublicPorts, http.StatusOK))
+	adminOrgs.AddRoute("/:id/public-ports", http.MethodGet,
+		"Autorisation d'une organisation à publier des ports TCP et UDP, et ses ports publiés",
+		g.Perm(iam.NetworkPublicPortsList, security.PlatformResource).Staff(security.StaffOrganization("id")), tonic.Handler(app.Controllers.Workload.GetOrganizationPublicPorts, http.StatusOK))
+	adminPorts := RootGroup.NewGroup("/admin/public-ports", "Admin — ports publics TCP et UDP (ADR 0027)").Internal()
+	adminPorts.AddRoute("", http.MethodGet,
+		"Ports publiés de tous les clients (filtres : cluster, organisation) et occupation de la plage de chaque cluster",
+		g.Perm(iam.NetworkPublicPortsList, security.PlatformResource), tonic.Handler(app.Controllers.Workload.AdminListPublicPorts, http.StatusOK))
+	adminPorts.AddRoute("/:id/cut", http.MethodPost,
+		"Couper un port public d'un client, avec un motif (les autres ports du conteneur restent publiés)",
+		g.Perm(iam.NetworkPublicPortsCut, security.PlatformResource), tonic.Handler(app.Controllers.Workload.CutPublicPort, http.StatusOK))
 	adminOrgs.AddRoute("/:id/limits", http.MethodPatch,
 		"Changer le nombre maximal de projets d'une organisation",
 		g.Perm(iam.OrganizationQuotasUpdate, security.PlatformResource).Staff(security.StaffOrganization("id")), tonic.Handler(r.SetOrganizationLimits, http.StatusOK))

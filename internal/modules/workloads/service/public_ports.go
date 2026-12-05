@@ -150,6 +150,7 @@ func (s *WorkloadService) SetPublicPorts(ctx context.Context, workload uuid.UUID
 	audit.Annotate(ctx, "public_ports", portsSummary(res.Ports))
 	if len(res.Added) > 0 {
 		audit.Annotate(ctx, "public_ports_added", portsSummary(res.Added))
+		s.warnIfRangeFull(ctx, clusterKey(kube.ClusterID))
 	}
 	if len(res.Released) > 0 {
 		audit.Annotate(ctx, "public_ports_removed", portsSummary(res.Released))
@@ -369,4 +370,100 @@ func (s *WorkloadService) SetProjectMaxPublicPorts(ctx context.Context, project 
 		return gorm.ErrRecordNotFound
 	}
 	return nil
+}
+
+// ── Équipe (back-office) ────────────────────────────────────────────────
+
+// warnIfRangeFull : alerte dans les journaux quand la plage d'un cluster est
+// prise à 90 % (ports actifs et en quarantaine). Le back-office l'affiche aussi.
+func (s *WorkloadService) warnIfRangeFull(ctx context.Context, cluster string) {
+	usage, err := s.Ports.ClusterUsage(ctx, time.Now().UTC().Add(-domain.PublicPortQuarantine))
+	if err != nil {
+		return
+	}
+	for _, u := range usage {
+		if u.ClusterKey == cluster && u.NearlyFull {
+			s.warn("public ports range nearly full", "cluster", cluster, "active", u.Active, "quarantined", u.Quarantined, "free", u.Free)
+		}
+	}
+}
+
+// AdminListPublicPorts : ports publiés (d'un cluster, d'une organisation si
+// donnés) et occupation de la plage de chaque cluster.
+func (s *WorkloadService) AdminListPublicPorts(ctx context.Context, cluster string, org *uuid.UUID) (*domain.AdminPublicPortsResponse, error) {
+	if s.Ports == nil {
+		return nil, domain.ErrPublicPortsUnavailable
+	}
+	usage, err := s.Ports.ClusterUsage(ctx, time.Now().UTC().Add(-domain.PublicPortQuarantine))
+	if err != nil {
+		return nil, err
+	}
+	ports, err := s.Ports.AdminList(ctx, cluster, org)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.AdminPublicPortsResponse{Enabled: s.PortsCfg != nil && s.PortsCfg.Enabled, Clusters: usage, Ports: ports}, nil
+}
+
+// CutPublicPort : l'équipe retire un port publié (abus, attaque). Les autres
+// ports du conteneur restent publiés ; le port rendu est gardé 7 jours.
+func (s *WorkloadService) CutPublicPort(ctx context.Context, id uuid.UUID, by string) (*domain.PublicPort, error) {
+	if s.Ports == nil {
+		return nil, domain.ErrPublicPortsUnavailable
+	}
+	p, err := s.Ports.Find(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if p.ReleasedAt != nil || p.WorkloadID == nil || p.ProjectID == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	w, err := s.Repo.GetByID(ctx, *p.WorkloadID)
+	if err != nil {
+		return nil, err
+	}
+	current, err := s.Ports.Active(ctx, w.ID)
+	if err != nil {
+		return nil, err
+	}
+	want := make([]domain.PublicPortSpec, 0, len(current))
+	for _, c := range current {
+		if c.ID != p.ID {
+			want = append(want, domain.PublicPortSpec{Protocol: c.Protocol, Port: c.ContainerPort})
+		}
+	}
+	kube, err := s.cluster(ctx, w)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.Ports.Replace(ctx, repository.ReplacePorts{Project: w.ProjectID, Workload: w.ID,
+		ClusterKey: clusterKey(kube.ClusterID), Want: want, By: by, Now: time.Now().UTC()})
+	if err != nil {
+		return nil, err
+	}
+	audit.Annotate(ctx, "public_port_cut", portsSummary([]domain.PublicPort{*p}))
+	audit.Annotate(ctx, "workload", w.Name)
+	if err := applyPublicPorts(ctx, kube.Client, w, res.Ports); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// OrganizationPublicPorts : autorisation d'une organisation et ses ports publiés.
+func (s *WorkloadService) OrganizationPublicPorts(ctx context.Context, org uuid.UUID) (*domain.OrganizationPublicPorts, error) {
+	if s.Ports == nil {
+		return nil, domain.ErrPublicPortsUnavailable
+	}
+	enabled, found, err := s.Ports.OrgState(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, gorm.ErrRecordNotFound
+	}
+	ports, err := s.Ports.AdminList(ctx, "", &org)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.OrganizationPublicPorts{Enabled: enabled, Ports: ports}, nil
 }
