@@ -1,6 +1,6 @@
 # ADR 0027 — Ports publics TCP et UDP des conteneurs
 
-Statut : accepté (2026-12-05). Lot 1 fait (API, essai k3d) ; lots 2 à 4 à venir.
+Statut : accepté (2026-12-05). Lot 1 fait (API, essai k3d) ; lot 2 fait sauf le guide (console, CLI, MCP) ; lots 3 et 4 à venir.
 
 ## Contexte
 
@@ -124,8 +124,10 @@ WireGuard, gRPC sans proxy HTTP, etc.
   protocole + port du conteneur ; adresse copiable ; retirer). Texte clair :
   « ouvert à tout Internet, protégez le service (mot de passe, liste
   d'accès) ». Masquée tant que l'interrupteur est coupé.
-- CLI : `betorun ports list|publish|unpublish <conteneur> [tcp|udp:]<port>`
-  et `--publish udp:27015` à la création. MCP : mêmes opérations.
+- CLI : `betorun workloads ports list|publish|unpublish <conteneur> [tcp|udp:]<port>…`
+  (rangé avec `workloads domains`) et `--publish udp:27015` (répétable) à
+  `workloads deploy`. MCP : `list_public_ports`, `publish_ports`,
+  `unpublish_ports`.
 - Guide de la doc : usages, limites (port public attribué, pas de TLS,
   vraie IP du client visible), exemples (serveur de jeu, MQTT).
 
@@ -202,3 +204,24 @@ plafonds 5 par conteneur et 10 par projet.
 - Pas encore essayé de bout en bout : le retrait de l'autorisation d'une
   organisation (coupure de toutes ses publications), faute de double
   authentification dans l'essai.
+
+## Lot 2 — réalisé (2026-12-05)
+
+- Console (kweb #144) : onglet **Ports publics** de la fiche du conteneur
+  (caché pour un cron, un conteneur géré, ou fonction coupée) ; état « sur
+  demande » avec lien vers le support ; avertissement ; adresse copiable ;
+  ajout et retrait avec confirmation ; compteurs du conteneur et du projet.
+- CLI : `betorun workloads ports list|publish|unpublish` et `deploy
+  --publish`. Port écrit `9000` (TCP), `tcp:1883`, `udp:27015` ou
+  `27015/udp`. Un refus de publication au déploiement laisse le conteneur
+  créé et fait finir la commande en erreur, avec la commande à relancer.
+- MCP : `list_public_ports` (lecture), `publish_ports`, `unpublish_ports`.
+- Essai sur k3d (organisation d'essai autorisée) : publication TCP et UDP
+  depuis la console, la CLI et le MCP ; réponses reçues depuis l'hôte ;
+  retrait effectif ; nouveau numéro à la republication ; port rendu à la
+  suppression du conteneur ; refus pour un cron.
+- Limite connue : la CLI et le MCP lisent la liste puis la remplacent
+  (`PUT`). Deux publications simultanées sur le même conteneur peuvent
+  s'écraser ; le résultat affiché montre alors la liste réelle. À revoir si
+  besoin (opérations d'ajout et de retrait côté API).
+- Reste : le guide de la documentation.
