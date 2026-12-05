@@ -105,3 +105,19 @@ Le chart standard-app est **PSA restricted-compliant** (voir guide `interne-helm
 - Temporal client : injecté via `TaskDistributor`.
 - Publisher realtime : `internal/infrastructure/realtime/publish.go`.
 - K8s client : chargé depuis kubeconfig du cluster cible (résolu via `projects.Cluster`).
+
+## Ports publics TCP et UDP (ADR 0027)
+
+- `GET/PUT /workloads/:id/public-ports` (`workloads.ports.list/update`) :
+  le client donne protocole + port du conteneur ; l'API attribue le port
+  public (31000-32767, table `public_ports`, quarantaine de 7 jours) et pose
+  `Service <nom>-public` (NodePort, `externalTrafficPolicy: Local`) et
+  `NetworkPolicy <nom>-public` (entrée depuis Internet sur ces ports). Hors
+  du chart : un retour arrière Helm ne les touche pas. `UninstallChart` les
+  retire avant `helm uninstall`.
+- Garde-fous : `kubernetes.public_ports_enabled`, autorisation de
+  l'organisation par l'équipe (`PATCH /admin/organizations/:id/public-ports`,
+  retrait = coupure de toutes ses publications), compte non suspendu et
+  solde positif en facturation réelle prépayée, 5 ports par conteneur,
+  `projects.max_public_ports` (10, `PATCH /admin/projects/:id/max-public-ports`).
+- Adresse : `ports.<domaine des applications>:<port public>`.

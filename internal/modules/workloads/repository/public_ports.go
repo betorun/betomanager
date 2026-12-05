@@ -197,11 +197,22 @@ func (s *gormPortStore) SetOrgEnabled(ctx context.Context, org uuid.UUID, enable
 }
 
 func (s *gormPortStore) OrgWorkloads(ctx context.Context, org uuid.UUID) ([]uuid.UUID, error) {
-	var out []uuid.UUID
-	err := s.db.WithContext(ctx).Raw(`SELECT DISTINCT pp.workload_id FROM public_ports pp
+	var raw []string
+	err := s.db.WithContext(ctx).Raw(`SELECT DISTINCT pp.workload_id::text FROM public_ports pp
 		JOIN projects p ON p.id = pp.project_id
-		WHERE p.organization_id = ? AND pp.released_at IS NULL AND pp.workload_id IS NOT NULL`, org).Scan(&out).Error
-	return out, err
+		WHERE p.organization_id = ? AND pp.released_at IS NULL AND pp.workload_id IS NOT NULL`, org).Scan(&raw).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]uuid.UUID, 0, len(raw))
+	for _, r := range raw {
+		id, err := uuid.Parse(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
 }
 
 func (s *gormPortStore) SetProjectMax(ctx context.Context, project uuid.UUID, max int) (bool, error) {

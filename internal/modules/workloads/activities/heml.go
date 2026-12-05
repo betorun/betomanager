@@ -23,6 +23,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 
 	idempotency "github.com/thekrauss/kubemanager/internal/infrastructure/idempotence"
 	k8sprovider "github.com/thekrauss/kubemanager/internal/infrastructure/kubernetes"
@@ -299,6 +300,12 @@ func (a *WorkloadActivities) UninstallChart(ctx context.Context, namespace, rele
 			kube, err := a.Kube.ForNamespace(ctx, namespace)
 			if err != nil {
 				return struct{}{}, fmt.Errorf("project cluster: %w", err)
+			}
+			// Ports publics (ADR 0027) : objets posés par l'API, hors du chart.
+			// Retirés d'abord : un futur conteneur du même nom ne doit jamais
+			// hériter d'un port ouvert.
+			if err := deletePublicPorts(ctx, kube.Client, namespace, releaseName); err != nil {
+				return struct{}{}, fmt.Errorf("public ports: %w", err)
 			}
 			actionConfig, err := helm.NewActionConfig(kube.Config, namespace, helmLog)
 			if err != nil {
@@ -770,4 +777,17 @@ func startupFailureThreshold(timeoutSeconds int) int {
 		return startupProbeFailureThreshold
 	}
 	return (timeoutSeconds + startupProbePeriodSeconds - 1) / startupProbePeriodSeconds
+}
+
+// deletePublicPorts : Service et NetworkPolicy <release>-public (absents :
+// rien à faire).
+func deletePublicPorts(ctx context.Context, kube kubernetes.Interface, namespace, release string) error {
+	name := release + "-public"
+	if err := kube.CoreV1().Services(namespace).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+		return err
+	}
+	if err := kube.NetworkingV1().NetworkPolicies(namespace).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+		return err
+	}
+	return nil
 }

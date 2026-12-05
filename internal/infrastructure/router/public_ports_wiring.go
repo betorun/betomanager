@@ -27,16 +27,33 @@ func (a *App) wirePublicPorts(s *workloadsSvc.WorkloadService) {
 	}
 }
 
-// balanceGate : solde (payé et crédits) strictement positif.
+// balanceGate : compte non suspendu et, en facturation réelle prépayée, solde
+// (payé et crédits) strictement positif.
 type balanceGate struct {
 	db      *gorm.DB
 	billing *billingSvc.Service
 }
 
 func (g balanceGate) CanPublish(ctx context.Context, project uuid.UUID) error {
-	var org uuid.UUID
-	if err := g.db.WithContext(ctx).Raw(`SELECT organization_id FROM projects WHERE id = ?`, project).Scan(&org).Error; err != nil {
+	var raw string
+	if err := g.db.WithContext(ctx).Raw(`SELECT organization_id::text FROM projects WHERE id = ?`, project).Scan(&raw).Error; err != nil {
 		return err
+	}
+	org, err := uuid.Parse(raw)
+	if err != nil {
+		return err
+	}
+	acc, err := g.billing.Ledger.Account(ctx, org)
+	if err != nil {
+		return err
+	}
+	switch {
+	case acc.SuspendedAt != nil:
+		return workloadsDomain.ErrPublicPortsRequirements
+	case !acc.Charging, acc.Postpaid:
+		// Avant-première (rien n'est débité) ou ligne de crédit : pas de
+		// condition de solde ; l'autorisation de l'équipe reste exigée.
+		return nil
 	}
 	cash, credit, err := g.billing.Ledger.Balances(ctx, org)
 	if err != nil {

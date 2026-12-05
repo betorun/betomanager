@@ -1,6 +1,6 @@
 # ADR 0027 — Ports publics TCP et UDP des conteneurs
 
-Statut : accepté (2026-12-05). Lot 1 en cours.
+Statut : accepté (2026-12-05). Lot 1 fait (API, essai k3d) ; lots 2 à 4 à venir.
 
 ## Contexte
 
@@ -102,7 +102,10 @@ WireGuard, gRPC sans proxy HTTP, etc.
   port du conteneur, port public, adresse, état).
 - `PUT /projects/{id}/workloads/{wid}/public-ports` : remplace la liste
   (comme `extra_ports`) ; les ports déjà publiés gardent leur port public.
-- Création d'un conteneur : champ facultatif `public_ports`.
+- Création d'un conteneur : pas de champ en V1 ; on publie une fois le
+  conteneur créé (la console enchaîne les deux).
+- Un conteneur porteur d'un service ou d'une application (page Services) ne
+  publie rien en V1.
 - Permissions : `workloads.ports.list` et `workloads.ports.update`
   (rôles prédéfinis : lecteur liste, éditeur et propriétaire modifient).
   Publier un port ouvre le conteneur à Internet : action notée au journal
@@ -136,8 +139,11 @@ Décidé par le propriétaire (2026-12-05) :
   autorisation, la route répond `PUBLIC_PORTS_NOT_ENABLED` et la console
   propose de faire la demande au support. Retirer l'autorisation coupe
   toutes les publications de l'organisation (ports gardés 7 jours).
-- **Préalables du compte** : e-mail vérifié de l'auteur et solde positif de
-  l'organisation au moment de publier (`PUBLIC_PORTS_REQUIREMENTS`).
+- **Préalables du compte** au moment de publier (`PUBLIC_PORTS_REQUIREMENTS`) :
+  compte non suspendu ; en facturation réelle prépayée, solde positif (payé
+  et crédits). En avant-première (rien n'est débité) et en postpayé, pas de
+  condition de solde. L'e-mail vérifié est déjà garanti : la connexion le
+  refuse sinon (`EMAIL_NOT_VERIFIED`).
 - **Avertissement** dans la console et la CLI : le port est ouvert à tout
   Internet, protéger le service (mot de passe, liste d'accès).
 - **Plus tard** : alerte de l'équipe sur un trafic anormal d'un port
@@ -169,3 +175,30 @@ plafonds 5 par conteneur et 10 par projet.
 | 2 | Console (section Ports publics), CLI, MCP, guide. |
 | 3 | Back-office : liste, coupure, plafond. Alerte « plage presque pleine ». |
 | 4 | Prod : relevé du pare-feu depuis l'extérieur (§ 3), ouverture de la plage par le propriétaire, interrupteur, preuve TCP et UDP depuis l'extérieur. |
+
+## Lot 1 — réalisé (2026-12-05)
+
+- Migration 000104 : table `public_ports` (index uniques partiels : port
+  public actif par cluster, port du conteneur actif par conteneur),
+  déclencheur qui rend le port quand le conteneur ou le projet est
+  supprimé, `organizations.public_ports_enabled`,
+  `projects.max_public_ports` (10).
+- Service et NetworkPolicy `<conteneur>-public` posés par l'API ; retirés
+  par l'activité de désinstallation avant `helm uninstall`.
+- Garde du compte : refus si le compte est suspendu ; solde positif exigé
+  seulement en facturation réelle prépayée (avant-première et postpayé : pas
+  de condition).
+- Essai k3d (conteneur busybox, worker) :
+  - refus avant autorisation (`PUBLIC_PORTS_NOT_ENABLED`) ; route de l'équipe
+    protégée par double authentification (`STEP_UP_REQUIRED`) ;
+  - publication TCP 9000 et UDP 9001 → ports 31881 et 32547, réponses reçues
+    depuis l'hôte en TCP et en UDP ;
+  - IP source préservée (conntrack : le conteneur voit l'IP de l'hôte) ;
+  - ports inchangés après un redéploiement (variable modifiée) ;
+  - retrait de l'UDP : Service mis à jour, port fermé en quelques secondes
+    (synchronisation du cluster) ;
+  - suppression du conteneur : Service et politique retirés, ports rendus en
+    base.
+- Pas encore essayé de bout en bout : le retrait de l'autorisation d'une
+  organisation (coupure de toutes ses publications), faute de double
+  authentification dans l'essai.
