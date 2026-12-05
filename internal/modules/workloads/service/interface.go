@@ -19,6 +19,13 @@ type IWorkloadService interface {
 	List(ctx context.Context, projectID uuid.UUID) ([]domain.Workload, error)
 	Update(ctx context.Context, id string, req domain.UpdateWorkloadRequest) error
 	ListDomains(ctx context.Context, workload uuid.UUID) ([]domain.DomainResponse, error)
+	ListPublicPorts(ctx context.Context, workload uuid.UUID) (*domain.PublicPortsResponse, error)
+	SetPublicPorts(ctx context.Context, workload uuid.UUID, req domain.SetPublicPortsRequest, by string) (*domain.PublicPortsResponse, error)
+	SetOrganizationPublicPorts(ctx context.Context, org uuid.UUID, enabled bool, by string) (int, error)
+	SetProjectMaxPublicPorts(ctx context.Context, project uuid.UUID, max int) error
+	AdminListPublicPorts(ctx context.Context, cluster string, org *uuid.UUID) (*domain.AdminPublicPortsResponse, error)
+	CutPublicPort(ctx context.Context, id uuid.UUID, by string) (*domain.PublicPort, error)
+	OrganizationPublicPorts(ctx context.Context, org uuid.UUID) (*domain.OrganizationPublicPorts, error)
 	AddDomain(ctx context.Context, workload uuid.UUID, hostname, path string) (*domain.DomainResponse, error)
 	VerifyDomain(ctx context.Context, workload, id uuid.UUID) (*domain.DomainResponse, error)
 	RemoveDomain(ctx context.Context, workload, id uuid.UUID) error

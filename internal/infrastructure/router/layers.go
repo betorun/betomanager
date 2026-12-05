@@ -72,6 +72,7 @@ func (a *App) initDomainLayers() error {
 	}
 	workloadService.Domains = workloadsRepo.NewDomainStore(a.DB)
 	workloadService.Incidents = workloadsRepo.NewIncidentStore(a.DB)
+	a.wirePublicPorts(workloadService)
 	workloadService.DomainCfg = &workloadsSvc.DomainSettings{
 		Resolver:     workloadsSvc.NewResolver(a.Config.Kubernetes.DomainDNSServer),
 		ResolverName: workloadsSvc.ResolverName(a.Config.Kubernetes.DomainDNSServer),

@@ -3574,5 +3574,49 @@
  {
   "fr": "Lien d'installation de l'application",
   "en": "Installation link of the application"
+ },
+ {
+  "fr": "Ports TCP et UDP publiés sur Internet et leur adresse",
+  "en": "List the TCP and UDP ports published on the Internet and their address"
+ },
+ {
+  "fr": "Publier ou retirer des ports TCP et UDP (port public attribué par la plateforme, ouvert à tout Internet)",
+  "en": "Publish or remove TCP and UDP ports (public port assigned by the platform, open to the whole Internet)"
+ },
+ {
+  "fr": "Publier ou retirer des ports TCP et UDP",
+  "en": "Publish or remove TCP and UDP ports"
+ },
+ {
+  "fr": "tcp ou udp",
+  "en": "tcp or udp"
+ },
+ {
+  "fr": "Port d'écoute du conteneur (1 à 65535)",
+  "en": "Port the container listens on (1 to 65535)"
+ },
+ {
+  "fr": "Ports publiés (5 au plus) ; liste vide : tout retirer. Un port déjà publié garde son port public.",
+  "en": "Published ports (at most 5); empty list: remove all. A port already published keeps its public port."
+ },
+ {
+  "fr": "Changer le nombre maximal de ports TCP et UDP publiés d'un projet (ADR 0027)",
+  "en": "Change the maximum number of published TCP and UDP ports of a project"
+ },
+ {
+  "fr": "Autoriser une organisation à publier des ports TCP et UDP, ou lui retirer (toutes ses publications coupées)",
+  "en": "Allow an organization to publish TCP and UDP ports, or withdraw it (all its publications are cut)"
+ },
+ {
+  "fr": "true : l'organisation peut publier des ports ; false : toutes ses publications sont coupées",
+  "en": "true: the organization may publish ports; false: all its publications are cut"
+ },
+ {
+  "fr": "Motif (demande du client, abus…), noté au journal",
+  "en": "Reason (customer request, abuse…), recorded in the log"
+ },
+ {
+  "fr": "Nombre maximal de ports publiés du projet, de 0 à 100 (abaisser ne coupe rien)",
+  "en": "Maximum number of published ports of the project, 0 to 100 (lowering cuts nothing)"
  }
 ]

@@ -293,7 +293,23 @@ func addProjectRoutes(app *App) {
 	adminProjects.AddRoute("/:id/max-addons", http.MethodPatch,
 		"Changer le nombre maximal de services additionnels d'un projet (Redis…)",
 		g.Perm(iam.ProjectAddonsUpdate, security.PlatformResource).Staff(security.StaffProject("id")), tonic.Handler(r.SetProjectMaxAddons, http.StatusOK))
+	adminProjects.AddRoute("/:id/max-public-ports", http.MethodPatch,
+		"Changer le nombre maximal de ports TCP et UDP publiés d'un projet (ADR 0027)",
+		g.Perm(iam.ProjectAddonsUpdate, security.PlatformResource).Staff(security.StaffProject("id")), tonic.Handler(app.Controllers.Workload.SetProjectMaxPublicPorts, http.StatusOK))
 	adminOrgs := RootGroup.NewGroup("/admin/organizations", "Admin — plafonds des organisations").Internal()
+	adminOrgs.AddRoute("/:id/public-ports", http.MethodPatch,
+		"Autoriser une organisation à publier des ports TCP et UDP, ou lui retirer (toutes ses publications coupées)",
+		g.Perm(iam.OrganizationQuotasUpdate, security.PlatformResource).Staff(security.StaffOrganization("id")), tonic.Handler(app.Controllers.Workload.SetOrganizationPublicPorts, http.StatusOK))
+	adminOrgs.AddRoute("/:id/public-ports", http.MethodGet,
+		"Autorisation d'une organisation à publier des ports TCP et UDP, et ses ports publiés",
+		g.Perm(iam.NetworkPublicPortsList, security.PlatformResource).Staff(security.StaffOrganization("id")), tonic.Handler(app.Controllers.Workload.GetOrganizationPublicPorts, http.StatusOK))
+	adminPorts := RootGroup.NewGroup("/admin/public-ports", "Admin — ports publics TCP et UDP (ADR 0027)").Internal()
+	adminPorts.AddRoute("", http.MethodGet,
+		"Ports publiés de tous les clients (filtres : cluster, organisation) et occupation de la plage de chaque cluster",
+		g.Perm(iam.NetworkPublicPortsList, security.PlatformResource), tonic.Handler(app.Controllers.Workload.AdminListPublicPorts, http.StatusOK))
+	adminPorts.AddRoute("/:id/cut", http.MethodPost,
+		"Couper un port public d'un client, avec un motif (les autres ports du conteneur restent publiés)",
+		g.Perm(iam.NetworkPublicPortsCut, security.PlatformResource), tonic.Handler(app.Controllers.Workload.CutPublicPort, http.StatusOK))
 	adminOrgs.AddRoute("/:id/limits", http.MethodPatch,
 		"Changer le nombre maximal de projets d'une organisation",
 		g.Perm(iam.OrganizationQuotasUpdate, security.PlatformResource).Staff(security.StaffOrganization("id")), tonic.Handler(r.SetOrganizationLimits, http.StatusOK))
@@ -358,6 +374,11 @@ func addWorkloadRoutes(app *App) {
 	WorkloadGroup.AddRoute("/:id/domains/:domainID/verify", http.MethodPost, "Vérifier la preuve de propriété et router le domaine (enregistrement TXT)", on(iam.WorkloadDomainsUpdate), tonic.Handler(r.VerifyDomain, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "verify_workload_domain", Write: true, Risk: tools.RiskLow})
 	WorkloadGroup.AddRoute("/:id/domains/:domainID", http.MethodDelete, "Retirer un domaine et sa route", on(iam.WorkloadDomainsUpdate), tonic.Handler(r.RemoveDomain, http.StatusNoContent))
+	// Ports publics TCP et UDP (ADR 0027) : publiés par la personne dans la
+	// console (ouverture à Internet, avertissement), lus par le Copilot.
+	WorkloadGroup.AddRoute("/:id/public-ports", http.MethodGet, "Ports TCP et UDP publiés sur Internet et leur adresse", on(iam.WorkloadPortsList), tonic.Handler(r.ListPublicPorts, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "list_workload_public_ports", Hint: "Public TCP/UDP ports of a container: address host:port to give to clients. Enabled on request per organization."})
+	WorkloadGroup.AddRoute("/:id/public-ports", http.MethodPut, "Publier ou retirer des ports TCP et UDP (port public attribué par la plateforme, ouvert à tout Internet)", on(iam.WorkloadPortsUpdate), tonic.Handler(r.SetPublicPorts, http.StatusOK))
 	WorkloadGroup.AddRoute("/:id/variables", http.MethodGet, "Variables et secrets du conteneur (la valeur d'un secret n'est jamais renvoyée)", on(iam.WorkloadVariablesList).DataRead(), tonic.Handler(r.ListVariables, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "list_workload_variables", Hint: "Secret values are never returned."})
 	WorkloadGroup.AddRoute("/:id/variables", http.MethodPatch, "Créer, modifier ou supprimer des variables et des secrets (nouveau déploiement si une valeur change)", on(iam.WorkloadVariablesUpdate), tonic.Handler(r.PatchVariables, http.StatusOK)).

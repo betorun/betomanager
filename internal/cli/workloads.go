@@ -33,7 +33,7 @@ func newWorkloads() *cobra.Command {
 			"betorun workloads logs web --follow"}
 	c.AddCommand(newWorkloadsList(), newWorkloadsDeploy(), newWorkloadsUpdate(), newWorkloadsLogs(), newWorkloadsStatus(),
 		newWorkloadAction("restart"), newWorkloadAction("stop"), newWorkloadAction("start"), newWorkloadsRun(), newWorkloadsDelete(),
-		newWorkloadsEnv(), newWorkloadsSecrets(), newWorkloadsDomains(), newWorkloadsGit())
+		newWorkloadsEnv(), newWorkloadsSecrets(), newWorkloadsDomains(), newWorkloadsPorts(), newWorkloadsGit())
 	return c
 }
 
@@ -112,6 +112,8 @@ func newWorkloadsDeploy() *cobra.Command {
 		src    buildSource
 		secret []string
 		proc   processFlags
+		// publish : --publish [tcp|udp:]port (répétable), publié une fois le conteneur créé.
+		publish []string
 	)
 	c := &cobra.Command{
 		Use:   "deploy",
@@ -131,7 +133,9 @@ func newWorkloadsDeploy() *cobra.Command {
 			"# " + i18n.T("ex.wl.cron") + "\n" +
 			"betorun workloads deploy -n nightly --source . --kind cron --schedule \"0 2 * * *\" --timezone Africa/Dakar --command \"python backup.py\"\n" +
 			"# " + i18n.T("ex.wl.extra_port") + "\n" +
-			"betorun workloads deploy -n mailpit -i axllent/mailpit:v1.21 --port 8025 --extra-port smtp=1025",
+			"betorun workloads deploy -n mailpit -i axllent/mailpit:v1.21 --port 8025 --extra-port smtp=1025\n" +
+			"# " + i18n.T("ex.ports.deploy") + "\n" +
+			"betorun workloads deploy -n game -i acme/game:1 --kind worker --publish udp:27015",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if req.Name == "" || src.count(req.Image) != 1 {
@@ -139,6 +143,13 @@ func newWorkloadsDeploy() *cobra.Command {
 			}
 			if err := proc.applyCreate(cmd, &req); err != nil {
 				return err
+			}
+			ports, err := parsePublishSpecs(publish)
+			if err != nil {
+				return err
+			}
+			if len(ports) > 0 && req.Kind == kindCron {
+				return errors.New(i18n.T("wl.ports.cron"))
 			}
 			vars, err := parseEnv(env)
 			if err != nil {
@@ -171,11 +182,20 @@ func newWorkloadsDeploy() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// Publication juste après la création : le port public est connu
+			// tout de suite, le trafic passe dès que le conteneur est prêt.
+			var publishErr error
+			if len(ports) > 0 {
+				publishErr = publishAfterCreate(cmd, cl, res.WorkloadID, req.Name, ports)
+			}
 			if noWait {
 				printer(cmd).Success(i18n.T("wl.deploy.started", res.WorkloadID))
-				return nil
+				return publishErr
 			}
-			return waitWorkload(cmd, cl, res.WorkloadID, req.Name)
+			if err := waitWorkload(cmd, cl, res.WorkloadID, req.Name); err != nil {
+				return err
+			}
+			return publishErr
 		},
 	}
 	f := c.Flags()
@@ -191,8 +211,26 @@ func newWorkloadsDeploy() *cobra.Command {
 	f.StringVar(&req.ServiceAccount, "service-account", "", i18n.T("flag.wl.sa"))
 	f.BoolVar(&req.TLSEnabled, "tls", false, i18n.T("flag.wl.tls"))
 	proc.addCreateFlags(f)
+	f.StringArrayVar(&publish, "publish", nil, i18n.T("flag.wl.publish"))
 	f.BoolVar(&noWait, "no-wait", false, i18n.T("flag.no_wait"))
 	return c
+}
+
+// publishAfterCreate : publie les ports demandés par --publish. Un refus
+// (organisation non autorisée, plafond…) laisse le conteneur déployé : il est
+// signalé, et la commande finit en erreur une fois le déploiement suivi.
+func publishAfterCreate(cmd *cobra.Command, cl *api.Client, id, name string, ports []api.PublicPortSpec) error {
+	p := printer(cmd)
+	res, err := cl.SetPublicPorts(cmd.Context(), id, ports)
+	if err != nil {
+		p.Warn(i18n.T("wl.ports.deploy_failed", err))
+		return errors.New(i18n.T("wl.ports.deploy_retry", name))
+	}
+	for _, port := range res.Ports {
+		p.Success(i18n.T("wl.ports.published", portLabel(port.Protocol, port.ContainerPort), port.Address))
+	}
+	p.Warn(i18n.T("wl.ports.warning"))
+	return nil
 }
 
 // waitWorkload : suit les étapes jusqu'au démarrage (ou l'échec) du conteneur.

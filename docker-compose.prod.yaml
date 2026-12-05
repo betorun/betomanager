@@ -171,6 +171,9 @@ x-app-env: &app-env
   # (joker deploy/k8s/apps-wildcard.yaml) ; vide : <nom>-<projet>.<IP2>.sslip.io.
   KUBEMANAGER_KUBERNETES_APPS_DOMAIN: ${APPS_DOMAIN:-}
   KUBEMANAGER_KUBERNETES_CLUSTER_ID: ${CLUSTER_ID:-}
+  # Ports publics TCP et UDP des conteneurs (ADR 0027). Faux tant que la plage
+  # 31000-32767 n'est pas ouverte vers le serveur 2 (ufw et bord de l'hébergeur).
+  KUBEMANAGER_KUBERNETES_PUBLIC_PORTS_ENABLED: ${PUBLIC_PORTS_ENABLED:-false}
   # Image du watcher posé par « Préparer le cluster » (back-office, Clusters).
   KUBEMANAGER_KUBERNETES_AGENT_IMAGE: ${WATCHER_IMAGE:-}
   # Agent réseau des IP de sortie dédiées (ADR 0014) ; vide : montage à la main.

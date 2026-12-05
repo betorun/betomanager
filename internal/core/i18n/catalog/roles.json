@@ -710,5 +710,13 @@
  {
   "fr": "Refuser ou retirer un accès d'assistance de l'équipe Bisorun",
   "en": "Deny or revoke the Bisorun team's assistance access"
+ },
+ {
+  "fr": "Voir les ports publics TCP et UDP d'un conteneur",
+  "en": "View a container's public TCP and UDP ports"
+ },
+ {
+  "fr": "Publier ou retirer des ports TCP et UDP d'un conteneur (ouverts à Internet)",
+  "en": "Publish or remove a container's TCP and UDP ports (open to the Internet)"
  }
 ]

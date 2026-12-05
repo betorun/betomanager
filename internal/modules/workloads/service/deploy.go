@@ -89,6 +89,11 @@ type WorkloadService struct {
 	// Clusters : réglages du cluster de chaque projet (ingress, point
 	// d'entrée, stockage) ; nil : ceux de la configuration.
 	Clusters k8sprovider.SettingsResolver
+	// Ports, PortsCfg, PortsGate : ports publics TCP et UDP (ADR 0027 ; nil :
+	// indisponibles).
+	Ports     repository.PortStore
+	PortsCfg  *PortSettings
+	PortsGate PortsGate
 }
 
 // RegistrySettings : registre d'images de la plateforme.
@@ -900,7 +905,9 @@ func (s *WorkloadService) deployInput(w *domain.Workload, spec domain.CreateWork
 		WorkloadID: w.ID.String(), ProjectID: w.ProjectID.String(), Namespace: w.Namespace, ReleaseName: w.Name,
 		Image: w.Image, EnvRevision: w.EnvRevision, Replicas: spec.Replicas,
 		PersistenceEnabled: spec.PersistenceEnabled, StorageSize: w.StorageSize, StorageClass: spec.StorageClass,
-		MountPath: spec.MountPath, TargetPort: spec.TargetPort, ServiceType: spec.ServiceType,
+		// ClusterIP toujours, même pour une spec ancienne qui demandait
+		// LoadBalancer : un port de nœud ne s'ouvre que par les ports publics.
+		MountPath: spec.MountPath, TargetPort: spec.TargetPort, ServiceType: domain.ServiceTypeClusterIP,
 		CPURequest: spec.CPURequest, MemoryRequest: spec.MemoryRequest,
 		// Spec antérieure sans limites : celles de la base, comptées au quota.
 		CPULimit: defaultIfEmpty(spec.CPULimit, w.CPULimit), MemoryLimit: defaultIfEmpty(spec.MemoryLimit, w.MemoryLimit),

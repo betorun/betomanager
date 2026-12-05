@@ -196,6 +196,10 @@
   "en": "invalid extra_ports"
  },
  {
+  "fr": "service_type doit valoir ClusterIP : pour ouvrir un port TCP ou UDP à Internet, publiez-le comme port public",
+  "en": "service_type must be ClusterIP: to open a TCP or UDP port to the Internet, publish it as a public port"
+ },
+ {
   "fr": "%w : un cron n'a pas d'adresse réseau, il ne peut écouter aucun port",
   "en": "%w: a cron container has no network address, it cannot listen on a port"
  },
@@ -234,5 +238,53 @@
  {
   "fr": "Cette variable est posée par l'application et ne peut pas être changée : ajoutez vos propres variables sous d'autres noms",
   "en": "this variable is set by the application and cannot be changed: add your own variables under other names"
+ },
+ {
+  "fr": "%w : %s figure deux fois",
+  "en": "%w: %s is listed twice"
+ },
+ {
+  "fr": "%w : un cron n'a pas d'adresse réseau, il ne peut publier aucun port",
+  "en": "%w: a cron container has no network address, it cannot publish a port"
+ },
+ {
+  "fr": "%w : %d ports au plus par conteneur",
+  "en": "%w: at most %d ports per container"
+ },
+ {
+  "fr": "%w : le port %d est le port web, déjà publié en https",
+  "en": "%w: port %d is the web port, already published over https"
+ },
+ {
+  "fr": "%w : le protocole %q doit être tcp ou udp",
+  "en": "%w: protocol %q must be tcp or udp"
+ },
+ {
+  "fr": "port public invalide",
+  "en": "invalid public port"
+ },
+ {
+  "fr": "Aucun port public n'est libre pour le moment : réessayez plus tard",
+  "en": "no public port is available right now: try again later"
+ },
+ {
+  "fr": "Les ports publics s'activent sur demande : contactez le support pour les ouvrir à votre organisation",
+  "en": "public ports are enabled on request: contact support to enable them for your organization"
+ },
+ {
+  "fr": "Les ports publics ne sont pas encore disponibles sur la plateforme",
+  "en": "public ports are not available on this platform yet"
+ },
+ {
+  "fr": "Publier un port demande un solde positif : rechargez d'abord",
+  "en": "publishing a port requires a positive balance: top up first"
+ },
+ {
+  "fr": "Le projet a atteint son plafond de ports publics",
+  "en": "the project has reached its limit of public ports"
+ },
+ {
+  "fr": "Identifiant de port public invalide",
+  "en": "invalid public port id"
  }
 ]
