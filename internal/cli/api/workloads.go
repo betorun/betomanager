@@ -215,3 +215,49 @@ func PublicURL(w *Workload) string {
 	}
 	return w.ExternalURL
 }
+
+// ── Ports publics (ADR 0027) ────────────────────────────────────────────
+
+// PublicPortSpec : port du conteneur à publier (tcp ou udp).
+type PublicPortSpec struct {
+	Protocol string `json:"protocol"`
+	Port     int    `json:"port"`
+}
+
+// PublicPortView : port publié, avec le port public attribué.
+type PublicPortView struct {
+	Protocol      string    `json:"protocol"`
+	ContainerPort int       `json:"container_port"`
+	PublicPort    int       `json:"public_port"`
+	Address       string    `json:"address"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// PublicPortsResponse : ports publiés d'un conteneur et cadre d'usage.
+type PublicPortsResponse struct {
+	Ports          []PublicPortView `json:"ports"`
+	Host           string           `json:"host"`
+	Enabled        bool             `json:"enabled"`
+	MaxPerWorkload int              `json:"max_per_workload"`
+	ProjectMax     int              `json:"project_max"`
+	ProjectUsed    int              `json:"project_used"`
+}
+
+func workloadPublicPortsPath(id string) string {
+	return pathWorkloads + "/" + url.PathEscape(id) + "/public-ports"
+}
+
+// ListPublicPorts : ports publiés du conteneur.
+func (c *Client) ListPublicPorts(ctx context.Context, id string) (*PublicPortsResponse, error) {
+	var out PublicPortsResponse
+	return &out, c.Do(ctx, http.MethodGet, workloadPublicPortsPath(id), nil, &out)
+}
+
+// SetPublicPorts : remplace la liste publiée ; un port gardé garde son port public.
+func (c *Client) SetPublicPorts(ctx context.Context, id string, ports []PublicPortSpec) (*PublicPortsResponse, error) {
+	if ports == nil {
+		ports = []PublicPortSpec{}
+	}
+	var out PublicPortsResponse
+	return &out, c.Do(ctx, http.MethodPut, workloadPublicPortsPath(id), map[string]any{"ports": ports}, &out)
+}

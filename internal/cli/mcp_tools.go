@@ -104,7 +104,7 @@ func (e mcpEnv) tools() []mcp.Tool {
 }
 
 func (e mcpEnv) toolList() []mcp.Tool {
-	return []mcp.Tool{
+	return append([]mcp.Tool{
 		{Name: "whoami", Description: "Who you are signed in as on Bisorun, and the default project.",
 			InputSchema: schema(""), Annotations: readOnly("Who am I"), Handler: e.whoami},
 		{Name: "list_projects", Description: "Projects you can access.",
@@ -182,7 +182,7 @@ func (e mcpEnv) toolList() []mcp.Tool {
 		{Name: "restart_workload", Description: "Restart a container (rolling replacement, no downtime with several replicas). For a cron container: run it now, outside its schedule.",
 			InputSchema: schema(`"workload":{"type":"string","description":"Container ID or name"},`+projectProp, "workload"),
 			Annotations: mcp.Annotations{Title: "Restart a container", IdempotentHint: true, OpenWorldHint: true}, Handler: e.restart},
-	}
+	}, e.portTools()...)
 }
 
 // ── Contexte commun ────────────────────────────────────────────────────────
