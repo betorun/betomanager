@@ -522,8 +522,9 @@ var VictoriaMetrics = Template{
 // VictoriaMetricsImage : image publiée par la CI (workflow app-images.yml).
 const VictoriaMetricsImage = "ghcr.io/betorun/victoria-metrics:1.157.0-20261204-20f395a"
 
-// Catalog : applications ouvertes.
-var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot, Keycloak, UptimeKuma, Grafana, VictoriaMetrics}
+// Catalog : applications ouvertes, des plus connues aux plus spécialisées
+// (ordre d'affichage ; la console les montre après les services).
+var Catalog = []Template{WordPress, Grafana, Keycloak, Odoo, UptimeKuma, Dolibarr, Chatwoot, VictoriaMetrics}
 
 // TemplateByID : modèle par identifiant.
 func TemplateByID(id string) (Template, bool) {

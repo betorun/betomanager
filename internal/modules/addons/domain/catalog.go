@@ -352,8 +352,9 @@ var Nats = Template{
 	},
 }
 
-// Catalog : modèles ouverts, dans l'ordre d'affichage.
-var Catalog = []Template{Redis, MariaDB, MySQL, Meilisearch, Nats}
+// Catalog : modèles ouverts, dans l'ordre d'affichage : des technologies
+// les plus connues aux plus spécialisées (choix du propriétaire, 2026-12-05).
+var Catalog = []Template{MySQL, Redis, MariaDB, Nats, Meilisearch}
 
 // Upcoming : service annoncé « Bientôt » ; on peut demander à être prévenu.
 // Quand il entre dans Catalog, il sort d'ici et les demandes reçoivent un
