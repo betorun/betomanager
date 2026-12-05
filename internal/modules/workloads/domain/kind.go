@@ -120,6 +120,15 @@ func ValidCommand(parts []string) bool {
 // un horaire valide, une seule exécution à la fois, ni autoscaling ni PDB.
 // Service : un port obligatoire, jamais d'adresse publique, une instance.
 func NormalizeProcess(in *CreateWorkloadRequest) error {
+	// Type du Service : ClusterIP seulement. Un autre type ouvrirait un port
+	// du nœud hors des ports publics (activation sur demande, plage, plafonds :
+	// ADR 0027).
+	switch in.ServiceType {
+	case "", ServiceTypeClusterIP:
+		in.ServiceType = ServiceTypeClusterIP
+	default:
+		return ErrServiceType
+	}
 	kind, err := NormalizeKind(in.Kind)
 	if err != nil {
 		return err

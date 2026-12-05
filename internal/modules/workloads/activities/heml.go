@@ -103,7 +103,7 @@ type InstallWorkloadInput struct {
 	IngressClass string // vide : nginx
 	// IngressNamespace : espace du contrôleur d'ingress (vide : ingress-nginx).
 	IngressNamespace string
-	ServiceType      string // "ClusterIP" ou "LoadBalancer"
+	ServiceType      string // toujours "ClusterIP"
 
 	// EnvRevision : change les pods quand les variables changent (annotation
 	// du Deployment), sans rien révéler de leurs valeurs.

@@ -33,6 +33,12 @@ var reservedPortNames = map[string]bool{"http": true, "tcp": true}
 
 var portNameRe = regexp.MustCompile(`^[a-z]([a-z0-9-]*[a-z0-9])?$`)
 
+// ServiceTypeClusterIP : seul type de Service d'un conteneur.
+const ServiceTypeClusterIP = "ClusterIP"
+
+// ErrServiceType : service_type autre que ClusterIP.
+var ErrServiceType = errors.New("service_type must be ClusterIP: to open a TCP or UDP port to the Internet, publish it as a public port")
+
 // ErrInvalidExtraPorts : liste extra_ports refusée (le détail suit).
 var ErrInvalidExtraPorts = errors.New("invalid extra_ports")
 

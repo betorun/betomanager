@@ -196,6 +196,10 @@
   "en": "invalid extra_ports"
  },
  {
+  "fr": "service_type doit valoir ClusterIP : pour ouvrir un port TCP ou UDP à Internet, publiez-le comme port public",
+  "en": "service_type must be ClusterIP: to open a TCP or UDP port to the Internet, publish it as a public port"
+ },
+ {
   "fr": "%w : un cron n'a pas d'adresse réseau, il ne peut écouter aucun port",
   "en": "%w: a cron container has no network address, it cannot listen on a port"
  },
