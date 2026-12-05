@@ -43,3 +43,17 @@ func TestPublicPortAddress(t *testing.T) {
 	assert.Equal(t, "ports.apps.example.com:31842", PublicPortAddress("ports.apps.example.com", 31842))
 	assert.Empty(t, PublicPortAddress("", 31842))
 }
+
+func TestNewClusterUsage(t *testing.T) {
+	u := NewClusterUsage("default", 10, 5)
+	assert.Equal(t, 1768, u.Capacity, "plage 31000-32767")
+	assert.Equal(t, 1753, u.Free, "la quarantaine occupe la plage")
+	assert.False(t, u.NearlyFull)
+
+	// Alerte à 90 % (1591,2 ports) : actifs et quarantaine comptent ensemble.
+	assert.False(t, NewClusterUsage("c", 1500, 91).NearlyFull)
+	assert.True(t, NewClusterUsage("c", 1500, 92).NearlyFull)
+	full := NewClusterUsage("c", 1768, 3)
+	assert.Equal(t, 0, full.Free, "jamais négatif")
+	assert.True(t, full.NearlyFull)
+}

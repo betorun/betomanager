@@ -147,6 +147,9 @@ var operatorDecisions = map[string]operatorDecision{
 	"PATCH /admin/organizations/:id/limits":              opStrong("set_organization_limits", "get_organization_account"),
 	"PATCH /admin/organizations/:id/public-ports":        opStrong("set_organization_public_ports", "get_organization_account"),
 	"PATCH /admin/projects/:id/max-public-ports":         opStrong("set_project_max_public_ports", ""),
+	"GET /admin/organizations/:id/public-ports":          opTool("get_organization_public_ports", "Whether an organization may publish TCP/UDP ports, and its published ports."),
+	"GET /admin/public-ports":                            opTool("list_platform_public_ports", "All customers' published TCP/UDP ports (filters: cluster, organization_id) and how full each cluster's port range is (nearly_full at 90%)."),
+	"POST /admin/public-ports/:id/cut":                   opStrong("cut_public_port", "", "Removes one published port of a customer (abuse, attack); the container's other ports stay published. A reason is required."),
 
 	// ── VPS ────────────────────────────────────────────────────────────
 	"GET /admin/compute/offers":                          opTool("list_vps_offers"),

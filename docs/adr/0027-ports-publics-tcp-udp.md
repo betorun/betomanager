@@ -224,4 +224,34 @@ plafonds 5 par conteneur et 10 par projet.
   (`PUT`). Deux publications simultanées sur le même conteneur peuvent
   s'écraser ; le résultat affiché montre alors la liste réelle. À revoir si
   besoin (opérations d'ajout et de retrait côté API).
-- Reste : le guide de la documentation.
+- Guide de la documentation (kweb #145) : « Ports publics TCP et UDP »,
+  groupe Réseau, après les domaines.
+
+## Lot 3 — back-office (2026-12-05)
+
+- Permissions de l'équipe : `network.publicPorts.list` (lecture,
+  métadonnées) et `network.publicPorts.cut` (sensible, sans élévation, comme
+  la suspension d'un VPS pour abus). Exploitation (N2) : les deux ;
+  astreinte (N1) : les deux ; support (N2) : la lecture (il traite les
+  demandes d'activation).
+- Routes (back-office seulement) :
+  - `GET /admin/public-ports?cluster=&organization_id=` : ports publiés de
+    tous les clients (organisation, projet, conteneur, auteur) et occupation
+    de la plage de chaque cluster (actifs, quarantaine, libres) ;
+  - `POST /admin/public-ports/:id/cut` (motif obligatoire, noté au
+    journal) : coupe un port ; les autres ports du conteneur restent ; le
+    numéro est gardé 7 jours ;
+  - `GET /admin/organizations/:id/public-ports` : autorisation de
+    l'organisation et ses ports (accès de l'équipe visible dans le journal
+    du client).
+- Alerte « plage presque pleine » : à 90 % de la plage d'un cluster (actifs
+  et quarantaine), avertissement dans les journaux de l'API à chaque
+  publication, et bandeau dans le back-office. Pas de notification poussée :
+  l'équipe n'a pas encore de canal d'alerte.
+- Option « Port public dédié » (Exposition, formulaire Nouveau conteneur) :
+  examinée et retirée (betomanager #198, kweb #146). `service_type`
+  LoadBalancer ou NodePort, choisi par le client, ouvrait un port du nœud
+  hors de ce cadre (ni autorisation, ni plafond, ni pare-feu) ; l'API
+  n'accepte plus que ClusterIP.
+- Opérateur : `list_platform_public_ports`, `get_organization_public_ports`
+  (lectures), `cut_public_port` (carte sensible).
