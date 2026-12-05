@@ -144,6 +144,9 @@ Le prix estimé est affiché avant la création (grille existante). Une
 | **Odoo Community** (LGPL) | web + worker (longpolling) + PostgreSQL géré + disque (filestore) | mémoire plus élevée, modules installés depuis Odoo |
 | **Chatwoot** (MIT pour le cœur) | web + worker Sidekiq + PostgreSQL géré + Valkey + stockage objet | migrations au premier démarrage, envoi d'e-mails nécessaire |
 | **Keycloak** (Apache 2.0) | web + PostgreSQL géré | Java (1 Gi au moins), une seule instance, premier administrateur choisi par le client |
+| **Uptime Kuma** (MIT) | web + MariaDB + disque | catégorie « Observabilité et supervision » de la console ; Grafana ensuite |
+| **Grafana** (AGPL v3, édition OSS) | web + PostgreSQL géré + disque | serveur recompilé tant que l'officiel porte une faille corrigée ailleurs |
+| **VictoriaMetrics** (Apache 2.0) | web + disque, sans base | base de métriques compatible Prometheus, source de Grafana |
 
 ## Ce qui n'est PAS promis en V1
 
@@ -358,12 +361,145 @@ Le prix estimé est affiché avant la création (grille existante). Une
   émetteur derrière le proxy, redémarrage). Trivy : aucune faille HIGH ou
   CRITICAL corrigeable. Modèle `domain.Keycloak` (small 1 Gi, medium 2 Gi,
   disque 1 Gi pour `/opt/keycloak/data`, base gérée 2 Gi, sonde
-  `/realms/master`, car `/health/ready` est sur le port 9000), testé, mais
-  **pas encore au catalogue** : `KeycloakImage` reste vide tant que la CI
-  (`app-images.yml`, job keycloak) n'a pas publié l'image. E-mails : le SMTP
+  `/realms/master`, car `/health/ready` est sur le port 9000), testé.
+  **Ouvert au catalogue** avec `keycloak:26.8.2-20261204-9f132e4` (paquet
+  GHCR public). Essai k3d (projet neuf aux quotas par défaut) : création
+  par l'API (web et base gérée), prêt en 90 s ; lien de mise en service
+  donné par l'API ; en https derrière Traefik, 403 sans jeton ou avec un
+  mauvais, administrateur créé, page refermée, connexion, API
+  d'administration, console servie ; émetteur des jetons égal à l'adresse
+  https publique ; pod non root (1000, fsGroup 1000, aucune capacité) ;
+  redémarrage du pod (prêt en 30 s, connexion intacte). Environ 330 Mi au
+  repos pour 1 Gi : `small` suffit. Un Keycloak prend 3 Gi de stockage
+  (disque 1, base 2) : un projet déjà chargé refuse la création (422,
+  message clair). E-mails : le SMTP
   se règle dans la console d'administration du realm, sans variable
   d'environnement. Pas promis : haute disponibilité (cluster Infinispan),
   thèmes et extensions du client, montées de version majeures automatiques.
+- **Uptime Kuma (2026-12-04)** : ouvre la catégorie
+  « Observabilité et supervision » demandée par le propriétaire (Uptime Kuma,
+  puis Grafana). `docker/apps/uptime-kuma/`, image dérivée de l'officielle
+  2.5.13 « slim-rootless » (sans MariaDB embarquée ni navigateur),
+  utilisateur 1000, port 8080, MariaDB d'application imposée par
+  l'environnement (`UPTIME_KUMA_DB_*`) : pas d'écran de choix de base.
+  Uptime Kuma laisse le premier venu créer l'administrateur (événement
+  `setup` du socket) : la porte `bisorun-gate.js`, chargée avant le serveur
+  (`node -r`), ferme tout (pages, socket.io en polling et en WebSocket)
+  tant qu'aucun compte n'existe, sauf à qui ouvre le lien de la console
+  (`/?bisorun_setup=<jeton>`, cookie HMAC HttpOnly, Secure, SameSite
+  Strict, renvoi vers `/setup`) ; elle s'efface dès qu'un compte existe (lu
+  dans la base). Sonde `/_bisorun/health` servie par la porte. Sécurité de
+  l'image : npm, yarn et la sonde Go de l'image officielle retirés,
+  dépendances corrigées par `overrides` (axios, ws, engine.io, mysql2,
+  nodemailer 10, protobufjs, grpc-js, jsonata, tar, lodash…), image
+  aplatie ; Trivy : aucune faille HIGH ou CRITICAL corrigeable. Essai local
+  (`test-local.sh`, 25 points : non root, 512 Mio, tout fermé sans le lien,
+  mauvais jeton et cookie forgé refusés, administrateur créé par le lien,
+  porte effacée, pas de second administrateur, connexion, alerte e-mail
+  reçue par un SMTP d'essai, surveillance HTTP en ligne, redémarrage).
+  Modèle `domain.UptimeKuma` (small 512 Mi, medium 1 Gi, disque 1 ou 2 Gi,
+  MariaDB mini 1 Gi). **Ouvert au catalogue** avec
+  `uptime-kuma:2.5.13-20261204-350c5bd` (paquet GHCR public) et retiré des
+  annonces « Bientôt ». Essai k3d (projet neuf aux quotas par défaut) :
+  création par l'API (web et MariaDB), en marche en 41 s ; en https
+  derrière Traefik, pages, socket.io et sonde : 403 sans le lien, 200 pour
+  la sonde ; lien de la console : renvoi vers `/setup`, cookie HttpOnly,
+  Secure, SameSite Strict ; création de l'administrateur refusée sans le
+  cookie, faite avec ; porte effacée ; connexion ; pod non root (1000,
+  fsGroup 1000, aucune capacité) ; redémarrage du pod (15 s, connexion
+  intacte). Environ 110 Mi au repos pour 512 Mi : `small` suffit. Pas promis : surveillance par ping ICMP (conteneur sans capacité
+  NET_RAW), supervision Docker, navigateur intégré (image slim).
+- **Grafana (2026-12-04)** : deuxième application de la catégorie
+  « Observabilité et supervision ». `docker/apps/grafana/`, image dérivée de
+  l'officielle 13.3.2 (OSS, AGPL v3 : seule modification, le correctif de
+  sécurité ci-dessous, publié avec le Dockerfile dans ce dépôt public, ce
+  qui tient lieu de sources du serveur modifié), utilisateur 472, PostgreSQL gérée par
+  l'environnement (`GF_DATABASE_*`, TLS exigé). Grafana crée son
+  administrateur `admin` au premier démarrage avec le mot de passe de
+  l'environnement (`admin` par défaut) : le point d'entrée Go
+  `bisorun-grafana` tire ce mot de passe au hasard **dans le conteneur**
+  (fichier 0600 sur le disque, passé par `GF_SECURITY_ADMIN_PASSWORD__FILE`,
+  jamais en argument), lance Grafana sur 127.0.0.1:3000 et relaie le port
+  8080 (WebSocket de Grafana Live comprise) ; le jeton de mise en service
+  n'est pas transmis à Grafana. `/_bisorun/setup` (jeton de la console)
+  fait choisir au client son identifiant et son mot de passe (12
+  caractères au moins), puis efface le mot de passe initial et se referme ;
+  ensuite `GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION` : aucun compte par
+  défaut recréé. Inscription, accès anonyme et télémétrie coupés. Sécurité
+  de l'image : Grafana 13.3.2 (dernière version) porte des failles HIGH
+  corrigées en amont mais pas encore livrées : serveur **recompilé depuis
+  les sources du tag** (commit épinglé) avec openfga 1.23.0
+  (CVE-2026-137181, une seule adaptation : `server/openfga-logger.patch`) ;
+  greffons de sources de données PostgreSQL 14.0.0, MySQL, MSSQL, Loki,
+  OpenTSDB, Pyroscope repris du catalogue grafana.com dans leurs versions
+  corrigées (sha256 vérifiés) ; tempo et jaeger retirés (aucune version
+  corrigée à date ; installables par le client depuis le catalogue de
+  Grafana, sur son disque) ; code et greffons en lecture seule (0777 dans
+  l'image officielle) ; image aplatie. Trivy : aucune faille HIGH ou
+  CRITICAL corrigeable. Ces correctifs sont à retirer dès qu'une version
+  officielle les embarque. Essai local (`test-local.sh`, 29 points : non
+  root, 512 Mio, secrets hors des arguments, jeton hors de Grafana, code en
+  lecture seule, admin/admin refusé, mise en service fermée sans jeton,
+  contrôles du formulaire, administrateur choisi, mot de passe initial
+  effacé, adresse publique `GF_SERVER_ROOT_URL`, source PostgreSQL
+  interrogée, WebSocket relayée, redémarrage sans compte recréé). Modèle
+  `domain.Grafana` (small 512 Mi, medium 1 Gi, disque 1 ou 2 Gi, PostgreSQL
+  gérée 1 Gi). **Ouvert au catalogue** avec
+  `grafana:13.3.2-20261204-7bf6d96` (paquet GHCR public) et retiré des
+  annonces « Bientôt ». Essai k3d (projet neuf aux quotas par défaut) :
+  création par l'API (web et PostgreSQL gérée, TLS), en marche en 61 s ;
+  en https derrière Traefik : sonde 200, mise en service 403 sans jeton ou
+  avec un mauvais, admin/admin refusé ; lien de la console : formulaire,
+  administrateur choisi (administrateur Grafana), page refermée ; adresse
+  publique juste (`appUrl`) ; WebSocket Grafana Live 101 ; pod non root
+  (472, fsGroup 472, aucune capacité) ; redémarrage du pod (18 s,
+  connexion intacte, page toujours fermée, un seul compte). Environ
+  260 Mi au démarrage pour 512 Mi : `small` suffit pour un usage courant.
+  Pas promis : traces (tempo, jaeger : à installer par le client),
+  greffons d'entreprise, rendu d'images (greffon image-renderer non
+  embarqué), haute disponibilité.
+- **VictoriaMetrics (2026-12-04)** : base de métriques de la catégorie
+  « Observabilité et supervision », pour que Grafana ait des données à
+  afficher (décision du propriétaire : VictoriaMetrics plutôt que
+  Prometheus, plus léger, même PromQL ; collecte par envoi d'abord, les
+  métriques des conteneurs du projet viendront avec une conception IAM à
+  part). `docker/apps/victoria-metrics/`, binaire officiel v1.157.0 sur
+  Alpine à jour, utilisateur 1000, disque `/storage`, **aucune base
+  d'application** : le module apps accepte désormais un modèle sans
+  `Database.Template` (pas de base créée, rien à attendre, quota sans
+  compagnon). VictoriaMetrics n'a pas de comptes : le point d'entrée Go
+  `bisorun-vm` le lance sur 127.0.0.1:8428 (ligne de commande prioritaire :
+  `VM_httpListenAddr` du client sans effet) et relaie 8080 derrière une
+  authentification Basic obligatoire (tout fermé avant les identifiants,
+  sauf la sonde). `/_bisorun/setup` (jeton de la console) génère dans le
+  conteneur un mot de passe de 256 bits, affiché une seule fois avec
+  l'adresse publique et les instructions (source Prometheus de Grafana,
+  `remote_write`, import) ; seule son empreinte SHA-256 est sur le disque
+  (0600). Le même lien régénère les identifiants (confirmation exigée,
+  l'ancien mot de passe coupé aussitôt) : contrairement aux pages des
+  autres applications, celle-ci ne se referme pas, la console (éditeurs
+  du projet) gardant la main sur l'accès. Réglages par variables
+  `VM_<drapeau>` que le client ajoute lui-même (rétention par défaut
+  1 mois : `VM_retentionPeriod`). Arrêt propre (SIGTERM transmis). Trivy :
+  aucune faille HIGH ou CRITICAL corrigeable. Essai local
+  (`test-local.sh`, 26 points : non root, 256 Mio, jeton hors de
+  VictoriaMetrics, injoignable en direct, tout fermé avant les
+  identifiants, page par jeton, mot de passe absent du disque, mauvais
+  mot de passe refusé, envoi puis lecture PromQL, réglage
+  `VM_retentionPeriod`, arrêt propre, données intactes après
+  redémarrage, régénération). Modèle `domain.VictoriaMetrics` (small
+  256 Mi, medium 1 Gi, disque 2 à 20 Gi). **Ouvert au catalogue** avec
+  `victoria-metrics:1.157.0-20261204-20f395a` (paquet GHCR public). Essai
+  k3d (dans le projet du Grafana d'essai) : création par l'API sans base,
+  en marche en 21 s ; en https : sonde 200, requêtes 401 avant les
+  identifiants, page 403 sans jeton ou avec un mauvais ; identifiants
+  générés par le lien de la console, instructions à l'adresse https ;
+  mauvais mot de passe 401 ; envoi puis lecture PromQL ; **source
+  Prometheus du Grafana du projet par l'adresse interne
+  `http://metriques`** : valeur relue par Grafana ; pod non root (1000,
+  fsGroup 1000, aucune capacité), environ 8 Mi au repos ; redémarrage du
+  pod (8 s, arrêt propre, données intactes). Pas promis : collecte des métriques du cluster
+  ou des conteneurs du projet, alertes (vmalert), haute disponibilité.
 
 ## Ordre de réalisation (WordPress)
 

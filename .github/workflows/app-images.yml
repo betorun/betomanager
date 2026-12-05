@@ -1,6 +1,7 @@
 name: Images des applications
 
-# Images des applications en un clic (ADR 0023), publiques sur GHCR pour que
+# Images des applications en un clic (ADR 0023) et des services maison
+# (NATS, ADR 0026 ; MySQL), publiques sur GHCR pour que
 # les nœuds du cluster les tirent sans identifiants, comme mariadb ou valkey.
 # Étiquette figée : <version de l'application>-<date>-<commit>, jamais
 # réécrite.
@@ -255,3 +256,230 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
           echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  uptime-kuma:
+    name: Uptime Kuma
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/uptime-kuma
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # UPTIME_KUMA_TAG = version de l'image officielle (ex. 2.5.13).
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG UPTIME_KUMA_TAG=//p' docker/apps/uptime-kuma/Dockerfile)
+          [ -n "$v" ] || { echo "UPTIME_KUMA_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/uptime-kuma
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (porte de mise en service, administrateur, alerte e-mail, surveillance, redémarrage)
+        run: docker/apps/uptime-kuma/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  grafana:
+    name: Grafana
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/grafana
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Le serveur est recompilé depuis les sources (environ 9 Go de modules
+      # et de cache Go) : place libérée sur le runner.
+      - name: Place disque
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      # GRAFANA_TAG = version de l'image officielle (ex. 13.3.2).
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG GRAFANA_TAG=//p' docker/apps/grafana/Dockerfile)
+          [ -n "$v" ] || { echo "GRAFANA_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/grafana
+          docker builder prune -af >/dev/null
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (mise en service, jeton, administrateur, source PostgreSQL, WebSocket, redémarrage)
+        run: docker/apps/grafana/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  victoria-metrics:
+    name: VictoriaMetrics
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/victoria-metrics
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # VM_TAG = version de l'image officielle (ex. v1.157.0).
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG VM_TAG=v//p' docker/apps/victoria-metrics/Dockerfile)
+          [ -n "$v" ] || { echo "VM_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/victoria-metrics
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (identifiants, authentification, envoi et lecture, réglages, redémarrage, régénération)
+        run: docker/apps/victoria-metrics/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  nats:
+    name: NATS
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/nats
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # NATS_TAG = version de nats-server (ex. 2.15.3). Service du catalogue
+      # (ADR 0026), rangé ici pour profiter de la même chaîne.
+      - name: Étiquette
+        id: tag
+        run: |
+          v=$(sed -n 's/^ARG NATS_TAG=//p' docker/apps/nats/Dockerfile)
+          [ -n "$v" ] || { echo "NATS_TAG introuvable"; exit 1; }
+          echo "tag=${v}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          docker build --pull -t "${IMAGE}:${{ steps.tag.outputs.tag }}" docker/apps/nats
+
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Essais (refus, non root, mot de passe hors arguments, supervision fermée, flux, redémarrage, mode mémoire)
+        run: docker/apps/nats/test-local.sh "${IMAGE}:${{ steps.tag.outputs.tag }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${{ steps.tag.outputs.tag }}"
+          echo "Publié : ${IMAGE}:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  mysql:
+    name: MySQL
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/betorun/mysql
+      TRIVY_VERSION: 0.76.2
+      # Versions maintenues du catalogue : la plus récente d'abord.
+      VERSIONS: "9.7.4 8.4.13"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Une image par version : <version de MySQL>-<date>-<commit>.
+      - name: Étiquettes
+        id: tag
+        run: |
+          echo "suffix=$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construction
+        run: |
+          for v in $VERSIONS; do
+            docker build --pull --build-arg MYSQL_TAG="$v" -t "${IMAGE}:${v}-${{ steps.tag.outputs.suffix }}" docker/apps/mysql
+          done
+
+      - name: Trivy
+        run: |
+          for v in $VERSIONS; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              "aquasec/trivy:${TRIVY_VERSION}" image --quiet --no-progress \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+              "${IMAGE}:${v}-${{ steps.tag.outputs.suffix }}"
+          done
+
+      - name: Essais (refus, root local seulement, sauvegarde et restauration, montée 8.4 → 9.7)
+        run: |
+          set -- $VERSIONS
+          docker/apps/mysql/test-local.sh "${IMAGE}:$1-${{ steps.tag.outputs.suffix }}" "${IMAGE}:$2-${{ steps.tag.outputs.suffix }}"
+
+      - name: Publication
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for v in $VERSIONS; do
+            docker push "${IMAGE}:${v}-${{ steps.tag.outputs.suffix }}"
+            echo "Publié : ${IMAGE}:${v}-${{ steps.tag.outputs.suffix }}" >> "$GITHUB_STEP_SUMMARY"
+          done

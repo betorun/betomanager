@@ -17,7 +17,7 @@ import (
 	"github.com/thekrauss/kubemanager/internal/modules/utils"
 )
 
-// Sauvegardes des services qui en ont (MariaDB). Un Job dans l'espace du
+// Sauvegardes des services qui en ont (MariaDB, MySQL). Un Job dans l'espace du
 // projet lance la commande du modèle avec le mot de passe du service (lu
 // dans son secret, jamais en argument) et envoie la copie à l'API par une
 // URL signée ; l'API la range dans le stockage d'objets. La restauration

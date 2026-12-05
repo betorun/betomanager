@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Sauvegardes des services qui en ont (Template.Backup non nil : MariaDB).
+// Sauvegardes des services qui en ont (Template.Backup non nil : MariaDB, MySQL).
 // Une copie chaque nuit, prise par un Job dans l'espace du projet et rangée
 // dans le stockage d'objets ; les BackupsKept dernières réussies sont
 // gardées. Une restauration prend d'abord une copie de l'état courant.

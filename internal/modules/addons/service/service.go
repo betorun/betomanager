@@ -142,6 +142,9 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 	if !ok {
 		return nil, domain.ErrInvalidSize
 	}
+	if !t.SizeAllowed(size.ID) {
+		return nil, domain.ErrSizeTooSmall
+	}
 	disk := strings.TrimSpace(in.Disk)
 	if mode.Persistent {
 		if disk == "" {
@@ -200,6 +203,9 @@ func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in domain.Cre
 	}
 	if mode.Persistent {
 		c.Disk = disk
+		// Variable du porteur (avec les secrets : fusionnée, jamais
+		// remplacée, à l'agrandissement du disque).
+		c.Secrets[domain.DiskBytesVariable] = strconv.FormatInt(domain.DiskBytes(disk), 10)
 	}
 	workloadID, err := s.Workloads.Deploy(ctx, c)
 	if err != nil {

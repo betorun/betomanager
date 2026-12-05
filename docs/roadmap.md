@@ -12,7 +12,7 @@ XAF et XOF (jamais « FCFA »), support en français.
 - **Conteneurs** : déploiement d'une image ou depuis GitHub (redéploiement à
   chaque push), web, worker et cron, sur `<nom>-<projet>.apps.bisocloud.com`.
 - **Sites statiques**, **bases PostgreSQL**, **services** (Redis via Valkey,
-  MariaDB, Meilisearch), **stockage objet S3**, **registres d'images privés**.
+  MariaDB, Meilisearch ; MySQL et NATS sur dev), **stockage objet S3**, **registres d'images privés**.
 - **Domaines** apportés par le client (preuve TXT).
 - **Projets** : plusieurs par organisation (3 par défaut).
 - **IAM** : rôles, groupes, comptes de service, clés API, fédération OIDC
@@ -40,7 +40,8 @@ XAF et XOF (jamais « FCFA »), support en français.
 Le catalogue des Services affiche ces entrées « Bientôt » ; les inscriptions
 mesurent la demande avant de construire.
 
-- **Bases de données** : MySQL (le vrai MySQL 8, à côté de MariaDB).
+- **Courtiers de messages** : RabbitMQ et Apache Kafka (ADR 0026 ; NATS est
+  ouvert).
 - **Applications prêtes à l'emploi** :
   - **WordPress** (avec WooCommerce) : sites vitrines et boutiques, la demande
     n°1 des PME ;
@@ -52,7 +53,7 @@ mesurent la demande avant de construire.
   - **Keycloak** (Apache 2.0) : authentification et SSO pour les
     applications du client (OIDC, SAML, double authentification).
 
-Annoncés aussi, dans une catégorie « Messagerie » : **SMS** et **WhatsApp** (voir section 4).
+SMS et WhatsApp ne sont plus annoncés (2026-12-04, décision du propriétaire) : les webhooks suffisent pour brancher le fournisseur de son choix (voir section 4).
 
 Une application = un conteneur et sa base branchée automatiquement, https,
 sauvegarde nocturne, bouton « Mettre à jour ». WordPress sert de pilote, les
@@ -62,7 +63,11 @@ autres suivent le même modèle.
 formules packagées à prix fixe mensuel, ventes additionnelles (domaine,
 e-mail pro, options), programme revendeur pour les agences et intégrateurs.
 
-## 4. Messagerie (à venir)
+## 4. Messagerie (retirée des annonces le 2026-12-04)
+
+Plus annoncée ni sur la landing ni dans la console : les clients branchent
+leur fournisseur de SMS ou WhatsApp par les webhooks. Pistes gardées pour
+plus tard :
 
 Une API unique pour parler aux utilisateurs des clients, facturée au message
 sur le portefeuille prépayé. Ordre retenu :
@@ -92,7 +97,7 @@ télécom pays par pays, protection des données, politiques de Meta.
   cluster.
 - **Plateforme LLM**, **clouds privés et souverains**.
 - Autres applications envisagées : PocketBase ou Appwrite, Strapi,
-  Metabase, Uptime Kuma, Ghost, Moodle. À vérifier avant : n8n (licence
+  Metabase, Ghost, Moodle (Uptime Kuma, Grafana et VictoriaMetrics : faits, ADR 0023). À vérifier avant : n8n (licence
   Sustainable Use) et Directus (licence BSL).
 
 ## 6. Restes de la mise en production

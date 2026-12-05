@@ -1,0 +1,1 @@
+mysqldump: Error: 'SELECT command denied to user 'app'@'172.20.0.3' for table 'column_masking_policy'' when trying to dump masking policies

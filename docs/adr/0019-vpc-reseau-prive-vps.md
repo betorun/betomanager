@@ -2,6 +2,8 @@
 
 Statut : accepté (2026-11-26). Lots 1 et 2 réalisés (modèle, API, interfaces et suites de contrat ; mise en œuvre `tunnel`, inscription, cycle de vie du VPS) : voir [module vpc](../modules/vpc.md). Écarts du lot 2 avec la première version de ce texte : signalés « Réalisé » ci-dessous.
 
+Le pare-feu (§ 6, lot 4) et la ligne « Après » (IP flottante, équilibreur de charge) sont repris par l'[ADR 0025](0025-produits-reseau.md) : groupes de sécurité à la place des règles ordonnées.
+
 ## Contexte
 
 Un projet a déjà un réseau privé ([module network](../modules/network.md)) :

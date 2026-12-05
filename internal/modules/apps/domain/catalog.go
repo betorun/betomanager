@@ -388,12 +388,143 @@ var Keycloak = Template{
 	},
 }
 
-// KeycloakImage : image publiée par la CI (workflow app-images.yml). Vide
-// tant qu'elle n'est pas publiée : Keycloak n'entre au catalogue qu'ensuite.
-const KeycloakImage = ""
+// KeycloakImage : image publiée par la CI (workflow app-images.yml).
+const KeycloakImage = "ghcr.io/betorun/keycloak:26.8.2-20261204-9f132e4"
 
-// Catalog : applications ouvertes.
-var Catalog = []Template{WordPress, Dolibarr, Odoo, Chatwoot}
+// UptimeKuma : notre image (docker/apps/uptime-kuma), surveillance des
+// sites et API, pages de statut, alertes. Node en utilisateur 1000, port
+// 8080, MariaDB d'application imposée par l'environnement (pas d'écran de
+// choix de base). Tout est fermé tant que l'administrateur n'est pas créé,
+// sauf au lien de la console (porte de notre image, cookie signé).
+var UptimeKuma = Template{
+	ID:          "uptime-kuma",
+	Title:       "Uptime Kuma",
+	Logo:        "uptime-kuma",
+	Recommended: "2.5",
+	Versions: []Version{
+		{ID: "2.5", Image: UptimeKumaImage},
+	},
+	Sizes: []Size{
+		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
+		{ID: "medium", CPURequest: "250m", CPULimit: "1000m", Memory: "1Gi"},
+	},
+	// Configuration et logos des pages de statut : l'historique est dans la base.
+	Disks:          []string{"1Gi", "2Gi"},
+	Port:           8080,
+	DiskPath:       "/app/data",
+	RunAsUser:      1000, // node
+	HealthPath:     "/_bisorun/health",
+	StartupTimeout: 300, // premier démarrage : schéma créé dans MariaDB
+	Database:       Database{Template: "mariadb", Size: "mini", Disk: "1Gi", Port: 3306, User: "app", Name: "app"},
+	SecretNames:    []string{"BISORUN_SETUP_TOKEN"},
+	SetupToken:     "BISORUN_SETUP_TOKEN",
+	SetupPath:      "/?bisorun_setup=",
+	wiring: func(w Wiring) (map[string]string, map[string]string) {
+		host, port, _ := strings.Cut(w.DatabaseHost, ":")
+		env := map[string]string{
+			"UPTIME_KUMA_DB_HOSTNAME": host, "UPTIME_KUMA_DB_PORT": port,
+			"UPTIME_KUMA_DB_NAME": w.DatabaseName, "UPTIME_KUMA_DB_USERNAME": w.DatabaseUser,
+		}
+		secrets := map[string]string{
+			"UPTIME_KUMA_DB_PASSWORD": w.DatabasePassword,
+			"BISORUN_SETUP_TOKEN":     w.Generated["BISORUN_SETUP_TOKEN"],
+		}
+		return env, secrets
+	},
+}
+
+// UptimeKumaImage : image publiée par la CI (workflow app-images.yml).
+const UptimeKumaImage = "ghcr.io/betorun/uptime-kuma:2.5.13-20261204-350c5bd"
+
+// Grafana : notre image (docker/apps/grafana), tableaux de bord et alertes.
+// Point d'entrée bisorun-grafana en utilisateur 472 sur 8080 (Grafana
+// derrière lui sur 127.0.0.1:3000), PostgreSQL gérée. L'administrateur
+// initial a un mot de passe aléatoire tiré dans le conteneur ; le client
+// choisit son identifiant et son mot de passe sur /_bisorun/setup (jeton).
+var Grafana = Template{
+	ID:          "grafana",
+	Title:       "Grafana",
+	Logo:        "grafana",
+	Recommended: "13.3",
+	Versions: []Version{
+		{ID: "13.3", Image: GrafanaImage},
+	},
+	Sizes: []Size{
+		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "512Mi"},
+		{ID: "medium", CPURequest: "250m", CPULimit: "1000m", Memory: "1Gi"},
+	},
+	// Greffons installés par le client, images des rapports : les tableaux
+	// de bord et les alertes sont dans la base.
+	Disks:          []string{"1Gi", "2Gi"},
+	Port:           8080,
+	DiskPath:       "/var/lib/grafana",
+	RunAsUser:      472, // grafana
+	HealthPath:     "/_bisorun/health",
+	StartupTimeout: 300, // premier démarrage : migrations du schéma
+	Database:       Database{Template: "postgresql", Disk: "1Gi", Port: 5432, User: "app", Name: "app"},
+	SecretNames:    []string{"BISORUN_SETUP_TOKEN"},
+	SetupToken:     "BISORUN_SETUP_TOKEN",
+	SetupPath:      "/_bisorun/setup?bisorun_setup=",
+	wiring: func(w Wiring) (map[string]string, map[string]string) {
+		env := map[string]string{
+			"GF_DATABASE_TYPE": "postgres", "GF_DATABASE_HOST": w.DatabaseHost,
+			"GF_DATABASE_NAME": w.DatabaseName, "GF_DATABASE_USER": w.DatabaseUser,
+			"GF_DATABASE_SSL_MODE": "require",
+		}
+		if w.PublicURL != "" {
+			env["GF_SERVER_ROOT_URL"] = strings.TrimSuffix(w.PublicURL, "/") + "/"
+		}
+		secrets := map[string]string{
+			"GF_DATABASE_PASSWORD": w.DatabasePassword,
+			"BISORUN_SETUP_TOKEN":  w.Generated["BISORUN_SETUP_TOKEN"],
+		}
+		return env, secrets
+	},
+}
+
+// GrafanaImage : image publiée par la CI (workflow app-images.yml).
+const GrafanaImage = "ghcr.io/betorun/grafana:13.3.2-20261204-7bf6d96"
+
+// VictoriaMetrics : notre image (docker/apps/victoria-metrics), base de
+// métriques compatible Prometheus (PromQL, remote_write, import), source
+// de données de Grafana. Aucune base d'application : les séries sont sur le
+// disque. Point d'entrée bisorun-vm en utilisateur 1000 sur 8080
+// (VictoriaMetrics derrière lui sur 127.0.0.1:8428) : authentification
+// Basic obligatoire, identifiants générés dans le conteneur sur
+// /_bisorun/setup (jeton), affichés une fois, régénérables par le même lien.
+var VictoriaMetrics = Template{
+	ID:          "victoria-metrics",
+	Title:       "VictoriaMetrics",
+	Logo:        "victoria-metrics",
+	Recommended: "1.157",
+	Versions: []Version{
+		{ID: "1.157", Image: VictoriaMetricsImage},
+	},
+	Sizes: []Size{
+		{ID: "small", CPURequest: "100m", CPULimit: "500m", Memory: "256Mi"}, // ~10 Mi au repos
+		{ID: "medium", CPURequest: "250m", CPULimit: "1000m", Memory: "1Gi"},
+	},
+	// Les séries elles-mêmes : environ 1 octet par point une fois compressé.
+	Disks:          []string{"2Gi", "5Gi", "10Gi", "20Gi"},
+	Port:           8080,
+	DiskPath:       "/storage",
+	RunAsUser:      1000,
+	HealthPath:     "/_bisorun/health",
+	StartupTimeout: 120,
+	SecretNames:    []string{"BISORUN_SETUP_TOKEN"},
+	SetupToken:     "BISORUN_SETUP_TOKEN",
+	SetupPath:      "/_bisorun/setup?bisorun_setup=",
+	wiring: func(w Wiring) (map[string]string, map[string]string) {
+		return map[string]string{}, map[string]string{"BISORUN_SETUP_TOKEN": w.Generated["BISORUN_SETUP_TOKEN"]}
+	},
+}
+
+// VictoriaMetricsImage : image publiée par la CI (workflow app-images.yml).
+const VictoriaMetricsImage = "ghcr.io/betorun/victoria-metrics:1.157.0-20261204-20f395a"
+
+// Catalog : applications ouvertes, des plus connues aux plus spécialisées
+// (ordre d'affichage ; la console les montre après les services).
+var Catalog = []Template{WordPress, Grafana, Keycloak, Odoo, UptimeKuma, Dolibarr, Chatwoot, VictoriaMetrics}
 
 // TemplateByID : modèle par identifiant.
 func TemplateByID(id string) (Template, bool) {

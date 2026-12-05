@@ -290,6 +290,31 @@ l'ouvrir.
 - Essais faits sous Docker avec les réglages du cluster (non root,
   capacités retirées) ; pas encore d'essai sur le cluster de production.
 
+## MySQL (2026-12-04)
+
+- **Ouvert** dans le catalogue (le vrai MySQL d'Oracle, à côté de MariaDB) ;
+  retiré de `domain.Announced` : les demandes « Me prévenir » reçoivent leur
+  e-mail au passage suivant du worker.
+- **Deux LTS** : 9.7 (recommandée) et 8.4 ; la montée 8.4 → 9.7 est faite par
+  le serveur au démarrage (essayée : données, procédures, déclencheurs).
+- **Image maison** `ghcr.io/betorun/mysql` : l'image officielle avait 35
+  failles HIGH ou CRITICAL corrigeables (bibliothèques Python de MySQL Shell,
+  inutile au service ; gosu compilé avec un Go ancien). MySQL Shell retiré,
+  gosu recompilé, mises à jour d'Oracle Linux ; Trivy bloquant en CI.
+- **Réglages** : root limité à `localhost` (l'image officielle l'ouvre
+  partout par défaut), **journal binaire coupé** (`--skip-log-bin` : sans
+  réplication, il remplirait le disque et refuserait les déclencheurs et
+  procédures créés par `app`), protocole X fermé (`--mysqlx=OFF`), même
+  cache InnoDB que MariaDB.
+- **Taille `small` au moins** (nouveau champ `min_size` des modèles) : MySQL
+  9.7 occupe ≈ 210 Mio au repos ; avec 256 Mio, il s'est arrêté en CI juste
+  après la montée 8.4 → 9.7.
+- **Sauvegarde nocturne** comme MariaDB : `mysqldump` (sans tablespaces,
+  `app` n'a pas le droit PROCESS ; politiques de masquage ignorées en 9.x).
+- Essais sous Docker avec les réglages du cluster et la plus petite taille
+  permise (512 Mio) : [docker/apps/mysql/test-local.sh](../../docker/apps/mysql/test-local.sh),
+  aussi en CI.
+
 ## Questions ouvertes
 
 - Faut-il exposer les services hors du projet (accès depuis le poste du client,

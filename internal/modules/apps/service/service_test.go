@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	addonsDomain "github.com/thekrauss/kubemanager/internal/modules/addons/domain"
 	"github.com/thekrauss/kubemanager/internal/modules/apps/domain"
 	dauth "github.com/thekrauss/kubemanager/internal/modules/auth/domain"
 	"github.com/thekrauss/kubemanager/internal/modules/utils"
@@ -552,9 +553,132 @@ func TestKeycloakTemplate(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "1Gi", sz.Memory, "Java : 1 Gi au moins")
 	assert.Equal(t, "/realms/master/bisorun-setup?bisorun_setup=", k.SetupPath)
-	// N'entre au catalogue qu'avec son image publiée.
-	_, listed := domain.TemplateByID("keycloak")
-	assert.Equal(t, domain.KeycloakImage != "", listed)
+}
+
+func TestKeycloakInCatalog(t *testing.T) {
+	k, ok := domain.TemplateByID("keycloak")
+	require.True(t, ok)
+	v, _ := k.Version("")
+	assert.Equal(t, domain.KeycloakImage, v.Image)
+	assert.NotEmpty(t, v.Image)
+}
+
+func TestUptimeKumaTemplate(t *testing.T) {
+	k := domain.UptimeKuma
+	assert.Equal(t, "mariadb", k.Database.Template)
+	assert.False(t, k.Database.Managed())
+	assert.Equal(t, "/?bisorun_setup=", k.SetupPath)
+	assert.Equal(t, "/_bisorun/health", k.HealthPath)
+	assert.EqualValues(t, 1000, k.RunAsUser)
+	env, secrets := k.Wire(domain.Wiring{DatabaseHost: "suivi-db:3306", DatabaseUser: "app", DatabaseName: "app",
+		DatabasePassword: "pw", Generated: map[string]string{"BISORUN_SETUP_TOKEN": "jeton"}})
+	assert.Equal(t, "suivi-db", env["UPTIME_KUMA_DB_HOSTNAME"])
+	assert.Equal(t, "3306", env["UPTIME_KUMA_DB_PORT"])
+	assert.Equal(t, "app", env["UPTIME_KUMA_DB_NAME"])
+	assert.Equal(t, "app", env["UPTIME_KUMA_DB_USERNAME"])
+	assert.Equal(t, "pw", secrets["UPTIME_KUMA_DB_PASSWORD"])
+	assert.Equal(t, "jeton", secrets["BISORUN_SETUP_TOKEN"])
+	for k := range env {
+		assert.NotContains(t, k, "PASSWORD", "mot de passe hors des variables en clair")
+	}
+}
+
+func TestUptimeKumaInCatalog(t *testing.T) {
+	k, ok := domain.TemplateByID("uptime-kuma")
+	require.True(t, ok)
+	v, _ := k.Version("")
+	assert.Equal(t, domain.UptimeKumaImage, v.Image)
+	assert.NotEmpty(t, v.Image)
+	// Ouvert : plus annoncé « Bientôt ».
+	_, announced := addonsDomain.UpcomingByID("uptime-kuma")
+	assert.False(t, announced)
+}
+
+func TestGrafanaTemplate(t *testing.T) {
+	g := domain.Grafana
+	assert.True(t, g.Database.Managed())
+	assert.Equal(t, "1Gi", g.Database.Disk)
+	assert.Equal(t, "/_bisorun/setup?bisorun_setup=", g.SetupPath)
+	assert.Equal(t, "/_bisorun/health", g.HealthPath)
+	assert.EqualValues(t, 472, g.RunAsUser)
+	assert.Equal(t, "/var/lib/grafana", g.DiskPath)
+	env, secrets := g.Wire(domain.Wiring{DatabaseHost: "tableaux-db-rw:5432", DatabaseUser: "app", DatabaseName: "app",
+		DatabasePassword: "pw", PublicURL: "https://tableaux-ab12cd.apps.example.com",
+		Generated: map[string]string{"BISORUN_SETUP_TOKEN": "jeton"}})
+	assert.Equal(t, "postgres", env["GF_DATABASE_TYPE"])
+	assert.Equal(t, "tableaux-db-rw:5432", env["GF_DATABASE_HOST"])
+	assert.Equal(t, "app", env["GF_DATABASE_NAME"])
+	assert.Equal(t, "app", env["GF_DATABASE_USER"])
+	assert.Equal(t, "require", env["GF_DATABASE_SSL_MODE"])
+	assert.Equal(t, "https://tableaux-ab12cd.apps.example.com/", env["GF_SERVER_ROOT_URL"])
+	assert.Equal(t, "pw", secrets["GF_DATABASE_PASSWORD"])
+	assert.Equal(t, "jeton", secrets["BISORUN_SETUP_TOKEN"])
+	for k := range env {
+		assert.NotContains(t, k, "PASSWORD", "mot de passe hors des variables en clair")
+	}
+	// Sans adresse publique : Grafana garde la sienne.
+	env, _ = g.Wire(domain.Wiring{DatabaseHost: "db:5432", Generated: map[string]string{}})
+	_, has := env["GF_SERVER_ROOT_URL"]
+	assert.False(t, has)
+}
+
+func TestGrafanaInCatalog(t *testing.T) {
+	g, ok := domain.TemplateByID("grafana")
+	require.True(t, ok)
+	v, _ := g.Version("")
+	assert.Equal(t, domain.GrafanaImage, v.Image)
+	assert.NotEmpty(t, v.Image)
+	// Ouvert : plus annoncé « Bientôt ».
+	_, announced := addonsDomain.UpcomingByID("grafana")
+	assert.False(t, announced)
+}
+
+func TestVictoriaMetricsTemplate(t *testing.T) {
+	v := domain.VictoriaMetrics
+	assert.Empty(t, v.Database.Template, "aucune base d'application")
+	assert.Equal(t, "/_bisorun/setup?bisorun_setup=", v.SetupPath)
+	assert.Equal(t, "/_bisorun/health", v.HealthPath)
+	assert.EqualValues(t, 1000, v.RunAsUser)
+	assert.Equal(t, "/storage", v.DiskPath)
+	env, secrets := v.Wire(domain.Wiring{Generated: map[string]string{"BISORUN_SETUP_TOKEN": "jeton"}})
+	assert.Empty(t, env)
+	assert.Equal(t, map[string]string{"BISORUN_SETUP_TOKEN": "jeton"}, secrets)
+	// Quota : le conteneur et son disque, sans compagnon.
+	small, _ := v.Size("")
+	f := v.Footprint(small, "2Gi")
+	assert.Equal(t, domain.Footprint{CPUm: 500, MemoryMi: 256, StorageMi: 2048}, f)
+	got, ok := domain.TemplateByID("victoria-metrics")
+	require.True(t, ok)
+	ver, _ := got.Version("")
+	assert.Equal(t, domain.VictoriaMetricsImage, ver.Image)
+	assert.NotEmpty(t, ver.Image)
+}
+
+func TestCreateWithoutDatabase(t *testing.T) {
+	saved := domain.Catalog
+	vm := domain.VictoriaMetrics
+	vm.Versions = []domain.Version{{ID: "1.157", Image: "ghcr.io/betorun/victoria-metrics:test"}}
+	domain.Catalog = append(append([]domain.Template{}, saved...), vm)
+	t.Cleanup(func() { domain.Catalog = saved })
+
+	s, repo, w, d := newTestService()
+	v, err := s.Create(context.Background(), uuid.New(), domain.CreateAppRequest{Template: "victoria-metrics", Name: "metriques"}, "user:1")
+	require.NoError(t, err)
+	assert.Empty(t, d.created, "aucune base créée")
+	require.Len(t, w.deployed, 1)
+	for _, c := range w.deployed {
+		assert.Empty(t, c.WaitFor)
+		assert.Equal(t, "/storage", c.DiskPath)
+		assert.Empty(t, c.Env)
+	}
+	require.Len(t, repo.apps, 1)
+	for _, a := range repo.apps {
+		assert.Nil(t, a.AddonID)
+		assert.Nil(t, a.DatabaseID)
+	}
+	for _, p := range v.Parts {
+		assert.NotEqual(t, "database", p.Role)
+	}
 }
 
 func TestChatwootInCatalog(t *testing.T) {

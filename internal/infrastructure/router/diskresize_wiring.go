@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -81,7 +82,18 @@ func (r *resizeWorkloads) Start(ctx context.Context, id uuid.UUID) error {
 // alors la taille du disque recréé : rien à agrandir). Le disque d'un
 // service est aussi noté sur le service.
 func (r *resizeWorkloads) ApplySize(ctx context.Context, id uuid.UUID, size string) error {
-	if err := r.app.Services.Workload.Update(ctx, id.String(), wdomain.UpdateWorkloadRequest{StorageSize: size}); err != nil {
+	req := wdomain.UpdateWorkloadRequest{StorageSize: size}
+	// Porteur d'un service : la taille du disque suit (ADDON_DISK_BYTES,
+	// lue par NATS pour borner ses flux), dans le même redéploiement. Les
+	// secrets d'une mise à jour sont fusionnés : rien d'autre ne change.
+	var n int64
+	if err := r.app.DB.WithContext(ctx).Model(&addonsdomain.Addon{}).Where("workload_id = ?", id).Count(&n).Error; err != nil {
+		return err
+	}
+	if n > 0 {
+		req.SecretData = map[string]string{addonsdomain.DiskBytesVariable: strconv.FormatInt(addonsdomain.DiskBytes(size), 10)}
+	}
+	if err := r.app.Services.Workload.Update(ctx, id.String(), req); err != nil {
 		return err
 	}
 	return r.app.DB.WithContext(ctx).Model(&addonsdomain.Addon{}).Where("workload_id = ?", id).Update("disk", size).Error
@@ -136,7 +148,7 @@ func addDiskResizeRoutes(app *App) {
 	}
 	addon := security.ProjectChild("id", "addons", "addonID")
 	grp := RootGroup.NewGroup("/projects/:id/addons", "Services").
-		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, Meilisearch) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.")
+		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, MySQL, Meilisearch, NATS) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.")
 	grp.AddRoute("/:addonID/disk", http.MethodGet, "Agrandissement du disque d'un service : dernière opération et tailles proposées",
 		g.Perm(iam.AddonsGet, addon), tonic.Handler(r.GetAddon, http.StatusOK))
 	grp.AddRoute("/:addonID/disk", http.MethodPost, "Agrandir le disque d'un service (arrêt, copie vérifiée, relance ; en arrière-plan)",

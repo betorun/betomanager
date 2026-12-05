@@ -24,6 +24,7 @@ var portServices = map[int]depService{
 	5432:  {Name: "postgres", Database: true},
 	3306:  {Name: "mysql", Template: "mariadb"},
 	7700:  {Name: "meilisearch", Template: "meilisearch"},
+	4222:  {Name: "nats", Template: "nats"},
 	27017: {Name: "mongodb"},
 }
 
@@ -543,6 +544,7 @@ var envServices = map[string]depService{
 	"MYSQL_URL":  {Name: "mysql", Template: "mariadb"}, "MARIADB_URL": {Name: "mysql", Template: "mariadb"},
 	"MEILISEARCH_URL": {Name: "meilisearch", Template: "meilisearch"}, "MEILI_URL": {Name: "meilisearch", Template: "meilisearch"},
 	"MEILISEARCH_HOST": {Name: "meilisearch", Template: "meilisearch"}, "MEILI_HOST": {Name: "meilisearch", Template: "meilisearch"},
+	"NATS_URL": {Name: "nats", Template: "nats"}, "NATS_SERVERS": {Name: "nats", Template: "nats"},
 }
 
 func (a *analysis) missingEnv() []Finding {

@@ -173,7 +173,7 @@ func addAddonRoutes(app *App) {
 	}
 	g := newGuards(app)
 	grp := RootGroup.NewGroup("/projects/:id/addons", "Services").
-		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, Meilisearch) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.")
+		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, MySQL, Meilisearch, NATS) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.")
 	project := security.ProjectParam("id")
 	addon := security.ProjectChild("id", "addons", "addonID")
 
@@ -182,10 +182,10 @@ func addAddonRoutes(app *App) {
 	grp.AddRoute("", http.MethodGet, "Lister les services du projet (avec le plafond)", g.Perm(iam.AddonsList, project),
 		tonic.Handler(r.List, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "list_addons"})
-	grp.AddRoute("", http.MethodPost, "Ajouter un service (Redis via Valkey, MariaDB, Meilisearch) ; mot de passe généré, jamais renvoyé",
+	grp.AddRoute("", http.MethodPost, "Ajouter un service (Redis via Valkey, MariaDB, MySQL, Meilisearch, NATS) ; mot de passe généré, jamais renvoyé",
 		g.Perm(iam.AddonsCreate, project), tonic.Handler(r.Create, http.StatusCreated)).
 		ForCopilot(CopilotTool{Name: "create_addon", Write: true, Risk: tools.RiskLow, Only: []string{"template", "name", "version", "mode", "size", "disk"},
-			Hint: "Adds a catalog service, reachable only from the project's containers: \"redis\" = Valkey (Redis-compatible; mode persistent, the default, or cache), \"mariadb\" (MySQL-compatible, database and user app) or \"meilisearch\" (search engine). Then propose attach_addon to give a container its connection variable."})
+			Hint: "Adds a catalog service, reachable only from the project's containers: \"redis\" = Valkey (Redis-compatible; mode persistent, the default, or cache), \"mariadb\" (MySQL-compatible, database and user app), \"mysql\" (Oracle MySQL 9.7 or 8.4, database and user app), \"meilisearch\" (search engine) or \"nats\" (message broker: publish/subscribe, request-reply, JetStream streams and key-value; mode persistent, the default, keeps streams on disk, mode memory keeps nothing on disk). Then propose attach_addon to give a container its connection variable."})
 	grp.AddRoute("/:addonID", http.MethodGet, "Détails et état d'un service (jamais le mot de passe)", g.Perm(iam.AddonsGet, addon),
 		tonic.Handler(r.Get, http.StatusOK))
 	grp.AddRoute("/:addonID/upgrade", http.MethodPost, "Passer à une version plus récente (le service redémarre ; jamais de retour en arrière)",
@@ -193,10 +193,10 @@ func addAddonRoutes(app *App) {
 	grp.AddRoute("/:addonID/attach", http.MethodPost, "Brancher le service sur un conteneur (adresse posée en variable secrète, conteneur redéployé)",
 		g.Perm(iam.AddonsConnect, addon), tonic.Handler(r.Attach, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "attach_addon", Write: true, Risk: tools.RiskMedium,
-			Hint: "Sets the connection URL (password included) as a SECRET variable of the container (REDIS_URL by default for redis, DATABASE_URL for mariadb; meilisearch: MEILISEARCH_URL plus the key in MEILISEARCH_KEY) and redeploys it. The secrets never go through you."})
+			Hint: "Sets the connection URL (password included) as a SECRET variable of the container (REDIS_URL by default for redis, DATABASE_URL for mariadb and mysql; meilisearch: MEILISEARCH_URL plus the key in MEILISEARCH_KEY; NATS_URL for nats) and redeploys it. The secrets never go through you."})
 	// « Me prévenir » : personnel, hors projet.
 	wl := RootGroup.NewGroup("/addons/waitlist", "Services").
-		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, Meilisearch) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.")
+		Named("Services", "Services additionnels (Redis via Valkey, MariaDB, MySQL, Meilisearch, NATS) : installés et surveillés par Bisorun, joignables seulement depuis les conteneurs du projet.")
 	wl.AddRoute("", http.MethodGet, "Services annoncés pour lesquels je serai prévenu par e-mail à l'ouverture",
 		Authenticated(), tonic.Handler(r.Waitlist, http.StatusOK))
 	wl.AddRoute("/:template", http.MethodPut, "Être prévenu par e-mail quand un service annoncé ouvre (un seul e-mail)",
