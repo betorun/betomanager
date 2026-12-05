@@ -48,7 +48,7 @@ type DeployWorkloadInput struct {
 	MountPath          string
 
 	Replicas    int
-	ServiceType string // "ClusterIP" ou "LoadBalancer"
+	ServiceType string // toujours "ClusterIP" (ports ouverts à Internet : ports publics)
 	TargetPort  int
 
 	// Resources

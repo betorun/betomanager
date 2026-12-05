@@ -26,8 +26,9 @@ type CreateWorkloadRequest struct {
 	MemoryLimit   string `json:"memory_limit" default:"512Mi"`
 
 	// Networking
-	TargetPort  int    `json:"target_port" default:"8080"`
-	ServiceType string `json:"service_type" default:"ClusterIP"` //"ClusterIP" ou "LoadBalancer"
+	TargetPort int `json:"target_port" default:"8080"`
+	// ServiceType : ClusterIP seulement (ports ouverts à Internet : ports publics).
+	ServiceType string `json:"service_type" default:"ClusterIP"`
 
 	// Storage
 	MountPath          string `json:"mount_path" default:"/data"`

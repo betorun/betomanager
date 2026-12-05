@@ -86,3 +86,18 @@ func TestValidHealthPath(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeProcess_ServiceType(t *testing.T) {
+	for _, ok := range []string{"", ServiceTypeClusterIP} {
+		in := CreateWorkloadRequest{Kind: KindWeb, ServiceType: ok}
+		if err := NormalizeProcess(&in); err != nil || in.ServiceType != ServiceTypeClusterIP {
+			t.Fatalf("%q : err=%v type=%q", ok, err, in.ServiceType)
+		}
+	}
+	for _, bad := range []string{"LoadBalancer", "NodePort", "ExternalName", "clusterip"} {
+		in := CreateWorkloadRequest{Kind: KindWeb, ServiceType: bad}
+		if err := NormalizeProcess(&in); !errors.Is(err, ErrServiceType) {
+			t.Fatalf("%q accepté : %v", bad, err)
+		}
+	}
+}

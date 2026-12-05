@@ -146,6 +146,7 @@ var sentinelErrors = []sentinelMapping{
 	{workloadsDomain.ErrInvalidHealthPath, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	// Le détail dit quel port pose problème.
 	{workloadsDomain.ErrInvalidExtraPorts, http.StatusBadRequest, betoerrors.CodeInvalidInput, true},
+	{workloadsDomain.ErrServiceType, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{githubDomain.ErrDisabled, http.StatusNotFound, "GITHUB_DISABLED", false},
 	{githubDomain.ErrStateInvalid, http.StatusBadRequest, "GITHUB_STATE_INVALID", false},
 	{githubDomain.ErrCodeRequired, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},

@@ -265,7 +265,8 @@ func TestUpdate_KeepsDeclarativeSpec(t *testing.T) {
 	require.NoError(t, s.Update(context.Background(), repo.w.ID.String(), domain.UpdateWorkloadRequest{Image: "ghcr.io/sunupay/api:1.1"}))
 	in := dist.args[0].(workflows.DeployWorkloadInput)
 	assert.Equal(t, "ghcr.io/sunupay/api:1.1", in.Image)
-	assert.Equal(t, "LoadBalancer", in.ServiceType)
+	// Spec ancienne en LoadBalancer : redéployée en ClusterIP (ADR 0027).
+	assert.Equal(t, "ClusterIP", in.ServiceType)
 	assert.Equal(t, "/var/lib/app", in.MountPath)
 	assert.Equal(t, "/healthz", in.HealthPath)
 	assert.Equal(t, "/ready", in.ReadinessPath)
