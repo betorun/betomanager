@@ -85,8 +85,12 @@ func (s *WorkloadService) portsResponse(ctx context.Context, w *domain.Workload,
 	if err != nil {
 		return nil, err
 	}
+	enabled, err := s.Ports.OrgEnabled(ctx, w.ProjectID)
+	if err != nil {
+		return nil, err
+	}
 	host := s.portsHost(ctx, w.ProjectID)
-	out := &domain.PublicPortsResponse{Ports: make([]domain.PublicPortView, 0, len(ports)), Host: host,
+	out := &domain.PublicPortsResponse{Ports: make([]domain.PublicPortView, 0, len(ports)), Host: host, Enabled: enabled,
 		MaxPerWorkload: domain.MaxPublicPortsPerWorkload, ProjectMax: max, ProjectUsed: used}
 	for _, p := range ports {
 		out.Ports = append(out.Ports, domain.PublicPortView{Protocol: p.Protocol, ContainerPort: p.ContainerPort,

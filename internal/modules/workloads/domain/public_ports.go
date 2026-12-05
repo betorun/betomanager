@@ -73,6 +73,8 @@ type PublicPortsResponse struct {
 	Ports []PublicPortView `json:"ports"`
 	// Host : hôte des adresses (ports.<domaine>).
 	Host string `json:"host"`
+	// Enabled : l'organisation est autorisée par l'équipe (sinon : sur demande).
+	Enabled bool `json:"enabled"`
 	// MaxPerWorkload, ProjectMax, ProjectUsed : plafonds et usage du projet.
 	MaxPerWorkload int `json:"max_per_workload"`
 	ProjectMax     int `json:"project_max"`
