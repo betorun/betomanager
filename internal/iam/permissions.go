@@ -48,6 +48,8 @@ const (
 	WorkloadMetrics         Permission = "workloads.metrics.read"
 	WorkloadDomainsList     Permission = "workloads.domains.list"
 	WorkloadDomainsUpdate   Permission = "workloads.domains.update"
+	WorkloadPortsList       Permission = "workloads.ports.list"
+	WorkloadPortsUpdate     Permission = "workloads.ports.update"
 	WorkloadVariablesList   Permission = "workloads.variables.list"
 	WorkloadVariablesUpdate Permission = "workloads.variables.update"
 	BuildsList              Permission = "workloads.builds.list"
@@ -278,6 +280,8 @@ var catalog = map[Permission]PermissionInfo{
 	WorkloadLogsRead:        {Title: "Lire les logs d'un conteneur", CustomRoles: true},
 	WorkloadDomainsList:     {Title: "Voir les domaines d'un conteneur", CustomRoles: true},
 	WorkloadDomainsUpdate:   {Title: "Modifier les domaines d'un conteneur", CustomRoles: true},
+	WorkloadPortsList:       {Title: "Voir les ports publics TCP et UDP d'un conteneur", CustomRoles: true},
+	WorkloadPortsUpdate:     {Title: "Publier ou retirer des ports TCP et UDP d'un conteneur (ouverts à Internet)", CustomRoles: true},
 	WorkloadVariablesList:   {Title: "Voir les variables d'un conteneur (jamais la valeur des secrets)", CustomRoles: true},
 	WorkloadVariablesUpdate: {Title: "Modifier les variables et les secrets d'un conteneur", CustomRoles: true},
 	BuildsList:              {Title: "Lister les builds", CustomRoles: true},

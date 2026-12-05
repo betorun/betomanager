@@ -1,6 +1,7 @@
 package workloads
 
 import (
+	"github.com/thekrauss/kubemanager/internal/audit"
 	"github.com/thekrauss/kubemanager/internal/core/ginhttp"
 	"github.com/thekrauss/kubemanager/internal/core/httpheader"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
@@ -23,6 +24,10 @@ type IWorkloadController interface {
 	UpdateWorkload(c *gin.Context, in *UpdateWorkloadParams) error
 	ListVariables(c *gin.Context, in *WorkloadIDRequest) (*domain.VariablesResponse, error)
 	ListDomains(c *gin.Context, in *WorkloadIDRequest) ([]domain.DomainResponse, error)
+	ListPublicPorts(c *gin.Context, in *WorkloadIDRequest) (*domain.PublicPortsResponse, error)
+	SetPublicPorts(c *gin.Context, in *SetPublicPortsParams) (*domain.PublicPortsResponse, error)
+	SetOrganizationPublicPorts(c *gin.Context, in *SetOrganizationPublicPortsRequest) (*OrganizationPublicPortsResponse, error)
+	SetProjectMaxPublicPorts(c *gin.Context, in *SetProjectMaxPublicPortsRequest) (*ProjectMaxPublicPortsResponse, error)
 	AddDomain(c *gin.Context, in *AddDomainParams) (*domain.DomainResponse, error)
 	VerifyDomain(c *gin.Context, in *DomainPath) (*domain.DomainResponse, error)
 	RemoveDomain(c *gin.Context, in *DomainPath) error
@@ -82,6 +87,12 @@ type PatchVariablesParams struct {
 type AddDomainParams struct {
 	ID string `path:"id" binding:"required"`
 	domain.AddDomainRequest
+}
+
+// SetPublicPortsParams : corps embarqué.
+type SetPublicPortsParams struct {
+	ID string `path:"id" binding:"required"`
+	domain.SetPublicPortsRequest
 }
 
 // DomainPath : un domaine d'un conteneur.
@@ -190,6 +201,81 @@ func (h *WorkloadController) ListDomains(c *gin.Context, in *WorkloadIDRequest) 
 		return nil, err
 	}
 	return h.WorkloadService.ListDomains(c.Request.Context(), id)
+}
+
+// ListPublicPorts : ports TCP et UDP publiés (ADR 0027).
+func (h *WorkloadController) ListPublicPorts(c *gin.Context, in *WorkloadIDRequest) (*domain.PublicPortsResponse, error) {
+	id, err := parseWorkload(in.ID)
+	if err != nil {
+		return nil, err
+	}
+	return h.WorkloadService.ListPublicPorts(c.Request.Context(), id)
+}
+
+// SetPublicPorts : remplace la liste des ports publiés. Un conteneur porteur
+// d'un service ou d'une application ne publie rien (page Services).
+func (h *WorkloadController) SetPublicPorts(c *gin.Context, in *SetPublicPortsParams) (*domain.PublicPortsResponse, error) {
+	id, err := parseWorkload(in.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.ensureNotManaged(c, id); err != nil {
+		return nil, err
+	}
+	caller, _ := security.PrincipalFromContext(c)
+	return h.WorkloadService.SetPublicPorts(c.Request.Context(), id, in.SetPublicPortsRequest, string(caller))
+}
+
+// SetOrganizationPublicPortsRequest : autorisation d'une organisation (équipe).
+type SetOrganizationPublicPortsRequest struct {
+	OrganizationID string `path:"id" binding:"required" description:"ID de l'organisation"`
+	Enabled        *bool  `json:"enabled" binding:"required" description:"true : l'organisation peut publier des ports ; false : toutes ses publications sont coupées"`
+	Reason         string `json:"reason" binding:"required,min=3,max=500" description:"Motif (demande du client, abus…), noté au journal"`
+}
+
+// OrganizationPublicPortsResponse : résultat du geste.
+type OrganizationPublicPortsResponse struct {
+	Enabled bool `json:"enabled"`
+	// CutWorkloads : conteneurs dont les ports ont été coupés.
+	CutWorkloads int `json:"cut_workloads"`
+}
+
+// SetOrganizationPublicPorts : réservé à l'équipe (garde de la route).
+func (h *WorkloadController) SetOrganizationPublicPorts(c *gin.Context, in *SetOrganizationPublicPortsRequest) (*OrganizationPublicPortsResponse, error) {
+	org, err := uuid.Parse(in.OrganizationID)
+	if err != nil {
+		return nil, betoerrors.New(betoerrors.CodeInvalidInput, "invalid organization id")
+	}
+	audit.Annotate(c.Request.Context(), "reason", in.Reason)
+	caller, _ := security.PrincipalFromContext(c)
+	cut, err := h.WorkloadService.SetOrganizationPublicPorts(c.Request.Context(), org, *in.Enabled, string(caller))
+	if err != nil {
+		return nil, err
+	}
+	return &OrganizationPublicPortsResponse{Enabled: *in.Enabled, CutWorkloads: cut}, nil
+}
+
+// SetProjectMaxPublicPortsRequest : plafond d'un projet (équipe).
+type SetProjectMaxPublicPortsRequest struct {
+	ProjectID      string `path:"id" binding:"required" description:"ID du projet"`
+	MaxPublicPorts *int   `json:"max_public_ports" binding:"required,min=0,max=100" description:"Nombre maximal de ports publiés du projet, de 0 à 100 (abaisser ne coupe rien)"`
+}
+
+// ProjectMaxPublicPortsResponse : plafond enregistré.
+type ProjectMaxPublicPortsResponse struct {
+	MaxPublicPorts int `json:"max_public_ports"`
+}
+
+// SetProjectMaxPublicPorts : réservé à l'équipe (garde de la route).
+func (h *WorkloadController) SetProjectMaxPublicPorts(c *gin.Context, in *SetProjectMaxPublicPortsRequest) (*ProjectMaxPublicPortsResponse, error) {
+	id, err := uuid.Parse(in.ProjectID)
+	if err != nil {
+		return nil, betoerrors.New(betoerrors.CodeInvalidInput, "invalid project id")
+	}
+	if err := h.WorkloadService.SetProjectMaxPublicPorts(c.Request.Context(), id, *in.MaxPublicPorts); err != nil {
+		return nil, err
+	}
+	return &ProjectMaxPublicPortsResponse{MaxPublicPorts: *in.MaxPublicPorts}, nil
 }
 
 // AddDomain : nouvelle demande, sans effet sur le routage.

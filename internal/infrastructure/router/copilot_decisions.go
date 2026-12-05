@@ -207,6 +207,8 @@ var copilotDecisions = map[string]copilotDecision{
 	"GET /workloads/:id/disk":                 asTool(CopilotTool{Name: "get_workload_disk_options"}),
 	"DELETE /workloads/:id":                   asStrong("delete_workload", "get_workload", true, "The container, its domains and its disk data are deleted."),
 	"DELETE /workloads/:id/domains/:domainID": asStrong("remove_workload_domain", "get_workload", false),
+	// Ouvrir un port à tout Internet : geste de la personne, avec l'avertissement de la console.
+	"PUT /workloads/:id/public-ports": asGuide("/workloads", "publier un port TCP ou UDP se fait sur la fiche du conteneur, onglet Réseau : il est ouvert à tout Internet"),
 
 	// ── GitHub ─────────────────────────────────────────────────────────
 	"PUT /workloads/:id/github":         asTool(CopilotTool{Name: "link_workload_github", Write: true, Risk: tools.RiskLow}),
