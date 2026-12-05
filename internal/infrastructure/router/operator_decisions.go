@@ -145,6 +145,8 @@ var operatorDecisions = map[string]operatorDecision{
 	"PATCH /admin/projects/:id/limits":                   opStrong("set_project_limits", ""),
 	"PATCH /admin/projects/:id/max-addons":               opStrong("set_project_max_addons", ""),
 	"PATCH /admin/organizations/:id/limits":              opStrong("set_organization_limits", "get_organization_account"),
+	"PATCH /admin/organizations/:id/public-ports":        opStrong("set_organization_public_ports", "get_organization_account"),
+	"PATCH /admin/projects/:id/max-public-ports":         opStrong("set_project_max_public_ports", ""),
 
 	// ── VPS ────────────────────────────────────────────────────────────
 	"GET /admin/compute/offers":                          opTool("list_vps_offers"),

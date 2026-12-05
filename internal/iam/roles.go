@@ -32,7 +32,7 @@ var (
 	viewerPerms = []Permission{
 		OrganizationsGet, OrganizationsGetIamPolicy,
 		ProjectsGet, ProjectsList, ProjectsGetIamPolicy,
-		WorkloadsList, WorkloadsGet, WorkloadLogsRead, WorkloadMetrics, WorkloadVariablesList, WorkloadDomainsList, BuildsList, BuildsGet,
+		WorkloadsList, WorkloadsGet, WorkloadLogsRead, WorkloadMetrics, WorkloadVariablesList, WorkloadDomainsList, WorkloadPortsList, BuildsList, BuildsGet,
 		SitesList, SitesGet, SiteDeploymentsList, SiteDomainsList,
 		DatabasesList, DatabasesGet,
 		StorageBucketsList, StorageBucketsGet, StorageObjectsList,
@@ -51,7 +51,7 @@ var (
 	// cycle de vie, sans suppression) pour qu'aucune migration n'élargisse un droit.
 	developerPerms = concat(viewerPerms, []Permission{
 		WorkloadsCreate, WorkloadsUpdate, WorkloadsStart, WorkloadsStop,
-		WorkloadsRestart, WorkloadsRollback, WorkloadVariablesUpdate, WorkloadDomainsUpdate, BuildsCreate, BuildsCancel,
+		WorkloadsRestart, WorkloadsRollback, WorkloadVariablesUpdate, WorkloadDomainsUpdate, WorkloadPortsUpdate, BuildsCreate, BuildsCancel,
 		RegistriesList,
 		DatabasesConnect, AddonsConnect,
 		// Lire et envoyer des fichiers, comme une application le ferait.
@@ -112,7 +112,7 @@ var (
 	// fichiers, accès, facturation). Aucune permission sensible.
 	assistantPerms = []Permission{
 		OrganizationsGet, ProjectsGet, ProjectsList,
-		WorkloadsList, WorkloadsGet, WorkloadLogsRead, WorkloadMetrics, BuildsList, BuildsGet, WorkloadDomainsList,
+		WorkloadsList, WorkloadsGet, WorkloadLogsRead, WorkloadMetrics, BuildsList, BuildsGet, WorkloadDomainsList, WorkloadPortsList,
 		WorkloadsRestart, WorkloadsRollback, WorkloadsStart, WorkloadsStop,
 		SitesList, SitesGet, SiteDeploymentsList, SiteDomainsList, SiteDeploymentsActive,
 		DatabasesList, DatabasesGet, DatabasesStop,
@@ -140,11 +140,11 @@ var predefinedRoles = []Role{
 		Description: "Déploie et opère les conteneurs du projet.",
 		Permissions: []Permission{ProjectsGet, WorkloadsList, WorkloadsGet, WorkloadsCreate, WorkloadsUpdate,
 			WorkloadsStart, WorkloadsStop, WorkloadsRestart, WorkloadsRollback, WorkloadLogsRead, WorkloadMetrics,
-			WorkloadVariablesList, WorkloadVariablesUpdate, WorkloadDomainsList, WorkloadDomainsUpdate, BuildsList, BuildsGet, BuildsCreate, BuildsCancel, RegistriesList, ServiceAccountsActAs,
+			WorkloadVariablesList, WorkloadVariablesUpdate, WorkloadDomainsList, WorkloadPortsList, WorkloadDomainsUpdate, WorkloadPortsUpdate, BuildsList, BuildsGet, BuildsCreate, BuildsCancel, RegistriesList, ServiceAccountsActAs,
 			WorkloadsGitHubRead}},
 	{Name: "roles/workloads.viewer", Title: "Lecteur conteneurs",
 		Description: "Consulte les conteneurs, leurs logs et leurs métriques.",
-		Permissions: []Permission{ProjectsGet, WorkloadsList, WorkloadsGet, WorkloadLogsRead, WorkloadMetrics, WorkloadVariablesList, WorkloadDomainsList, BuildsList, BuildsGet}},
+		Permissions: []Permission{ProjectsGet, WorkloadsList, WorkloadsGet, WorkloadLogsRead, WorkloadMetrics, WorkloadVariablesList, WorkloadDomainsList, WorkloadPortsList, BuildsList, BuildsGet}},
 	{Name: "roles/sites.admin", Title: "Administrateur sites",
 		Description: "Gère entièrement les sites statiques et leurs domaines.",
 		Permissions: []Permission{ProjectsGet, SitesList, SitesGet, SitesCreate, SitesUpdate, SitesDelete,

@@ -813,6 +813,10 @@ type KubernetesConfig struct {
 	DomainDNSServer string `mapstructure:"domain_dns_server"`
 	// CustomDomainInsecure : pas de certificat pour les domaines (développement).
 	CustomDomainInsecure bool `mapstructure:"custom_domain_insecure"`
+	// PublicPortsEnabled : ports publics TCP et UDP des conteneurs (ADR 0027).
+	// Faux tant que la plage 31000-32767 n'est pas ouverte vers le serveur du
+	// cluster (pare-feu de la machine et de l'hébergeur).
+	PublicPortsEnabled bool `mapstructure:"public_ports_enabled"`
 
 	KubeConfigPath string `mapstructure:"kubeconfig_path"`
 	// ClusterID : identifiant (celui de son watcher) du cluster où tournent

@@ -64,6 +64,12 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("ajouter un service mysql")
 	assert.Contains(t, out, "create_addon")
 
+	// Ports publics TCP et UDP (ADR 0027) : lecture par outil, publication
+	// par la personne sur la fiche du conteneur (ouverte à Internet).
+	out = find("ouvrir un port udp pour mon serveur de jeu")
+	assert.Contains(t, out, "list_workload_public_ports")
+	assert.Contains(t, out, "/workloads")
+
 	out = find("reseau ip de sortie")
 	assert.Contains(t, out, "request_egress_ip")
 	assert.Contains(t, out, "/network")

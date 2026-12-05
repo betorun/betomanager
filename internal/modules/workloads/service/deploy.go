@@ -89,6 +89,11 @@ type WorkloadService struct {
 	// Clusters : réglages du cluster de chaque projet (ingress, point
 	// d'entrée, stockage) ; nil : ceux de la configuration.
 	Clusters k8sprovider.SettingsResolver
+	// Ports, PortsCfg, PortsGate : ports publics TCP et UDP (ADR 0027 ; nil :
+	// indisponibles).
+	Ports     repository.PortStore
+	PortsCfg  *PortSettings
+	PortsGate PortsGate
 }
 
 // RegistrySettings : registre d'images de la plateforme.
