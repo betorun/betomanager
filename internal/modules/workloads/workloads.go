@@ -4,6 +4,7 @@ import (
 	"github.com/thekrauss/kubemanager/internal/audit"
 	"github.com/thekrauss/kubemanager/internal/core/ginhttp"
 	"github.com/thekrauss/kubemanager/internal/core/httpheader"
+	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
 	"net/http"
 
@@ -315,7 +316,18 @@ func (h *WorkloadController) CutPublicPort(c *gin.Context, in *CutPublicPortRequ
 	}
 	audit.Annotate(c.Request.Context(), "reason", in.Reason)
 	caller, _ := security.PrincipalFromContext(c)
-	return h.WorkloadService.CutPublicPort(c.Request.Context(), id, string(caller))
+	cut, err := h.WorkloadService.CutPublicPort(c.Request.Context(), id, string(caller))
+	if err != nil {
+		return nil, err
+	}
+	// Entrée rattachée au conteneur du client : visible dans son journal,
+	// comme tout accès de l'équipe, avec le motif.
+	if cut.ProjectID != nil && cut.WorkloadID != nil {
+		security.RecordAudit(c, iam.NetworkPublicPortsCut, iam.ProjectName(*cut.ProjectID).Child("workloads", *cut.WorkloadID), *cut.ProjectID)
+		audit.Annotate(c.Request.Context(), "staff_access", true)
+		audit.Annotate(c.Request.Context(), "justification", in.Reason)
+	}
+	return cut, nil
 }
 
 // OrganizationIDRequest : organisation dans le chemin.
