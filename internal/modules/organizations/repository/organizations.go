@@ -1,6 +1,7 @@
 // Package organizations : racine de la hiérarchie de ressources
 // (docs/architecture/iam.md §3). Chaque utilisateur a une organisation
-// personnelle, créée à la première occasion (inscription, premier projet).
+// personnelle, créée à la première occasion (premier projet, ou amorçage
+// du compte par une application sans projet comme le réseau privé).
 package repository
 
 import (
@@ -58,14 +59,26 @@ func EnsurePersonal(ctx context.Context, db *gorm.DB, userID uuid.UUID, displayN
 }
 
 // HasPersonal : l'utilisateur a-t-il déjà une organisation personnelle ? Elle
-// naît avec son premier projet et survit à sa suppression : son absence veut
-// dire « n'a jamais eu de projet » (préparation silencieuse du compte).
+// naît avec son premier projet, ou à l'amorçage par le réseau privé (ADR 0004
+// de Bisonet), et survit à la suppression des projets : son absence veut dire
+// « n'a jamais rien préparé » (préparation silencieuse du compte par la
+// console). Présente sans projet : la console propose de créer le premier.
 func HasPersonal(ctx context.Context, db *gorm.DB, userID uuid.UUID) (bool, error) {
 	_, err := findPersonal(ctx, db, userID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// PersonalID : organisation personnelle de l'utilisateur ; uuid.Nil s'il
+// n'en a pas.
+func PersonalID(ctx context.Context, db *gorm.DB, userID uuid.UUID) (uuid.UUID, error) {
+	id, err := findPersonal(ctx, db, userID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return uuid.Nil, nil
+	}
+	return id, err
 }
 
 func findPersonal(ctx context.Context, db *gorm.DB, userID uuid.UUID) (uuid.UUID, error) {

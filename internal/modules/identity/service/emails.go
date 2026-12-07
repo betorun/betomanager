@@ -137,10 +137,10 @@ var emailCopies = map[emailKind]map[i18n.Locale]emailCopy{
 	},
 	emailAccountExists: {
 		i18n.FR: {Subject: "Vous avez déjà un compte Bisorun", Title: "Vous avez déjà un compte",
-			Intro:  "Bonjour, quelqu'un (vous, sans doute) a tenté de créer un compte Bisorun avec cette adresse, qui en a déjà un.",
+			Intro:  "Bonjour, quelqu'un (vous, sans doute) a tenté de créer un compte Bisorun avec cette adresse, qui en a déjà un. C'est le même compte pour tous les services Bisorun (cloud et réseau privé) : connectez-vous avec vos identifiants habituels.",
 			Button: "Me connecter", Outro: "Mot de passe oublié ? Réinitialisez-le depuis la page de connexion. Si ce n'était pas vous, ignorez cet email."},
 		i18n.EN: {Subject: "You already have a Bisorun account", Title: "You already have an account",
-			Intro:  "Hello, someone (probably you) tried to create a Bisorun account with this address, which already has one.",
+			Intro:  "Hello, someone (probably you) tried to create a Bisorun account with this address, which already has one. It is the same account for every Bisorun service (cloud and private network): sign in with your usual credentials.",
 			Button: "Sign in", Outro: "Forgot your password? Reset it from the sign-in page. If this wasn't you, ignore this email."},
 	},
 	emailPasswordChanged: {

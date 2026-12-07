@@ -148,6 +148,15 @@ en HTTPS et `default_app` doit exister.
   `signup_app` (déclaré par `scripts/keycloak/bootstrap_platform.sh`), puis
   `users.signup_app` à la création du profil local (`""` : compte plus
   ancien).
+- Amorçage : `POST /identity/bootstrap` avec `app` hors console (`mesh`)
+  prépare le profil et l'organisation personnelle **sans projet** (un
+  compte, pas un espace cloud). `GET /identity/bootstrap/status` renvoie
+  `signup_app` et `organization_id` : un compte venu du réseau privé a son
+  organisation mais pas de projet, donc `never_bootstrapped` est faux et la
+  console ouvre le formulaire du premier projet (à présenter comme « Créer
+  votre premier projet cloud ») au lieu de le créer en silence.
+- L'e-mail « Vous avez déjà un compte » précise que le compte vaut pour
+  tous les services Bisorun.
 - Restent vers la console : e-mails de sécurité (nouvel appareil, double
   authentification, passkeys, compte lié), changement de mot de passe
   depuis une session, CLI et application mobile.

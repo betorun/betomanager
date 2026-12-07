@@ -108,6 +108,7 @@ func (a *App) initDomainLayers() error {
 			HasOrganization: func(ctx context.Context, userID uuid.UUID) (bool, error) {
 				return orgRepo.HasPersonal(ctx, a.DB, userID)
 			},
+			Organizations: personalOrganizations{db: a.DB},
 		}
 		if err := a.authDeps(&deps); err != nil {
 			return err

@@ -26,6 +26,10 @@ type BootstrapRequest struct {
 	Country            string `json:"country,omitempty"`
 	ProjectName        string `json:"project_name,omitempty"`
 	ProjectDescription string `json:"project_description,omitempty"`
+	// App : application qui prépare le compte (ADR 0004 de Bisonet). Hors
+	// console (mesh…), seule l'organisation personnelle est préparée, sans
+	// projet : le premier projet se crée au premier passage dans la console.
+	App string `json:"app,omitempty" description:"Application web qui prépare le compte : console (défaut, profil et projet initial) ou une autre application de frontend.apps (mesh : profil et organisation, sans projet). Une valeur inconnue est refusée"`
 }
 
 type ProjectDTO struct {
@@ -53,6 +57,8 @@ type BootstrapResponse struct {
 	Role             string      `json:"role"`
 	MembershipStatus string      `json:"membership_status"`
 	Project          *ProjectDTO `json:"project,omitempty"`
+	// OrganizationID : organisation personnelle (préparée sans projet hors console).
+	OrganizationID string `json:"organization_id,omitempty"`
 }
 
 type BootstrapStatusResponse struct {
@@ -73,6 +79,12 @@ type BootstrapStatusResponse struct {
 	MembershipStatus string      `json:"membership_status,omitempty"`
 	ProjectID        *string     `json:"project_id,omitempty"`
 	Project          *ProjectDTO `json:"project,omitempty"`
+	// SignupApp : application web de l'inscription (« mesh » : la console
+	// présente un accueil adapté, ADR 0004 de Bisonet) ; vide : compte ancien.
+	SignupApp string `json:"signup_app,omitempty"`
+	// OrganizationID : organisation personnelle, si elle existe (le réseau
+	// privé n'a besoin que d'elle).
+	OrganizationID string `json:"organization_id,omitempty"`
 }
 
 // ── Login / Logout / Refresh ──────────────────────────────────────────────

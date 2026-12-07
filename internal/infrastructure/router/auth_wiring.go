@@ -1,17 +1,22 @@
 package router
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"net"
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
 	"github.com/thekrauss/kubemanager/internal/auth"
 	"github.com/thekrauss/kubemanager/internal/auth/social"
 	"github.com/thekrauss/kubemanager/internal/auth/sso"
 	"github.com/thekrauss/kubemanager/internal/core/configs"
 	identitySvc "github.com/thekrauss/kubemanager/internal/modules/identity/service"
+	orgRepo "github.com/thekrauss/kubemanager/internal/modules/organizations/repository"
 )
 
 // authDeps : authentification gérée par betorun (docs/architecture/auth.md).
@@ -104,4 +109,16 @@ func ssoRedirectURIs(apps map[string]identitySvc.FrontendApp, consoleURL string)
 		}
 	}
 	return out
+}
+
+// personalOrganizations : organisation personnelle pour le service
+// d'identité (amorçage sans projet, ADR 0004 de Bisonet).
+type personalOrganizations struct{ db *gorm.DB }
+
+func (o personalOrganizations) PersonalID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
+	return orgRepo.PersonalID(ctx, o.db, userID)
+}
+
+func (o personalOrganizations) EnsurePersonal(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
+	return orgRepo.EnsurePersonal(ctx, o.db, userID, "")
 }

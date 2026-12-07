@@ -58,7 +58,8 @@ func (s *service) resolveApp(name string) (string, error) {
 	if name == "" {
 		name = s.defaultApp
 	}
-	if _, ok := s.apps[name]; !ok {
+	// La console est toujours connue, même sans adresse (amorçage, CLI).
+	if _, ok := s.apps[name]; !ok && name != AppConsole {
 		return "", fmt.Errorf("%w: %q", ErrUnknownApp, name)
 	}
 	return name, nil

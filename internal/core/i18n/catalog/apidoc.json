@@ -736,6 +736,10 @@
   "en": "Close a session"
  },
  {
+  "fr": "Application web qui prépare le compte : console (défaut, profil et projet initial) ou une autre application de frontend.apps (mesh : profil et organisation, sans projet). Une valeur inconnue est refusée",
+  "en": "Web app preparing the account: console (default, profile and first project) or another app from frontend.apps (mesh: profile and organization, no project). An unknown value is rejected"
+ },
+ {
   "fr": "Fournisseurs de connexion configurés (Google, GitHub)",
   "en": "List the configured sign-in providers (Google, GitHub)"
  },

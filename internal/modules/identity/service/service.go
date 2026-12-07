@@ -184,6 +184,17 @@ type Deps struct {
 	// HasOrganization : l'utilisateur a-t-il déjà son organisation personnelle
 	// (donc déjà eu un projet) ? nil : seule l'absence de profil local compte.
 	HasOrganization func(ctx context.Context, userID uuid.UUID) (bool, error)
+	// Organizations : organisation personnelle, lue et préparée (amorçage sans
+	// projet, ADR 0004 de Bisonet). nil : amorçage hors console indisponible.
+	Organizations Organizations
+}
+
+// Organizations : organisation personnelle d'un utilisateur.
+type Organizations interface {
+	// PersonalID : uuid.Nil s'il n'en a pas.
+	PersonalID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)
+	// EnsurePersonal : créée au besoin (idempotent).
+	EnsurePersonal(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)
 }
 
 type service struct {
@@ -212,6 +223,7 @@ type service struct {
 	sso               *sso.Store
 	spawner           background.Spawner
 	hasOrganization   func(ctx context.Context, userID uuid.UUID) (bool, error)
+	organizations     Organizations
 }
 
 func NewService(deps Deps) Service {
@@ -241,6 +253,7 @@ func NewService(deps Deps) Service {
 		sso:               deps.SSO,
 		spawner:           deps.Spawner,
 		hasOrganization:   deps.HasOrganization,
+		organizations:     deps.Organizations,
 	}
 }
 
@@ -251,6 +264,13 @@ func (s *service) Bootstrap(ctx context.Context, principal BootstrapPrincipal, r
 	keycloakUserID := strings.TrimSpace(principal.KeycloakUserID)
 	if keycloakUserID == "" {
 		return nil, ErrBootstrapInputInvalid
+	}
+	app, err := s.resolveApp(req.App)
+	if err != nil {
+		return nil, err
+	}
+	if app != AppConsole && s.organizations == nil {
+		return nil, ErrIdentityServiceUnavailable
 	}
 	keycloakUser, err := s.keycloak.GetUserByID(ctx, keycloakUserID)
 	if err != nil {
@@ -288,6 +308,19 @@ func (s *service) Bootstrap(ctx context.Context, principal BootstrapPrincipal, r
 			return nil, err
 		}
 		created = created || mutated
+	}
+	if app != AppConsole {
+		// Réseau privé (ADR 0004 de Bisonet) : profil et organisation, sans
+		// projet ; le premier projet se crée au premier passage dans la console.
+		org, err := s.organizations.EnsurePersonal(ctx, user.ID)
+		if err != nil {
+			return nil, err
+		}
+		return &identitytypes.BootstrapResponse{
+			Created: created, InternalUserID: user.ID.String(), KeycloakUserID: keycloakUserID,
+			Email: user.Email, FullName: user.FullName, PhoneNumber: derefString(user.PhoneNumber),
+			Country: strings.TrimSpace(user.Country), OrganizationID: org.String(),
+		}, nil
 	}
 	member, project, memberCreated, err := s.ensureProject(ctx, user, req, now)
 	if err != nil {
@@ -340,6 +373,16 @@ func (s *service) BootstrapStatus(ctx context.Context, principal BootstrapPrinci
 	status.PhoneNumber = firstNonEmpty(derefString(user.PhoneNumber), status.PhoneNumber)
 	// CHAR(2) : un pays vide revient complété d'espaces.
 	status.Country = strings.TrimSpace(user.Country)
+	status.SignupApp = user.SignupApp
+	if s.organizations != nil {
+		org, err := s.organizations.PersonalID(ctx, user.ID)
+		if err != nil {
+			return nil, err
+		}
+		if org != uuid.Nil {
+			status.OrganizationID = org.String()
+		}
+	}
 	status.Role = user.Role.String()
 	member, err := s.projectMembers.FindFirstActiveByUser(ctx, user.ID)
 	if err != nil {
