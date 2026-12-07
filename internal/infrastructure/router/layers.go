@@ -98,6 +98,8 @@ func (a *App) initDomainLayers() error {
 			ProjectMembers:    a.Repos.Auth,
 			OIDCClientID:      a.Config.Keycloak.ClientID,
 			FrontendBaseURL:   a.Config.Frontend.BaseURL,
+			Apps:              frontendApps(a.Config.Frontend),
+			DefaultApp:        a.Config.Frontend.DefaultAppName(),
 			PlatformURL:       a.Config.Frontend.PlatformURL,
 			MobileRedirects:   a.Config.Frontend.MobileRedirectURIs,
 			SocialRedirectURI: a.Config.Keycloak.SocialRedirectURI,

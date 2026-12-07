@@ -16,8 +16,10 @@ import (
 )
 
 // Connexion avec Google ou GitHub (docs/architecture/auth.md §8) : betorun
-// parle directement au fournisseur ; la page de retour est celle de la
-// console (/auth/callback/<fournisseur>).
+// parle directement au fournisseur ; la page de retour est celle de
+// l'application d'où part la demande (/auth/callback/<fournisseur>, console
+// par défaut ; ADR 0004 de Bisonet). Chaque adresse de retour est à déclarer
+// chez le fournisseur.
 
 const (
 	pageSocialCallback = "/auth/callback/"
@@ -34,6 +36,9 @@ type socialState struct {
 	Verifier string `json:"verifier"`
 	Nonce    string `json:"nonce"`
 	Client   string `json:"client,omitempty"`
+	// App : application dont la page de retour reçoit le fournisseur
+	// ("" : état d'avant les applications, console).
+	App string `json:"app,omitempty"`
 }
 
 func (s *service) provider(name string) (social.Provider, error) {
@@ -47,8 +52,8 @@ func (s *service) provider(name string) (social.Provider, error) {
 	return p, nil
 }
 
-func (s *service) socialRedirect(provider string) string {
-	return s.consoleLink(pageSocialCallback+provider, "")
+func (s *service) socialRedirect(app, provider string) string {
+	return s.appLink(app, pageSocialCallback+provider, "")
 }
 
 // SocialProviders : fournisseurs configurés (boutons affichés par la console).
@@ -64,9 +69,12 @@ func (s *service) SocialProviders() []string {
 
 // SocialAuthorizeURL : page du fournisseur ; state, PKCE et nonce gardés
 // côté serveur (usage unique, 10 min).
-func (s *service) SocialAuthorizeURL(ctx context.Context, name string) (*identitytypes.URLResponse, error) {
+func (s *service) SocialAuthorizeURL(ctx context.Context, name, app string) (*identitytypes.URLResponse, error) {
 	p, err := s.provider(name)
 	if err != nil {
+		return nil, err
+	}
+	if app, err = s.resolveApp(app); err != nil {
 		return nil, err
 	}
 	state, err := social.NewState()
@@ -81,11 +89,11 @@ func (s *service) SocialAuthorizeURL(ctx context.Context, name string) (*identit
 	if err != nil {
 		return nil, err
 	}
-	raw, _ := json.Marshal(socialState{Provider: name, Verifier: verifier, Nonce: nonce})
+	raw, _ := json.Marshal(socialState{Provider: name, Verifier: verifier, Nonce: nonce, App: app})
 	if err := s.stateStore.SetValue(ctx, "auth:social:"+digest(state), string(raw), socialStateTTL); err != nil {
 		return nil, ErrAuthUnavailable
 	}
-	return &identitytypes.URLResponse{URL: p.AuthCodeURL(state, challenge, nonce, s.socialRedirect(name))}, nil
+	return &identitytypes.URLResponse{URL: p.AuthCodeURL(state, challenge, nonce, s.socialRedirect(app, name))}, nil
 }
 
 // SocialCallback : code du fournisseur contre une session betorun (ou une
@@ -108,7 +116,7 @@ func (s *service) SocialCallback(ctx context.Context, name string, in identityty
 	if err := json.Unmarshal([]byte(raw), &st); err != nil || st.Provider != name {
 		return nil, ErrMFAChallengeExpired
 	}
-	profile, err := p.Exchange(ctx, in.Code, st.Verifier, st.Nonce, s.socialRedirect(name))
+	profile, err := p.Exchange(ctx, in.Code, st.Verifier, st.Nonce, s.socialRedirect(st.App, name))
 	if err != nil {
 		audit.Annotate(ctx, "social", "provider_refused")
 		return nil, err
@@ -116,7 +124,7 @@ func (s *service) SocialCallback(ctx context.Context, name string, in identityty
 	if profile.Email == "" || !profile.EmailVerified {
 		return nil, social.ErrEmailUnverified
 	}
-	userID, subject, err := s.resolveSocialUser(ctx, profile)
+	userID, subject, err := s.resolveSocialUser(ctx, profile, st.App)
 	if err != nil {
 		return nil, err
 	}
@@ -125,8 +133,9 @@ func (s *service) SocialCallback(ctx context.Context, name string, in identityty
 }
 
 // resolveSocialUser : compte lié ; sinon compte existant de même adresse
-// (attestée par le fournisseur) ; sinon nouveau compte.
-func (s *service) resolveSocialUser(ctx context.Context, p *social.Profile) (uuid.UUID, string, error) {
+// (attestée par le fournisseur) ; sinon nouveau compte, inscrit par
+// l'application app.
+func (s *service) resolveSocialUser(ctx context.Context, p *social.Profile, app string) (uuid.UUID, string, error) {
 	if id, err := s.identities.Find(ctx, p.Provider, p.Subject); err != nil {
 		return uuid.Nil, "", err
 	} else if id != uuid.Nil {
@@ -163,7 +172,7 @@ func (s *service) resolveSocialUser(ctx context.Context, p *social.Profile) (uui
 		}
 	case errors.Is(err, keycloakadmin.ErrUserNotFound):
 		kcUser, err = s.keycloak.CreateUser(ctx, keycloakadmin.CreateUserInput{Email: p.Email, FullName: p.Name,
-			Enabled: true, EmailVerified: true, WithoutPassword: true})
+			Enabled: true, EmailVerified: true, WithoutPassword: true, SignupApp: app})
 		if err != nil {
 			return uuid.Nil, "", err
 		}

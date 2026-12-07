@@ -137,6 +137,11 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("mot de passe")
 	assert.Contains(t, out, "/settings")
 
+	// Origines liées des passkeys : fichier technique servi par la console,
+	// jamais proposé comme outil.
+	out = find("passkey sur le reseau prive")
+	assert.NotContains(t, out, "related-origins")
+
 	// Bisonet : le jeton d'inscription est remis à la CLI de la personne, hors
 	// Copilot ; il ne doit jamais être proposé comme outil.
 	out = find("relier mon ordinateur au reseau bisonet")

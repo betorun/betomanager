@@ -77,6 +77,7 @@ var sentinelErrors = []sentinelMapping{
 	{identityKC.ErrUserAlreadyExists, http.StatusConflict, betoerrors.CodeConflict, false},
 	{identityKC.ErrUserNotFound, http.StatusNotFound, betoerrors.CodeNotFound, false},
 	{identitySvc.ErrRegisterInputInvalid, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
+	{identitySvc.ErrUnknownApp, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{identitySvc.ErrBootstrapInputInvalid, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{identitySvc.ErrUnknownProvider, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},
 	{identitySvc.ErrInvalidState, http.StatusBadRequest, betoerrors.CodeInvalidInput, false},

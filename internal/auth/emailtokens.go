@@ -21,6 +21,7 @@ type emailTokenRow struct {
 	Subject   string
 	Email     string
 	Purpose   string
+	App       string
 	ExpiresAt time.Time
 	UsedAt    *time.Time
 	CreatedAt time.Time
@@ -32,6 +33,8 @@ func (emailTokenRow) TableName() string { return "auth_email_tokens" }
 type EmailLink struct {
 	Subject string // identifiant d'annuaire
 	Email   string
+	// App : application web d'où la demande est partie ("" : défaut).
+	App string
 }
 
 // EmailTokens : jetons à usage unique des liens envoyés par email (seule
@@ -51,6 +54,11 @@ func (e *EmailTokens) now() time.Time {
 // Issue : nouveau lien ; les liens précédents de même usage pour ce compte
 // cessent de valoir (seul le dernier email reçu fonctionne).
 func (e *EmailTokens) Issue(ctx context.Context, subject, email, purpose string, ttl time.Duration) (string, error) {
+	return e.IssueFor(ctx, subject, email, purpose, "", ttl)
+}
+
+// IssueFor : comme Issue, pour un lien qui mène à l'application app.
+func (e *EmailTokens) IssueFor(ctx context.Context, subject, email, purpose, app string, ttl time.Duration) (string, error) {
 	tok, err := randomToken()
 	if err != nil {
 		return "", err
@@ -61,7 +69,7 @@ func (e *EmailTokens) Issue(ctx context.Context, subject, email, purpose string,
 			Update("used_at", now).Error; err != nil {
 			return err
 		}
-		return tx.Create(&emailTokenRow{TokenHash: hashToken(tok), Subject: subject, Email: email, Purpose: purpose,
+		return tx.Create(&emailTokenRow{TokenHash: hashToken(tok), Subject: subject, Email: email, Purpose: purpose, App: app,
 			ExpiresAt: now.Add(ttl), CreatedAt: now}).Error
 	})
 	return tok, err
@@ -80,5 +88,5 @@ func (e *EmailTokens) Consume(ctx context.Context, token, purpose string) (*Emai
 	if len(rows) != 1 {
 		return nil, ErrEmailLinkInvalid
 	}
-	return &EmailLink{Subject: rows[0].Subject, Email: rows[0].Email}, nil
+	return &EmailLink{Subject: rows[0].Subject, Email: rows[0].Email, App: rows[0].App}, nil
 }

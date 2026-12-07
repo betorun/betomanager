@@ -371,6 +371,8 @@ ensure_password_policy() {
 #   - phone_number : téléphone saisi ;
 #   - country : pays, relu à la première connexion pour le profil local
 #     (docs/modules/clusters.md, région suggérée).
+#   - signup_app : application web de l'inscription (« mesh » : réseau
+#     privé, ADR 0004 de Bisonet), relue de même pour le profil local.
 # Pas de validateur : le backend contrôle déjà les valeurs, un refus
 # bloquerait l'inscription.
 ensure_user_profile() {
@@ -379,7 +381,7 @@ ensure_user_profile() {
   profile="$(api GET "/admin/realms/${realm}/users/profile")"
   api PUT "/admin/realms/${realm}/users/profile" "$(echo "$profile" | jq '
     .attributes |= map(if (.name == "firstName" or .name == "lastName") then del(.required) else . end)
-    | reduce (["full_name", "Full name"], ["phone_number", "Phone number"], ["country", "Country"]) as [$n, $d] (.;
+    | reduce (["full_name", "Full name"], ["phone_number", "Phone number"], ["country", "Country"], ["signup_app", "Signup application"]) as [$n, $d] (.;
         if any(.attributes[]; .name == $n) then .
         else .attributes += [{name: $n, displayName: $d, multivalued: false,
           permissions: {view: ["admin"], edit: ["admin"]}}] end)')" >/dev/null

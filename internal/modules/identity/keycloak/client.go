@@ -110,7 +110,10 @@ type CreateUserInput struct {
 	PhoneNumber     string
 	// Country : pays donné à l'inscription (code déjà validé), gardé dans
 	// l'annuaire jusqu'à la première connexion qui crée le profil local.
-	Country       string
+	Country string
+	// SignupApp : application web de l'inscription (« console », « mesh »),
+	// gardée de même jusqu'au profil local ; "" : aucune.
+	SignupApp     string
 	Enabled       bool
 	EmailVerified bool
 }
@@ -121,7 +124,9 @@ type UserProfile struct {
 	FullName    string
 	PhoneNumber string
 	// Country : attribut « country » posé à l'inscription ("" : aucun).
-	Country       string
+	Country string
+	// SignupApp : attribut « signup_app » posé à l'inscription ("" : aucun).
+	SignupApp     string
 	AvatarURL     string
 	EmailVerified bool
 	Enabled       bool
@@ -281,6 +286,12 @@ func (c *Client) CreateUser(ctx context.Context, input CreateUserInput) (*UserPr
 		payload.Enabled = false
 	}
 	attributes := buildAttributes(fullName, phoneNumber, strings.ToUpper(strings.TrimSpace(input.Country)))
+	if app := strings.TrimSpace(input.SignupApp); app != "" {
+		if attributes == nil {
+			attributes = map[string][]string{}
+		}
+		attributes["signup_app"] = []string{app}
+	}
 	if len(attributes) > 0 {
 		payload.Attributes = attributes
 	}
@@ -546,6 +557,7 @@ func mapUserProfile(user userRepresentation) *UserProfile {
 		FullName:      fullName,
 		PhoneNumber:   firstAttributeValue(user.Attributes, "phone_number"),
 		Country:       strings.ToUpper(firstAttributeValue(user.Attributes, "country")),
+		SignupApp:     firstAttributeValue(user.Attributes, "signup_app"),
 		AvatarURL:     avatarURL,
 		EmailVerified: user.EmailVerified,
 		Enabled:       user.Enabled,

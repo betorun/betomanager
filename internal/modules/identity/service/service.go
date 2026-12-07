@@ -82,11 +82,14 @@ type Service interface {
 
 	// Connexion Google / GitHub (docs/architecture/auth.md §8).
 	SocialProviders() []string
-	SocialAuthorizeURL(ctx context.Context, provider string) (*identitytypes.URLResponse, error)
+	SocialAuthorizeURL(ctx context.Context, provider, app string) (*identitytypes.URLResponse, error)
 	SocialCallback(ctx context.Context, provider string, in identitytypes.SocialCallbackRequest, cl Client) (*identitytypes.AuthResponse, error)
 	SSOStart(ctx context.Context, in identitytypes.SSOStartRequest, cl Client) (*identitytypes.URLResponse, error)
 	SSOCallback(ctx context.Context, in identitytypes.SSOCallbackRequest, cl Client) (*identitytypes.AuthResponse, error)
 	SSORedirectURI() string
+	// PasskeyRelatedOrigins : origines des applications web autres que la
+	// console, autorisées à utiliser ses passkeys (/.well-known/webauthn).
+	PasskeyRelatedOrigins() []string
 	ListIdentities(ctx context.Context, userID uuid.UUID) ([]auth.LinkedIdentity, error)
 	UnlinkIdentity(ctx context.Context, userID, sessionID uuid.UUID, subject, provider string) error
 
@@ -121,8 +124,8 @@ type Service interface {
 
 	RegisterAccount(ctx context.Context, req identitytypes.RegisterRequest, cl Client) (*identitytypes.RegisterResponse, error)
 	VerifyEmail(ctx context.Context, token string) error
-	ResendVerification(ctx context.Context, email string, cl Client) error
-	RequestPasswordReset(ctx context.Context, email string, cl Client) error
+	ResendVerification(ctx context.Context, email, app string, cl Client) error
+	RequestPasswordReset(ctx context.Context, email, app string, cl Client) error
 	CompletePasswordReset(ctx context.Context, token, password string) error
 	ChangePassword(ctx context.Context, subject string, sessionID uuid.UUID, current, next string) error
 }
@@ -147,6 +150,11 @@ type Deps struct {
 	ProjectMembers  authrepos.AuthRepository
 	OIDCClientID    string
 	FrontendBaseURL string
+	// Apps : applications web (ADR 0004 de Bisonet) ; la console vaut
+	// FrontendBaseURL si elle n'y figure pas. DefaultApp : application d'une
+	// requête qui n'en nomme pas ("" : console).
+	Apps       map[string]FrontendApp
+	DefaultApp string
 	// PlatformURL : console de l'équipe, qui porte la page d'autorisation de
 	// l'application mobile (vide : FrontendBaseURL).
 	PlatformURL string
@@ -185,6 +193,8 @@ type service struct {
 	projectMembers    authrepos.AuthRepository
 	oidcClientID      string
 	frontendBaseURL   string
+	apps              map[string]FrontendApp
+	defaultApp        string
 	platformURL       string
 	mobileRedirects   map[string]bool
 	socialRedirectURI string
@@ -212,6 +222,8 @@ func NewService(deps Deps) Service {
 		projectMembers:    deps.ProjectMembers,
 		oidcClientID:      strings.TrimSpace(deps.OIDCClientID),
 		frontendBaseURL:   strings.TrimSpace(deps.FrontendBaseURL),
+		apps:              newApps(deps.Apps, deps.FrontendBaseURL),
+		defaultApp:        firstNonBlank(strings.ToLower(deps.DefaultApp), AppConsole),
 		platformURL:       strings.TrimSpace(deps.PlatformURL),
 		mobileRedirects:   redirectSet(deps.MobileRedirects),
 		socialRedirectURI: strings.TrimSpace(deps.SocialRedirectURI),
@@ -265,7 +277,7 @@ func (s *service) Bootstrap(ctx context.Context, principal BootstrapPrincipal, r
 	}
 	created := false
 	if user == nil {
-		user, err = s.createBootstrapUser(ctx, keycloakUserID, email, fullName, phoneNumber, countryCode, now)
+		user, err = s.createBootstrapUser(ctx, keycloakUserID, email, fullName, phoneNumber, countryCode, signupApp(keycloakUser.SignupApp), now)
 		if err != nil {
 			return nil, err
 		}
@@ -359,9 +371,9 @@ func (s *service) BootstrapStatus(ctx context.Context, principal BootstrapPrinci
 	return status, nil
 }
 
-func (s *service) createBootstrapUser(ctx context.Context, keycloakUserID, email, fullName, phoneNumber, country string, now time.Time) (*domain.User, error) {
+func (s *service) createBootstrapUser(ctx context.Context, keycloakUserID, email, fullName, phoneNumber, country, app string, now time.Time) (*domain.User, error) {
 	user := &domain.User{ID: uuid.New(), KeycloakUserID: keycloakUserID, Email: email, FullName: fullName,
-		PhoneNumber: optionalString(phoneNumber), Country: country, Role: domain.RoleTypes.User,
+		PhoneNumber: optionalString(phoneNumber), Country: country, SignupApp: app, Role: domain.RoleTypes.User,
 		Status: "active", IsActive: true, IsVerified: true, CreatedAt: now, UpdatedAt: now}
 	if err := s.users.CreateUser(ctx, user); err != nil {
 		return nil, err

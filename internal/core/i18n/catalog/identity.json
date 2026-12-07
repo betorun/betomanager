@@ -24,6 +24,10 @@
   "en": "invalid register payload"
  },
  {
+  "fr": "Application inconnue",
+  "en": "unknown application"
+ },
+ {
   "fr": "Un compte existe déjà avec cette adresse",
   "en": "keycloak user already exists"
  },

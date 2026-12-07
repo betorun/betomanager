@@ -64,6 +64,9 @@ type User struct {
 	PhoneNumber    *string   `gorm:"type:varchar(20)"`
 	// Locale : langue des e-mails envoyés hors requête ("fr", "en", "" : non choisie).
 	Locale string `gorm:"type:varchar(5);not null;default:''"`
+	// SignupApp : application web de l'inscription (« console », « mesh » :
+	// par le réseau privé, ADR 0004 de Bisonet) ; "" : compte plus ancien.
+	SignupApp string `gorm:"type:varchar(32);not null;default:''"`
 
 	Role RoleType `gorm:"type:text;not null;default:'USER'"`
 

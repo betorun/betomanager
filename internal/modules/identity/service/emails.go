@@ -3,9 +3,7 @@ package services
 import (
 	"bytes"
 	"context"
-	"fmt"
 	htmltemplate "html/template"
-	"net/url"
 	"strings"
 	texttemplate "text/template"
 
@@ -14,7 +12,8 @@ import (
 )
 
 // Emails transactionnels de betorun, en français et en anglais (langue de
-// la requête). Les liens mènent aux pages de la console (Next.js).
+// la requête). Les liens mènent aux pages de l'application web d'où la
+// demande est partie (console par défaut, apps.go).
 
 // Pages de la console qui reçoivent les liens.
 const (
@@ -162,27 +161,23 @@ var textLayout = texttemplate.Must(texttemplate.New("text").Parse(`{{.Title}}
 
 {{.Outro}}
 
-— Bisorun
+— {{.Brand}}
 `))
 
 var htmlLayout = htmltemplate.Must(htmltemplate.New("html").Parse(`<!doctype html>
 <html lang="{{.Lang}}"><body style="margin:0;padding:24px;background:#f6f4f2;font-family:'IBM Plex Sans',Arial,sans-serif;color:#1d1a19">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;padding:32px">
-<tr><td style="font-size:20px;font-weight:600;color:#7A1F3D;padding-bottom:16px">Bisorun</td></tr>
+<tr><td style="font-size:20px;font-weight:600;color:#7A1F3D;padding-bottom:16px">{{.Brand}}</td></tr>
 <tr><td style="font-size:18px;font-weight:600;padding-bottom:12px">{{.Title}}</td></tr>
 <tr><td style="font-size:15px;line-height:1.5;padding-bottom:24px">{{.Intro}}</td></tr>
 <tr><td style="padding-bottom:24px"><a href="{{.Link}}" style="display:inline-block;background:#7A1F3D;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:600">{{.Button}}</a></td></tr>
 <tr><td style="font-size:13px;line-height:1.5;color:#6b6461">{{.Outro}}</td></tr>
 </table></td></tr></table></body></html>`))
 
-// renderEmail : email prêt à envoyer, dans la langue de ctx.
-func renderEmail(ctx context.Context, kind emailKind, to, name, link string) (mail.Message, error) {
-	return renderEmailWith(ctx, kind, to, name, link, nil)
-}
-
 // renderEmailWith : vars complète le texte (Device, IP, When, Provider, Email) ;
-// le sujet est rempli lui aussi.
+// le sujet est rempli lui aussi. vars["Brand"] : nom en tête de l'e-mail
+// (application d'origine, ADR 0004 de Bisonet ; défaut : Bisorun).
 func renderEmailWith(ctx context.Context, kind emailKind, to, name, link string, vars map[string]string) (mail.Message, error) {
 	lang := i18n.From(ctx)
 	if lang != i18n.EN {
@@ -203,7 +198,7 @@ func renderEmailWith(ctx context.Context, kind emailKind, to, name, link string,
 	}
 	copy.Subject = subject
 	data := map[string]string{"Lang": string(lang), "Title": copy.Title, "Intro": intro, "Button": copy.Button,
-		"Outro": copy.Outro, "Link": link}
+		"Outro": copy.Outro, "Link": link, "Brand": firstNonBlank(values["Brand"], brandDefault)}
 	var text, html bytes.Buffer
 	if err := textLayout.Execute(&text, data); err != nil {
 		return mail.Message{}, err
@@ -228,11 +223,7 @@ func fill(tpl string, data map[string]string) (string, error) {
 
 // consoleLink : lien vers une page de la console, avec un jeton éventuel.
 func (s *service) consoleLink(page, token string) string {
-	base := strings.TrimRight(s.frontendBaseURL, "/")
-	if token == "" {
-		return base + page
-	}
-	return fmt.Sprintf("%s%s?token=%s", base, page, url.QueryEscape(token))
+	return s.appLink(AppConsole, page, token)
 }
 
 func firstNonBlank(v ...string) string {

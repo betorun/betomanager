@@ -17,8 +17,10 @@ import (
 
 // Connexion d'entreprise (docs/architecture/iam.md §9.2) : l'adresse
 // désigne l'organisation qui a prouvé son domaine ; la personne se connecte
-// chez le fournisseur de l'organisation, puis revient sur la console
-// (/auth/sso/callback).
+// chez le fournisseur de l'organisation, puis revient sur l'application d'où
+// elle est partie (/auth/sso/callback, console par défaut ; ADR 0004 de
+// Bisonet). L'organisation déclare chez son fournisseur l'adresse de retour
+// de chaque application (SSORedirectURIs).
 
 const (
 	pageSSOCallback = "/auth/sso/callback"
@@ -30,6 +32,9 @@ type ssoState struct {
 	Organization uuid.UUID `json:"organization"`
 	Verifier     string    `json:"verifier"`
 	Nonce        string    `json:"nonce"`
+	// App : application dont la page de retour reçoit le fournisseur
+	// ("" : état d'avant les applications, console).
+	App string `json:"app,omitempty"`
 }
 
 func ssoProvider(org uuid.UUID) string { return "sso:" + org.String() }
@@ -44,8 +49,12 @@ func (s *service) ssoReady() error {
 	return nil
 }
 
-// SSORedirectURI : adresse de retour à déclarer chez les fournisseurs.
-func (s *service) SSORedirectURI() string { return s.consoleLink(pageSSOCallback, "") }
+// SSORedirectURI : adresse de retour de la console, à déclarer chez les
+// fournisseurs.
+func (s *service) SSORedirectURI() string { return s.ssoRedirect(AppConsole) }
+
+// ssoRedirect : adresse de retour de l'application app.
+func (s *service) ssoRedirect(app string) string { return s.appLink(app, pageSSOCallback, "") }
 
 // SSOStart : page du fournisseur de l'organisation qui a prouvé le domaine
 // de l'adresse ; state, PKCE et nonce gardés côté serveur (usage unique, 10 min).
@@ -54,6 +63,10 @@ func (s *service) SSOStart(ctx context.Context, in identitytypes.SSOStartRequest
 		return nil, err
 	}
 	if err := s.limit(ctx, "login:ip:"+cl.IP, loginPerIP, loginWindow); err != nil {
+		return nil, err
+	}
+	app, err := s.resolveApp(in.App)
+	if err != nil {
 		return nil, err
 	}
 	email := normalizeEmail(in.Email)
@@ -73,11 +86,11 @@ func (s *service) SSOStart(ctx context.Context, in identitytypes.SSOStartRequest
 	if err != nil {
 		return nil, err
 	}
-	raw, _ := json.Marshal(ssoState{Organization: login.Organization, Verifier: verifier, Nonce: nonce})
+	raw, _ := json.Marshal(ssoState{Organization: login.Organization, Verifier: verifier, Nonce: nonce, App: app})
 	if err := s.stateStore.SetValue(ctx, "auth:sso:"+digest(state), string(raw), socialStateTTL); err != nil {
 		return nil, ErrAuthUnavailable
 	}
-	u, err := s.sso.OIDC.AuthCodeURL(ctx, login.Client, state, challenge, nonce, s.SSORedirectURI(), email)
+	u, err := s.sso.OIDC.AuthCodeURL(ctx, login.Client, state, challenge, nonce, s.ssoRedirect(app), email)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +121,7 @@ func (s *service) SSOCallback(ctx context.Context, in identitytypes.SSOCallbackR
 	if err != nil {
 		return nil, err
 	}
-	id, err := s.sso.OIDC.Exchange(ctx, login.Client, in.Code, st.Verifier, st.Nonce, s.SSORedirectURI())
+	id, err := s.sso.OIDC.Exchange(ctx, login.Client, in.Code, st.Verifier, st.Nonce, s.ssoRedirect(st.App))
 	if err != nil {
 		audit.Annotate(ctx, "sso", "provider_refused")
 		return nil, err
@@ -126,7 +139,7 @@ func (s *service) SSOCallback(ctx context.Context, in identitytypes.SSOCallbackR
 		return nil, sso.ErrEmailDomain
 	}
 	userID, subject, err := s.resolveSocialUser(ctx, &social.Profile{Provider: ssoProvider(st.Organization),
-		Subject: id.Subject, Email: id.Email, EmailVerified: true, Name: id.Name})
+		Subject: id.Subject, Email: id.Email, EmailVerified: true, Name: id.Name}, st.App)
 	if err != nil {
 		return nil, err
 	}

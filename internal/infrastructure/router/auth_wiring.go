@@ -2,7 +2,9 @@ package router
 
 import (
 	"fmt"
+	"maps"
 	"net"
+	"slices"
 	"strings"
 
 	"github.com/thekrauss/kubemanager/internal/auth"
@@ -26,7 +28,11 @@ func (a *App) authDeps(deps *identitySvc.Deps) error {
 	deps.Sessions = &auth.Sessions{DB: a.DB, Minter: a.STS}
 	deps.Factors = &auth.Factors{DB: a.DB, Sealer: sealer, Pepper: []byte(a.Config.IAM.APIKeyPepper)}
 	deps.Factors.Passkeys = &auth.Passkeys{DB: a.DB}
-	if wa, err := auth.NewWebAuthn(deps.FrontendBaseURL, a.Config.Frontend.MobilePasskeyOrigins...); err == nil {
+	// Passkeys : identifiant de partie de confiance = hôte de la console ;
+	// les autres applications web sont des origines liées (ADR 0004 de
+	// Bisonet, /.well-known/webauthn de la console).
+	origins := append(identitySvc.AppOrigins(deps.Apps, deps.FrontendBaseURL), a.Config.Frontend.MobilePasskeyOrigins...)
+	if wa, err := auth.NewWebAuthn(deps.FrontendBaseURL, origins...); err == nil {
 		deps.Factors.Passkeys.WebAuthn = wa
 	} else {
 		a.Logger.Warnw("auth: passkeys disabled (console address missing or invalid)", "error", err)
@@ -42,7 +48,8 @@ func (a *App) authDeps(deps *identitySvc.Deps) error {
 		a.Logger.Warnw("sso: insecure identity providers allowed (http, private addresses) — local development only")
 	}
 	a.SSO = &sso.Store{DB: a.DB, Sealer: sealer, OIDC: sso.NewOIDC(a.Config.SSO.AllowInsecureIssuers),
-		Resolver: net.DefaultResolver, RedirectURI: strings.TrimRight(deps.FrontendBaseURL, "/") + "/auth/sso/callback"}
+		Resolver: net.DefaultResolver, RedirectURI: strings.TrimRight(deps.FrontendBaseURL, "/") + "/auth/sso/callback",
+		RedirectURIs: ssoRedirectURIs(deps.Apps, deps.FrontendBaseURL)}
 	deps.SSO = a.SSO
 
 	sender, err := a.mailSender()
@@ -69,6 +76,32 @@ func socialProviders(cfg configs.SocialConfig) map[string]social.Provider {
 	}
 	if cfg.GitHub.ClientID != "" && cfg.GitHub.ClientSecret != "" {
 		out[social.GitHub] = social.NewGitHub(conv(cfg.GitHub))
+	}
+	return out
+}
+
+// frontendApps : applications web de la configuration, pour le service
+// d'identité.
+func frontendApps(f configs.FrontendConfig) map[string]identitySvc.FrontendApp {
+	out := map[string]identitySvc.FrontendApp{}
+	for name, app := range f.FrontendApps() {
+		out[name] = identitySvc.FrontendApp{BaseURL: app.BaseURL, Name: app.Name}
+	}
+	return out
+}
+
+// ssoRedirectURIs : page de retour SSO de chaque application, console en
+// tête, puis par nom.
+func ssoRedirectURIs(apps map[string]identitySvc.FrontendApp, consoleURL string) []string {
+	console := strings.TrimRight(strings.TrimSpace(consoleURL), "/")
+	var out []string
+	if console != "" {
+		out = append(out, console+"/auth/sso/callback")
+	}
+	for _, name := range slices.Sorted(maps.Keys(apps)) {
+		if base := strings.TrimRight(apps[name].BaseURL, "/"); base != "" && base != console {
+			out = append(out, base+"/auth/sso/callback")
+		}
 	}
 	return out
 }

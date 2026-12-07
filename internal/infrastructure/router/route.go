@@ -221,6 +221,7 @@ func addAuthRoutes(app *App) {
 	IdentityGroup.AddRoute("/login/mfa/passkey", http.MethodPost, "Connexion : second facteur vérifié avec une passkey", Public(), tonic.Handler(a.PasskeyMFA, http.StatusOK))
 	IdentityGroup.AddRoute("/session/verify/passkey/options", http.MethodPost, "Confirmer son identité avec une passkey : options pour le navigateur", Authenticated(), tonic.Handler(a.PasskeyStepUpOptions, http.StatusOK))
 	IdentityGroup.AddRoute("/session/verify/passkey", http.MethodPost, "Confirmer son identité avec une passkey avant une action sensible", Authenticated(), tonic.Handler(a.PasskeyStepUp, http.StatusOK))
+	IdentityGroup.AddRoute("/passkeys/related-origins", http.MethodGet, "Origines des applications web Bisorun qui utilisent les passkeys de la console (contenu de /.well-known/webauthn de la console)", Public(), tonic.Handler(a.PasskeyRelatedOrigins, http.StatusOK))
 	IdentityGroup.AddRoute("/passkeys", http.MethodGet, "Passkeys du compte", Authenticated(), tonic.Handler(a.ListPasskeys, http.StatusOK))
 	IdentityGroup.AddRoute("/passkeys/options", http.MethodPost, "Ajouter une passkey : options pour le navigateur (vérification récente exigée si un second facteur existe)", Authenticated(), tonic.Handler(a.PasskeyRegistrationOptions, http.StatusOK))
 	IdentityGroup.AddRoute("/passkeys", http.MethodPost, "Ajouter une passkey : réponse du navigateur (codes de secours remis pour la première)", Authenticated(), tonic.Handler(a.RegisterPasskey, http.StatusCreated))

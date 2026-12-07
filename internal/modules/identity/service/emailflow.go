@@ -27,9 +27,10 @@ func (s *service) mailReady() error {
 }
 
 // send : envoi au mieux (une panne SMTP ne doit pas révéler l'existence du
-// compte par une réponse différente) ; journalisé.
-func (s *service) send(ctx context.Context, kind emailKind, to, name, link string) {
-	msg, err := renderEmail(ctx, kind, to, name, link)
+// compte par une réponse différente) ; journalisé. app : application d'où
+// la demande est partie (nom en tête de l'e-mail).
+func (s *service) send(ctx context.Context, app string, kind emailKind, to, name, link string) {
+	msg, err := renderEmailWith(ctx, kind, to, name, link, map[string]string{"Brand": s.appBrand(app)})
 	if err == nil {
 		err = s.mailer.Send(ctx, msg)
 	}
@@ -38,12 +39,12 @@ func (s *service) send(ctx context.Context, kind emailKind, to, name, link strin
 	}
 }
 
-func (s *service) sendVerification(ctx context.Context, subject, email, name string) error {
-	tok, err := s.emailTokens.Issue(ctx, subject, email, auth.PurposeVerifyEmail, auth.VerifyEmailTTL)
+func (s *service) sendVerification(ctx context.Context, app, subject, email, name string) error {
+	tok, err := s.emailTokens.IssueFor(ctx, subject, email, auth.PurposeVerifyEmail, app, auth.VerifyEmailTTL)
 	if err != nil {
 		return err
 	}
-	s.send(ctx, emailVerify, email, name, s.consoleLink(pageVerifyEmail, tok))
+	s.send(ctx, app, emailVerify, email, name, s.appLink(app, pageVerifyEmail, tok))
 	return nil
 }
 
@@ -54,6 +55,10 @@ func (s *service) RegisterAccount(ctx context.Context, req identitytypes.Registe
 		return nil, ErrIdentityServiceUnavailable
 	}
 	if err := s.mailReady(); err != nil {
+		return nil, err
+	}
+	app, err := s.resolveApp(req.App)
+	if err != nil {
 		return nil, err
 	}
 	email := normalizeEmail(req.Email)
@@ -74,7 +79,7 @@ func (s *service) RegisterAccount(ctx context.Context, req identitytypes.Registe
 	accepted := &identitytypes.RegisterResponse{Email: email, VerificationSent: true}
 	if existing, err := s.keycloak.FindUserByEmail(ctx, email); err == nil {
 		if s.limit(ctx, "mail:acct:"+emailKey(email), mailPerAccount, mailWindow) == nil {
-			s.send(ctx, emailAccountExists, email, existing.FullName, s.consoleLink(pageSignIn, ""))
+			s.send(ctx, app, emailAccountExists, email, existing.FullName, s.appLink(app, pageSignIn, ""))
 		}
 		return accepted, nil
 	} else if !errors.Is(err, keycloakadmin.ErrUserNotFound) {
@@ -82,6 +87,7 @@ func (s *service) RegisterAccount(ctx context.Context, req identitytypes.Registe
 	}
 	kcUser, err := s.keycloak.CreateUser(ctx, keycloakadmin.CreateUserInput{
 		Email: email, Password: req.Password, FullName: fullName, PhoneNumber: strings.TrimSpace(req.PhoneNumber), Country: cc, Enabled: true,
+		SignupApp: app,
 	})
 	if errors.Is(err, keycloakadmin.ErrPasswordRejected) {
 		return nil, ErrWeakPassword
@@ -90,7 +96,7 @@ func (s *service) RegisterAccount(ctx context.Context, req identitytypes.Registe
 		return nil, err
 	}
 	_ = s.limit(ctx, "mail:acct:"+emailKey(email), mailPerAccount, mailWindow)
-	if err := s.sendVerification(ctx, kcUser.ID, email, fullName); err != nil {
+	if err := s.sendVerification(ctx, app, kcUser.ID, email, fullName); err != nil {
 		return nil, err
 	}
 	return accepted, nil
@@ -117,8 +123,12 @@ func (s *service) VerifyEmail(ctx context.Context, token string) error {
 }
 
 // ResendVerification : nouvel email de confirmation (réponse identique dans tous les cas).
-func (s *service) ResendVerification(ctx context.Context, email string, cl Client) error {
+func (s *service) ResendVerification(ctx context.Context, email, app string, cl Client) error {
 	if err := s.mailReady(); err != nil {
+		return err
+	}
+	app, err := s.resolveApp(app)
+	if err != nil {
 		return err
 	}
 	email = normalizeEmail(email)
@@ -132,12 +142,16 @@ func (s *service) ResendVerification(ctx context.Context, email string, cl Clien
 	if err != nil || kcUser.EmailVerified {
 		return nil
 	}
-	return s.sendVerification(ctx, kcUser.ID, email, kcUser.FullName)
+	return s.sendVerification(ctx, app, kcUser.ID, email, kcUser.FullName)
 }
 
 // RequestPasswordReset : lien de réinitialisation (réponse identique dans tous les cas).
-func (s *service) RequestPasswordReset(ctx context.Context, email string, cl Client) error {
+func (s *service) RequestPasswordReset(ctx context.Context, email, app string, cl Client) error {
 	if err := s.mailReady(); err != nil {
+		return err
+	}
+	app, err := s.resolveApp(app)
+	if err != nil {
 		return err
 	}
 	email = normalizeEmail(email)
@@ -151,11 +165,11 @@ func (s *service) RequestPasswordReset(ctx context.Context, email string, cl Cli
 	if err != nil {
 		return nil
 	}
-	tok, err := s.emailTokens.Issue(ctx, kcUser.ID, email, auth.PurposeResetPassword, auth.ResetPasswordTTL)
+	tok, err := s.emailTokens.IssueFor(ctx, kcUser.ID, email, auth.PurposeResetPassword, app, auth.ResetPasswordTTL)
 	if err != nil {
 		return err
 	}
-	s.send(ctx, emailReset, email, kcUser.FullName, s.consoleLink(pageResetPassword, tok))
+	s.send(ctx, app, emailReset, email, kcUser.FullName, s.appLink(app, pageResetPassword, tok))
 	return nil
 }
 
@@ -185,7 +199,7 @@ func (s *service) CompletePasswordReset(ctx context.Context, token, password str
 	if user, err := s.users.FindByKeycloakUserID(ctx, link.Subject); err == nil && user != nil {
 		_ = s.sessions.RevokeAll(ctx, user.ID, uuid.Nil, "password_reset")
 	}
-	s.send(ctx, emailPasswordChanged, link.Email, "", s.consoleLink(pageSignIn, ""))
+	s.send(ctx, link.App, emailPasswordChanged, link.Email, "", s.appLink(link.App, pageSignIn, ""))
 	audit.Annotate(ctx, "password", "reset")
 	return nil
 }
@@ -222,7 +236,7 @@ func (s *service) ChangePassword(ctx context.Context, subject string, sessionID 
 		_ = s.sessions.RevokeAll(ctx, user.ID, sessionID, "password_changed")
 	}
 	if s.mailer != nil {
-		s.send(ctx, emailPasswordChanged, kcUser.Email, kcUser.FullName, s.consoleLink(pageForgot, ""))
+		s.send(ctx, AppConsole, emailPasswordChanged, kcUser.Email, kcUser.FullName, s.consoleLink(pageForgot, ""))
 	}
 	audit.Annotate(ctx, "password", "changed")
 	return nil

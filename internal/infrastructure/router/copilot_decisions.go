@@ -399,6 +399,7 @@ var copilotDecisions = map[string]copilotDecision{
 	"DELETE /identity/passkeys/:id":                 asGuide("/settings"),
 	"POST /identity/passkeys":                       asGuide("/settings"),
 	"POST /identity/passkeys/options":               outOfCopilot(outAuth),
+	"GET /identity/passkeys/related-origins":        outOfCopilot(outTechnics),
 	"GET /identity/mfa":                             asGuide("/settings"),
 	"POST /identity/mfa/totp":                       asGuide("/settings"),
 	"POST /identity/mfa/totp/confirm":               outOfCopilot(outAuth),

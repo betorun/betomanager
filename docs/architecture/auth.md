@@ -91,7 +91,7 @@ Le grant « password » n'est **jamais** offert aux clients : c'est un appel int
 - **Codes de secours** : 10 codes à usage unique, hachés, affichés une seule fois.
 - **Passkeys** (WebAuthn, `internal/auth/passkeys.go`, table `auth_passkeys`, migration 000053). Jusqu'à 10 par compte.
   - *Rôle* : second facteur à part entière, et connexion sans mot de passe (bouton « Se connecter avec une passkey », passkey choisie par le navigateur).
-  - *Règles* : vérification de l'utilisateur exigée (empreinte, visage, code de l'appareil), sans attestation ; RP ID = domaine de la console, origine = adresse de la console (`frontend_base_url`). Compteur de signature contrôlé (clone refusé).
+  - *Règles* : vérification de l'utilisateur exigée (empreinte, visage, code de l'appareil), sans attestation ; RP ID = domaine de la console, origines = adresse de la console (`frontend.url`) et des autres applications web (§ 7 bis), publiées par `GET /identity/passkeys/related-origins` pour le fichier `/.well-known/webauthn` de la console (« related origin requests »). Compteur de signature contrôlé (clone refusé).
   - *Cérémonies* : défi gardé 5 min dans Redis, à usage unique, lié à son usage (enregistrement, connexion, second facteur, step-up).
   - *Ajout* : exige une vérification récente si un facteur existe déjà. Première passkey sans TOTP : codes de secours remis à ce moment. Retrait du dernier facteur : codes de secours supprimés. Emails de sécurité à l'ajout et au retrait.
   - *Routes* : `POST /identity/login/passkey{,/options}`, `/identity/login/mfa/passkey{,/options}`, `/identity/session/verify/passkey{,/options}`, `GET|POST /identity/passkeys`, `POST /identity/passkeys/options`, `PATCH|DELETE /identity/passkeys/:id`. La réponse `mfa_required` indique les méthodes possibles (`totp`, `passkey`, `recovery`).
@@ -112,11 +112,51 @@ Le grant « password » n'est **jamais** offert aux clients : c'est un appel int
   - **compte Google ou GitHub lié** à un compte existant (pas à la création d'un compte par Google/GitHub).
   La CLI envoie `betorun-cli (<système>)` pour que l'appareil soit nommé.
 
+## 7 bis. Applications web (ADR 0004 de Bisonet)
+
+Le compte Bisorun sert à plusieurs applications web : la console, et le
+réseau privé (mesh.bisocloud.com, puis bisonet.com). Liste fixe en
+configuration :
+
+```yaml
+frontend:
+  url: https://console.bisocloud.com      # console, si apps ne la nomme pas
+  apps:
+    mesh: { base_url: https://mesh.bisocloud.com, name: "Bisorun Réseau privé" }
+  default_app: console
+```
+
+Par l'environnement : `KUBEMANAGER_FRONTEND_APPS` en JSON
+(`{"mesh":{"base_url":"…","name":"…"}}`). En production, chaque adresse est
+en HTTPS et `default_app` doit exister.
+
+- `POST /identity/register`, `/forgot-password`, `/resend-verification`,
+  `/login/sso` (champ `app`) et `GET /identity/social/:provider/authorize`
+  (paramètre `app`) nomment l'application ; absent : `default_app`. Une
+  valeur inconnue est refusée (400) ; **aucune adresse n'est lue dans la
+  requête**.
+- Le jeton d'un e-mail garde son application (`auth_email_tokens.app`,
+  migration 000106) : liens de vérification, de réinitialisation et « compte
+  déjà existant » vers elle, nom de l'application en tête de l'e-mail ;
+  l'e-mail « mot de passe modifié » qui suit une réinitialisation aussi.
+- Google/GitHub et SSO : l'état gardé côté serveur retient l'application ;
+  la page de retour est la sienne (`/auth/callback/<fournisseur>`,
+  `/auth/sso/callback`). Chaque adresse de retour est à déclarer chez le
+  fournisseur ; la configuration SSO d'une organisation les liste toutes
+  (`redirect_uris`).
+- L'application de l'inscription est notée : attribut d'annuaire
+  `signup_app` (déclaré par `scripts/keycloak/bootstrap_platform.sh`), puis
+  `users.signup_app` à la création du profil local (`""` : compte plus
+  ancien).
+- Restent vers la console : e-mails de sécurité (nouvel appareil, double
+  authentification, passkeys, compte lié), changement de mot de passe
+  depuis une session, CLI et application mobile.
+
 ## 8. Google et GitHub
 
 Le backend parle **directement** à Google et GitHub (OAuth 2.0 / OIDC, `state` + PKCE). Keycloak n'est plus dans le chemin du navigateur.
 
-- Page de retour Next.js (`/auth/callback/google`) qui transmet le code au backend.
+- Page de retour Next.js (`/auth/callback/google`) de l'application d'où part la demande (§ 7 bis), qui transmet le code au backend.
 - Table `user_identities (provider, subject, user_id)`.
 - Rattachement automatique à un compte existant **uniquement** si le fournisseur atteste l'email (vérifié) ; sinon, confirmation par mot de passe.
 - Nouveau compte : créé dans Keycloak (sans mot de passe) puis profil local, comme l'inscription.

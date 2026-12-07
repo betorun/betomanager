@@ -261,28 +261,40 @@ func (s *service) localUser(ctx context.Context, subject, email, name string) (*
 	if err == nil && user != nil {
 		return user, nil
 	}
-	return s.syncLocalUser(ctx, subject, email, name, "", s.signupCountry(ctx, subject))
+	cc, app := s.signupProfile(ctx, subject)
+	return s.syncLocalUser(ctx, subject, email, name, "", cc, app)
 }
 
-// signupCountry : pays donné à l'inscription, gardé dans l'annuaire
-// (attribut « country ») jusqu'à la création du profil local ; l'organisation
-// personnelle le reprend à sa création. Au mieux : un échec ou un code
-// invalide donne "" (la console demandera le pays).
-func (s *service) signupCountry(ctx context.Context, subject string) string {
+// signupProfile : pays et application web donnés à l'inscription, gardés
+// dans l'annuaire (attributs « country » et « signup_app ») jusqu'à la
+// création du profil local ; l'organisation personnelle reprend le pays à sa
+// création. Au mieux : un échec ou un code invalide donne "" (la console
+// demandera le pays).
+func (s *service) signupProfile(ctx context.Context, subject string) (cc, app string) {
 	if s.keycloak == nil {
-		return ""
+		return "", ""
 	}
 	kc, err := s.keycloak.GetUserByID(ctx, subject)
 	if err != nil || kc == nil {
 		if err != nil && s.logger != nil {
-			s.logger.Warnw("signup country not read", zap.Error(err))
+			s.logger.Warnw("signup profile not read", zap.Error(err))
 		}
+		return "", ""
+	}
+	if c := country.Normalize(kc.Country); country.Valid(c) {
+		cc = c
+	}
+	return cc, signupApp(kc.SignupApp)
+}
+
+// signupApp : application d'inscription gardée sur le compte ("" : compte
+// d'avant les applications, ou valeur hors format).
+func signupApp(app string) string {
+	app = strings.ToLower(strings.TrimSpace(app))
+	if len(app) > 32 {
 		return ""
 	}
-	if cc := country.Normalize(kc.Country); country.Valid(cc) {
-		return cc
-	}
-	return ""
+	return app
 }
 
 func randomID() (string, error) {

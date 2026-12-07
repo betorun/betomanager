@@ -1,9 +1,11 @@
 package configs
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"reflect"
 	"strings"
 	"time"
@@ -827,6 +829,53 @@ type FrontendConfig struct {
 	// MobilePasskeyOrigins : origines WebAuthn de l'application mobile, pour
 	// ses passkeys (Android : « android:apk-key-hash:<empreinte> »).
 	MobilePasskeyOrigins []string `mapstructure:"mobile_passkey_origins"`
+	// Apps : applications web qui reçoivent les liens des e-mails et les
+	// retours Google/GitHub/SSO (ADR 0004 de Bisonet), par nom (« console »,
+	// « mesh »). La console vaut frontend.url si elle n'y figure pas. Par
+	// l'environnement : KUBEMANAGER_FRONTEND_APPS en JSON, par exemple
+	// {"mesh":{"base_url":"https://mesh.bisocloud.com","name":"Bisorun Réseau privé"}}.
+	Apps map[string]FrontendApp `mapstructure:"apps"`
+	// DefaultApp : application d'une requête qui n'en nomme pas (défaut : console).
+	DefaultApp string `mapstructure:"default_app"`
+}
+
+// FrontendApp : une application web connue de l'API.
+type FrontendApp struct {
+	BaseURL string `mapstructure:"base_url" json:"base_url"`
+	// Name : nom affiché en tête des e-mails (défaut : Bisorun).
+	Name string `mapstructure:"name" json:"name"`
+}
+
+// AppConsole : nom de l'application console.
+const AppConsole = "console"
+
+// FrontendApps : applications connues, la console comprise (frontend.url
+// si elle n'est pas nommée) ; noms en minuscules, adresses sans « / » final.
+// Une application sans adresse est ignorée.
+func (f FrontendConfig) FrontendApps() map[string]FrontendApp {
+	out := map[string]FrontendApp{}
+	for name, app := range f.Apps {
+		name = strings.ToLower(strings.TrimSpace(name))
+		app.BaseURL = strings.TrimRight(strings.TrimSpace(app.BaseURL), "/")
+		app.Name = strings.TrimSpace(app.Name)
+		if name != "" && app.BaseURL != "" {
+			out[name] = app
+		}
+	}
+	if _, ok := out[AppConsole]; !ok {
+		if base := strings.TrimRight(strings.TrimSpace(f.BaseURL), "/"); base != "" {
+			out[AppConsole] = FrontendApp{BaseURL: base}
+		}
+	}
+	return out
+}
+
+// DefaultAppName : application par défaut (console si non réglée).
+func (f FrontendConfig) DefaultAppName() string {
+	if d := strings.ToLower(strings.TrimSpace(f.DefaultApp)); d != "" {
+		return d
+	}
+	return AppConsole
 }
 
 type RolesConfig struct {
@@ -921,6 +970,9 @@ func Load(path string) (*GlobalConfig, error) {
 	if err := v.Unmarshal(&config); err != nil {
 		return nil, fmt.Errorf("erreur d'analyse du fichier de configuration: %w", err)
 	}
+	if err := envMaps(&config); err != nil {
+		return nil, err
+	}
 
 	if config.Server.ShutdownTimeout <= 0 {
 		config.Server.ShutdownTimeout = DefaultShutdownTimeout
@@ -963,9 +1015,26 @@ func bindEnvs(v *viper.Viper, t reflect.Type, prefix string) error {
 			}
 			continue
 		}
+		// Une table d'objets ne se lit pas depuis une variable : voir envMaps.
+		if f.Type.Kind() == reflect.Map && f.Type.Elem().Kind() == reflect.Struct {
+			continue
+		}
 		if err := v.BindEnv(key); err != nil {
 			return fmt.Errorf("config: bind env %s: %w", key, err)
 		}
+	}
+	return nil
+}
+
+// envMaps : tables données par l'environnement, en JSON (elles remplacent
+// celles du fichier).
+func envMaps(c *GlobalConfig) error {
+	if raw := strings.TrimSpace(os.Getenv(EnvPrefix + "_FRONTEND_APPS")); raw != "" {
+		apps := map[string]FrontendApp{}
+		if err := json.Unmarshal([]byte(raw), &apps); err != nil {
+			return fmt.Errorf("config: %s_FRONTEND_APPS: invalid JSON: %w", EnvPrefix, err)
+		}
+		c.Frontend.Apps = apps
 	}
 	return nil
 }

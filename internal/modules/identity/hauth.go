@@ -188,12 +188,17 @@ func (a *AuthController) ApproveDevice(c *gin.Context, in *identitytypes.DeviceA
 
 // ── Connexion Google / GitHub (docs/architecture/auth.md §8) ──
 
+// PasskeyRelatedOrigins : servi tel quel par la console sur /.well-known/webauthn.
+func (a *AuthController) PasskeyRelatedOrigins(_ *gin.Context) (*identitytypes.PasskeyRelatedOriginsResponse, error) {
+	return &identitytypes.PasskeyRelatedOriginsResponse{Origins: a.service.PasskeyRelatedOrigins()}, nil
+}
+
 func (a *AuthController) SocialProviders(_ *gin.Context) (*identitytypes.SocialProvidersResponse, error) {
 	return &identitytypes.SocialProvidersResponse{Providers: a.service.SocialProviders()}, nil
 }
 
-func (a *AuthController) SocialAuthorize(c *gin.Context, in *identitytypes.SocialProviderPath) (*identitytypes.URLResponse, error) {
-	return a.service.SocialAuthorizeURL(c.Request.Context(), in.Provider)
+func (a *AuthController) SocialAuthorize(c *gin.Context, in *identitytypes.SocialAuthorizeRequest) (*identitytypes.URLResponse, error) {
+	return a.service.SocialAuthorizeURL(c.Request.Context(), in.Provider, in.App)
 }
 
 func (a *AuthController) SocialCallback(c *gin.Context, in *identitytypes.SocialCallbackRequest) (*identitytypes.AuthResponse, error) {

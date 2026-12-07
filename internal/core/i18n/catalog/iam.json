@@ -546,5 +546,9 @@
  {
   "fr": "cette organisation n'autorise que les membres de l'équipe Bisorun résidant dans certains pays : cette personne ne peut pas y accéder",
   "en": "this organization only allows Bisorun team members residing in certain countries: this person cannot access it"
+ },
+ {
+  "fr": "Inscrire une machine dans le réseau maillé Bisonet de l'organisation",
+  "en": "Enroll a machine in the organization's Bisonet mesh network"
  }
 ]

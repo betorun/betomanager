@@ -9,6 +9,8 @@ type RegisterRequest struct {
 	PhoneNumber string `json:"phone_number,omitempty"`
 	// Country : pays du client, posé sur son organisation personnelle.
 	Country string `json:"country,omitempty" description:"Pays (code ISO 3166-1 à deux lettres, ex. GA), facultatif : porté par l'organisation personnelle, il désigne la région suggérée"`
+	// App : application web de l'inscription (ADR 0004 de Bisonet).
+	App string `json:"app,omitempty" description:"Application web d'où part la demande : console (défaut) ou une autre application de frontend.apps (mesh…). Une valeur inconnue est refusée ; aucune adresse n'est lue dans la requête"`
 }
 
 // RegisterResponse : identique que l'adresse ait déjà un compte ou non
@@ -105,6 +107,7 @@ type TokenResponse struct {
 
 type ForgotPasswordRequest struct {
 	Email string `json:"email" binding:"required,email"`
+	App   string `json:"app,omitempty" description:"Application web d'où part la demande : console (défaut) ou une autre application de frontend.apps (mesh…). Une valeur inconnue est refusée ; aucune adresse n'est lue dans la requête"`
 }
 
 type ChangePasswordRequest struct {

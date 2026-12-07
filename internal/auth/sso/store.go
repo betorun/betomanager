@@ -90,6 +90,9 @@ type Config struct {
 	Domains   []Domain   `json:"domains"`
 	// RedirectURI : adresse de retour à déclarer chez le fournisseur.
 	RedirectURI string `json:"redirect_uri"`
+	// RedirectURIs : adresses de retour de toutes les applications web
+	// (console, réseau privé… ; ADR 0004 de Bisonet), toutes à déclarer.
+	RedirectURIs []string `json:"redirect_uris"`
 }
 
 // Domain : domaine revendiqué ; vérifié par un enregistrement TXT.
@@ -127,12 +130,26 @@ type Store struct {
 	Resolver Resolver
 	// RedirectURI : page de retour de la console (/auth/sso/callback).
 	RedirectURI string
+	// RedirectURIs : pages de retour de toutes les applications web, la
+	// console comprise (vide : RedirectURI seule).
+	RedirectURIs []string
 }
 
 func secretAD(org uuid.UUID) string { return "org-sso:" + org.String() }
 
+func (s *Store) redirectURIs() []string {
+	if len(s.RedirectURIs) > 0 {
+		return s.RedirectURIs
+	}
+	if s.RedirectURI == "" {
+		return []string{}
+	}
+	return []string{s.RedirectURI}
+}
+
 func (s *Store) Get(ctx context.Context, org uuid.UUID) (*Config, error) {
-	out := &Config{Organization: iam.OrganizationName(org), Domains: []Domain{}, RedirectURI: s.RedirectURI}
+	out := &Config{Organization: iam.OrganizationName(org), Domains: []Domain{}, RedirectURI: s.RedirectURI,
+		RedirectURIs: s.redirectURIs()}
 	var row configRow
 	err := s.DB.WithContext(ctx).Where("organization_id = ?", org).Take(&row).Error
 	switch {

@@ -1,0 +1,2 @@
+ALTER TABLE users DROP COLUMN IF EXISTS signup_app;
+ALTER TABLE auth_email_tokens DROP COLUMN IF EXISTS app;

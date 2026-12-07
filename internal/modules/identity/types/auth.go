@@ -199,6 +199,18 @@ type SocialProviderPath struct {
 	Provider string `path:"provider" binding:"required" description:"google | github"`
 }
 
+// PasskeyRelatedOriginsResponse : contenu de /.well-known/webauthn de la
+// console (« related origin requests » de WebAuthn).
+type PasskeyRelatedOriginsResponse struct {
+	Origins []string `json:"origins" description:"Origines (https://hôte) des applications web Bisorun qui utilisent les passkeys de la console"`
+}
+
+// SocialAuthorizeRequest : fournisseur et application de retour.
+type SocialAuthorizeRequest struct {
+	Provider string `path:"provider" binding:"required" description:"google | github"`
+	App      string `query:"app" description:"Application web d'où part la demande : console (défaut) ou une autre application de frontend.apps (mesh…). Une valeur inconnue est refusée ; aucune adresse n'est lue dans la requête"`
+}
+
 type SocialCallbackRequest struct {
 	Provider string `path:"provider" binding:"required"`
 	Code     string `json:"code" binding:"required"`
@@ -223,6 +235,7 @@ type Passkey struct {
 
 type SSOStartRequest struct {
 	Email string `json:"email" binding:"required" description:"Adresse professionnelle : son domaine désigne l'organisation"`
+	App   string `json:"app,omitempty" description:"Application web d'où part la demande : console (défaut) ou une autre application de frontend.apps (mesh…). Une valeur inconnue est refusée ; aucune adresse n'est lue dans la requête"`
 }
 
 type SSOCallbackRequest struct {

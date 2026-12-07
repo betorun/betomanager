@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -130,6 +131,10 @@ func TestValidateProduction_Rejects(t *testing.T) {
 		{"social incomplet", func(c *GlobalConfig) { c.Social.Google.ClientID = "x" }, "social.google.client_secret"},
 		{"bisonet en clair", func(c *GlobalConfig) { c.Bisonet = BisonetConfig{Endpoint: "control.bisonet:443", Insecure: true} }, "bisonet.insecure"},
 		{"bisonet sans certificat", func(c *GlobalConfig) { c.Bisonet = BisonetConfig{Endpoint: "control.bisonet:443"} }, "bisonet.cert_file"},
+		{"application en http", func(c *GlobalConfig) {
+			c.Frontend.Apps = map[string]FrontendApp{"mesh": {BaseURL: "http://mesh.betorun.app"}}
+		}, "frontend.apps.mesh.base_url"},
+		{"application par défaut inconnue", func(c *GlobalConfig) { c.Frontend.DefaultApp = "mesh" }, "frontend.default_app"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -214,5 +219,47 @@ func TestBisonetConfig(t *testing.T) {
 	got := BisonetConfig{Endpoint: "x:443", EventTypes: " NodeApproved, ,NodeRevoked "}.Types()
 	if len(got) != 2 || got[0] != "NodeApproved" || got[1] != "NodeRevoked" {
 		t.Fatalf("types : %v", got)
+	}
+}
+
+// Applications web (ADR 0004 de Bisonet) : la console vaut frontend.url si
+// elle n'est pas nommée ; par l'environnement, la liste est en JSON.
+func TestFrontendApps(t *testing.T) {
+	f := FrontendConfig{BaseURL: "https://console.betorun.app/", Apps: map[string]FrontendApp{
+		" Mesh ": {BaseURL: "https://mesh.betorun.app/", Name: " Bisorun Réseau privé "}, "vide": {},
+	}}
+	got := f.FrontendApps()
+	want := map[string]FrontendApp{
+		"console": {BaseURL: "https://console.betorun.app"},
+		"mesh":    {BaseURL: "https://mesh.betorun.app", Name: "Bisorun Réseau privé"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("apps = %+v", got)
+	}
+	if d := f.DefaultAppName(); d != AppConsole {
+		t.Fatalf("défaut = %q", d)
+	}
+
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("frontend:\n  url: https://console.betorun.app\n  apps:\n    mesh: { base_url: https://fichier.betorun.app }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Frontend.Apps["mesh"].BaseURL != "https://fichier.betorun.app" {
+		t.Fatalf("fichier : %+v", cfg.Frontend.Apps)
+	}
+	t.Setenv("KUBEMANAGER_FRONTEND_APPS", `{"mesh":{"base_url":"https://mesh.betorun.app","name":"Bisorun Réseau privé"}}`)
+	if cfg, err = Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Frontend.Apps["mesh"]; got != (FrontendApp{BaseURL: "https://mesh.betorun.app", Name: "Bisorun Réseau privé"}) {
+		t.Fatalf("environnement : %+v", cfg.Frontend.Apps)
+	}
+	t.Setenv("KUBEMANAGER_FRONTEND_APPS", "mesh=https://mesh.betorun.app")
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "KUBEMANAGER_FRONTEND_APPS") {
+		t.Fatalf("JSON invalide accepté : %v", err)
 	}
 }

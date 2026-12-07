@@ -150,7 +150,7 @@ func (ctrl *controller) ForgotPassword(c *gin.Context, in *identitytypes.ForgotP
 	if in == nil {
 		return betoerrors.New(betoerrors.CodeInvalidInput, "input is required")
 	}
-	return ctrl.service.RequestPasswordReset(c.Request.Context(), in.Email, clientOf(c))
+	return ctrl.service.RequestPasswordReset(c.Request.Context(), in.Email, in.App, clientOf(c))
 }
 
 func (ctrl *controller) ChangePassword(c *gin.Context, in *identitytypes.ChangePasswordRequest) error {
@@ -178,7 +178,7 @@ func (ctrl *controller) ResendVerificationEmail(c *gin.Context) error {
 	if email == "" {
 		return betoerrors.New(betoerrors.CodeUnauthorized, "authenticated user context missing")
 	}
-	return ctrl.service.ResendVerification(c.Request.Context(), email, clientOf(c))
+	return ctrl.service.ResendVerification(c.Request.Context(), email, "", clientOf(c))
 }
 
 func (ctrl *controller) ResendVerificationEmailForEmail(c *gin.Context, in *identitytypes.ForgotPasswordRequest) error {
@@ -188,5 +188,5 @@ func (ctrl *controller) ResendVerificationEmailForEmail(c *gin.Context, in *iden
 	if in == nil {
 		return betoerrors.New(betoerrors.CodeInvalidInput, "input is required")
 	}
-	return ctrl.service.ResendVerification(c.Request.Context(), in.Email, clientOf(c))
+	return ctrl.service.ResendVerification(c.Request.Context(), in.Email, in.App, clientOf(c))
 }

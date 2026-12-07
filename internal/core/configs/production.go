@@ -3,9 +3,11 @@ package configs
 import (
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -244,6 +246,15 @@ func (c *GlobalConfig) checkServer(v *configCheck) {
 	}
 	checkTrustedProxies(v, c.Server.TrustedProxies)
 	consoleURL("frontend.url", c.Frontend.BaseURL)
+	// Applications web (ADR 0004 de Bisonet) : adresses publiques en HTTPS,
+	// et l'application par défaut doit en faire partie.
+	apps := c.Frontend.FrontendApps()
+	for _, name := range slices.Sorted(maps.Keys(c.Frontend.Apps)) {
+		consoleURL("frontend.apps."+name+".base_url", c.Frontend.Apps[name].BaseURL)
+	}
+	if _, ok := apps[c.Frontend.DefaultAppName()]; !ok {
+		v.fail("frontend.default_app", "application inconnue (%s)", c.Frontend.DefaultAppName())
+	}
 	// Application mobile du back-office : lien d'app vérifié seulement, jamais
 	// un schéma d'app (un autre logiciel du téléphone peut le revendiquer).
 	for _, u := range c.Frontend.MobileRedirectURIs {
