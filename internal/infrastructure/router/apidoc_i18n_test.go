@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/thekrauss/kubemanager/internal/modules/assistance"
+	bisonetmod "github.com/thekrauss/kubemanager/internal/modules/bisonet"
 	mailmod "github.com/thekrauss/kubemanager/internal/modules/mail"
 	"github.com/thekrauss/kubemanager/internal/modules/operatoraccess"
 	"github.com/thekrauss/kubemanager/internal/modules/staffapi"
@@ -99,6 +100,7 @@ func documentedAPI(t *testing.T) *fizz.Fizz {
 				Support:        &support.Controller{},
 				Mail:           &mailmod.Controller{},
 				OperatorAccess: &operatoraccess.Controller{},
+				Bisonet:        &bisonetmod.Controller{},
 				Assistance:     &assistance.Controller{},
 				Staff:          &staffapi.Controller{},
 				Databases:      &databases.Controller{},

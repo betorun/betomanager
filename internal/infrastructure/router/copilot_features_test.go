@@ -137,6 +137,12 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("mot de passe")
 	assert.Contains(t, out, "/settings")
 
+	// Bisonet : le jeton d'inscription est remis à la CLI de la personne, hors
+	// Copilot ; il ne doit jamais être proposé comme outil.
+	out = find("relier mon ordinateur au reseau bisonet")
+	assert.NotContains(t, out, "enroll-token")
+	assert.NotContains(t, out, "bisonet/enroll")
+
 	for _, q := range []string{"serverless lambda", "GPU", "kubernetes helm chart", "machine learning notebook"} {
 		assert.True(t, strings.HasPrefix(find(q), "NO MATCH"), q)
 	}

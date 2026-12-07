@@ -3618,5 +3618,21 @@
  {
   "fr": "Nombre maximal de ports publiés du projet, de 0 à 100 (abaisser ne coupe rien)",
   "en": "Maximum number of published ports of the project, 0 to 100 (lowering cuts nothing)"
+ },
+ {
+  "fr": "Réseau maillé privé de l'organisation : relier ses machines sans les exposer sur Internet.",
+  "en": "The organization's private mesh network: connect its machines without exposing them to the Internet."
+ },
+ {
+  "fr": "Jeton d'inscription (5 minutes) pour relier sa machine au réseau Bisonet de l'organisation, utilisé par la CLI Bisonet",
+  "en": "Enrollment token (5 minutes) to connect one's machine to the organization's Bisonet network, used by the Bisonet CLI"
+ },
+ {
+  "fr": "permission IAM `%s` ; la personne elle-même, jamais un agent en son nom",
+  "en": "IAM permission `%s`; the person themselves, never an agent on their behalf"
+ },
+ {
+  "fr": "Réseau maillé Bisonet",
+  "en": "Bisonet mesh network"
  }
 ]

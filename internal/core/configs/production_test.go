@@ -128,6 +128,8 @@ func TestValidateProduction_Rejects(t *testing.T) {
 		{"domaine d'exemple", func(c *GlobalConfig) { c.Frontend.BaseURL = "https://app.example.com" }, "frontend.url"},
 		{"github incomplet", func(c *GlobalConfig) { c.GitHubApp.AppID = "1" }, "github_app"},
 		{"social incomplet", func(c *GlobalConfig) { c.Social.Google.ClientID = "x" }, "social.google.client_secret"},
+		{"bisonet en clair", func(c *GlobalConfig) { c.Bisonet = BisonetConfig{Endpoint: "control.bisonet:443", Insecure: true} }, "bisonet.insecure"},
+		{"bisonet sans certificat", func(c *GlobalConfig) { c.Bisonet = BisonetConfig{Endpoint: "control.bisonet:443"} }, "bisonet.cert_file"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -202,5 +204,15 @@ func TestLoad_DevelopmentUnchanged(t *testing.T) {
 	}
 	if cfg.Server.ShutdownTimeout != DefaultShutdownTimeout {
 		t.Fatalf("shutdown = %v", cfg.Server.ShutdownTimeout)
+	}
+}
+
+func TestBisonetConfig(t *testing.T) {
+	if (BisonetConfig{}).Enabled() {
+		t.Fatal("sans endpoint : désactivé")
+	}
+	got := BisonetConfig{Endpoint: "x:443", EventTypes: " NodeApproved, ,NodeRevoked "}.Types()
+	if len(got) != 2 || got[0] != "NodeApproved" || got[1] != "NodeRevoked" {
+		t.Fatalf("types : %v", got)
 	}
 }

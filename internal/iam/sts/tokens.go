@@ -58,6 +58,10 @@ type Claims struct {
 	// portée accordée.
 	Act   *Actor `json:"act,omitempty"`
 	Scope string `json:"scope,omitempty"`
+
+	// Org : organisation pour laquelle un jeton Bisonet a été émis
+	// (MethodBisonetEnroll, bisonet.go). Jamais présent dans un jeton de l'API.
+	Org string `json:"btr_org,omitempty"`
 }
 
 // Actor : claim « act » de la RFC 8693 : qui agit au nom du sujet.
@@ -132,6 +136,12 @@ func (s *Service) MintSession(c auth.SessionClaims, ttl time.Duration) (string, 
 }
 
 func (s *Service) mint(c Claims, ttl time.Duration) (string, time.Time, error) {
+	return s.mintFor(c, ttl, Audience)
+}
+
+// mintFor : comme mint, pour une audience donnée (Audience pour l'API,
+// BisonetAudience pour le plan de contrôle Bisonet).
+func (s *Service) mintFor(c Claims, ttl time.Duration, audience string) (string, time.Time, error) {
 	if ttl <= 0 || ttl > MaxTokenTTL {
 		ttl = MaxTokenTTL
 	}
@@ -145,7 +155,7 @@ func (s *Service) mint(c Claims, ttl time.Duration) (string, time.Time, error) {
 	}
 	now := s.now()
 	exp := now.Add(ttl)
-	c.Issuer, c.Audience = s.Issuer, jwt.ClaimStrings{Audience}
+	c.Issuer, c.Audience = s.Issuer, jwt.ClaimStrings{audience}
 	c.IssuedAt, c.NotBefore, c.ExpiresAt = jwt.NewNumericDate(now), jwt.NewNumericDate(now), jwt.NewNumericDate(exp)
 	c.ID = hex.EncodeToString(jti)
 	tok := jwt.NewWithClaims(jwt.SigningMethodES256, c)
@@ -193,6 +203,11 @@ func (s *Service) Verify(ctx context.Context, raw string) (*Verified, error) {
 	}
 	if err := checkDelegation(c); err != nil {
 		return nil, err
+	}
+	// Défense en profondeur : un jeton Bisonet a déjà été refusé par son
+	// audience ; aucun jeton accepté par l'API ne porte d'organisation.
+	if c.Org != "" || c.Method == MethodBisonetEnroll {
+		return nil, ErrInvalidToken
 	}
 	v := &Verified{Principal: principal, Method: c.Method, KeyID: c.KeyID, TokenID: c.ID, ExpiresAt: c.ExpiresAt.Time,
 		SessionID: c.SessionID, AMR: c.AMR, ACR: c.ACR, Scope: c.Scope}

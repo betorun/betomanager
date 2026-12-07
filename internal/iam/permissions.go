@@ -86,6 +86,10 @@ const (
 	// DatabasesReset : vider une base (une copie est gardée 24 h).
 	DatabasesReset Permission = "databases.databases.reset"
 
+	// BisonetNodesEnroll : inscrire une machine dans le réseau maillé Bisonet
+	// de l'organisation (jeton d'inscription, sts.MintBisonetEnrollment).
+	BisonetNodesEnroll Permission = "bisonet.nodes.enroll"
+
 	// IP de sortie dédiée du projet (ADR 0014) : la voir ; la demander ou la
 	// rendre (facturée au mois).
 	EgressAddressesGet    Permission = "network.egressAddresses.get"
@@ -307,6 +311,7 @@ var catalog = map[Permission]PermissionInfo{
 	DatabasesReset:          {Title: "Vider une base de données (copie de sécurité gardée 24 h)", CustomRoles: true, Sensitive: true},
 	EgressAddressesGet:      {Title: "Voir l'IP de sortie dédiée du projet", CustomRoles: true},
 	EgressAddressesManage:   {Title: "Demander ou rendre l'IP de sortie dédiée du projet (facturée)", CustomRoles: true},
+	BisonetNodesEnroll:      {Title: "Inscrire une machine dans le réseau maillé Bisonet de l'organisation", CustomRoles: true},
 	DatabasesStop:           {Title: "Arrêter et relancer une base de données (ses données sont gardées)", CustomRoles: true},
 	StorageBucketsList:      {Title: "Lister les buckets de stockage", CustomRoles: true},
 	StorageBucketsGet:       {Title: "Voir un bucket de stockage", CustomRoles: true},

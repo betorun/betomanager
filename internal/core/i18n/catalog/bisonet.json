@@ -1,0 +1,14 @@
+[
+ {
+  "fr": "Seule une personne connectée peut inscrire une machine dans Bisonet",
+  "en": "only a signed-in person can enroll a machine in Bisonet"
+ },
+ {
+  "fr": "Le jeton d'inscription Bisonet n'a pas pu être émis",
+  "en": "the Bisonet enrollment token could not be issued"
+ },
+ {
+  "fr": "sts: jeton Bisonet sans personne, session ou organisation",
+  "en": "sts: Bisonet token without a person, session or organization"
+ }
+]

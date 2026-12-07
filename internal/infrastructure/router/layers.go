@@ -253,6 +253,7 @@ func (a *App) initDomainLayers() error {
 		Status:         a.newStatusController(),
 		Support:        a.newSupportController(),
 		OperatorAccess: a.newOperatorAccessController(),
+		Bisonet:        a.newBisonetController(),
 		Assistance:     a.newAssistanceController(),
 		RBAC:           rbacController,
 		APIKey:         apiKeyController,

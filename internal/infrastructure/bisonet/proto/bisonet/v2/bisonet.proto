@@ -1,0 +1,970 @@
+syntax = "proto3";
+
+package bisonet.v2;
+
+option go_package = "github.com/betorun/bisonet/api/gen/bisonet/v2;bisonetv2";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+
+
+// ENUMS COMMUNS (V1 & V2)
+
+
+enum ReleasePhase {
+  RELEASE_PHASE_UNSPECIFIED = 0;
+  RELEASE_PHASE_V1 = 1;
+  RELEASE_PHASE_V2 = 2;
+}
+
+enum NodeStatus {
+  NODE_STATUS_UNSPECIFIED = 0;
+  NODE_STATUS_PENDING = 1;
+  NODE_STATUS_APPROVED = 2;
+  NODE_STATUS_REVOKED = 3;
+  NODE_STATUS_QUARANTINED = 4; // V2
+}
+
+enum PostureTrustState {
+  POSTURE_TRUST_STATE_UNSPECIFIED = 0;
+  POSTURE_TRUST_STATE_UNKNOWN = 1;
+  POSTURE_TRUST_STATE_COMPLIANT = 2;
+  POSTURE_TRUST_STATE_NON_COMPLIANT = 3;
+  POSTURE_TRUST_STATE_QUARANTINED = 4;
+  POSTURE_TRUST_STATE_UNDER_REVIEW = 5;
+}
+
+enum RelayHealthState {
+  RELAY_HEALTH_STATE_UNSPECIFIED = 0;
+  RELAY_HEALTH_STATE_PENDING = 1;
+  RELAY_HEALTH_STATE_HEALTHY = 2;
+  RELAY_HEALTH_STATE_DEGRADED = 3;
+  RELAY_HEALTH_STATE_DRAINING = 4;
+  RELAY_HEALTH_STATE_OFFLINE = 5;
+  RELAY_HEALTH_STATE_REVOKED = 6;
+}
+
+enum NetworkShareState {
+  NETWORK_SHARE_STATE_UNSPECIFIED = 0;
+  NETWORK_SHARE_STATE_REQUESTED = 1;
+  NETWORK_SHARE_STATE_PENDING_ACCEPTANCE = 2;
+  NETWORK_SHARE_STATE_ACTIVE = 3;
+  NETWORK_SHARE_STATE_EXPIRED = 4;
+  NETWORK_SHARE_STATE_REVOKED = 5;
+  NETWORK_SHARE_STATE_REJECTED = 6;
+}
+
+enum PolicyAction {
+  POLICY_ACTION_UNSPECIFIED = 0;
+  POLICY_ACTION_DENY = 1;
+  POLICY_ACTION_ALLOW = 2;
+}
+
+
+// IDENTIFIANTS & MÉTADONNÉES
+
+
+message TenantRequest {
+  string tenant_id = 1;
+}
+
+message NodeID {
+  string tenant_id = 1;
+  string node_id = 2;
+}
+
+message KeyID {
+  string tenant_id = 1;
+  string key_id = 2;
+}
+
+message RelayID {
+  string relay_id = 1;
+}
+
+message ShareID {
+  string share_id = 1;
+}
+
+message IdentityID {
+  string identity_id = 1;
+  string tenant_id = 2;
+}
+
+message SignatureMetadata {
+  string key_id = 1;
+  string algorithm = 2;
+  google.protobuf.Timestamp issued_at = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  uint64 version = 5;
+  bytes digest = 6;
+  // Chaîne X.509 en DER concaténés : certificat de la clé qui signe, puis
+  // l'AC émettrice de Bisonet. L'agent la vérifie jusqu'à la racine qu'il
+  // connaît, puis la signature. Rotation sans configuration côté agent.
+  bytes signer_certificate = 7;
+}
+
+
+// 1. AGENTSERVICE (V1 + V2)
+
+
+service AgentService {
+  // V1
+  rpc EnrollNode(EnrollRequest) returns (EnrollResponse);
+  rpc StreamNetmap(stream NodeUpdate) returns (stream NetmapUpdate);
+  rpc RenewNodeKey(RenewRequest) returns (RenewResponse);
+  rpc AdvertiseRoutes(RouteAdvertiseRequest) returns (RouteAdvertiseResponse);
+  rpc DeregisterNode(DeregisterRequest) returns (google.protobuf.Empty);
+  rpc ReportPathMetrics(PathMetrics) returns (google.protobuf.Empty);
+  rpc AcknowledgeConfig(ConfigAck) returns (google.protobuf.Empty);
+
+  // V2
+  rpc ReportDevicePosture(DevicePostureReport) returns (PostureEvaluation);
+}
+
+message EnrollRequest {
+  string hostname = 1;
+  string os = 2;
+  string agent_version = 3;
+  bytes node_public_key = 4;
+  bytes pq_public_key = 5;
+  bool ephemeral = 6;
+  oneof auth {
+    string oidc_access_token = 7;
+    string pre_auth_key = 8;
+  }
+  string os_version = 9;
+  repeated string requested_tags = 10;
+  // Demande de certificat PKCS#10 (DER) signée par la clé TLS du nœud
+  // (P-256 ou Ed25519) : preuve de possession. node_public_key (WireGuard)
+  // ne sait pas signer ; le certificat rendu lie les deux clés (ADR 0002 §5).
+  bytes certificate_request = 11;
+}
+
+message EnrollResponse {
+  string node_id = 1;
+  string tenant_id = 2;
+  string virtual_ipv4 = 3;
+  string virtual_ipv6 = 4;
+  NodeStatus status = 5;
+  google.protobuf.Timestamp key_expires_at = 6;
+  bytes certificate_chain = 7; // PEM, certificat du nœud puis intermédiaires
+  string control_endpoint = 8;
+}
+
+message NodeUpdate {
+  string node_id = 1;
+  repeated string endpoints = 2;
+  map<string, uint32> relay_latencies_ms = 3;
+  repeated string advertised_routes = 4;
+  uint64 applied_netmap_version = 5;
+  uint64 sequence = 6; // croissant par flux, anti-rejeu
+}
+
+message NetmapUpdate {
+  uint64 version = 1;
+  bool is_full_snapshot = 2;
+  SignatureMetadata signature_meta = 3;
+  bytes signature = 4;
+  repeated PeerInfo peers = 5;
+  repeated ACLRule acl_rules = 6;
+  repeated RelayEndpoint relays = 7;
+  DNSConfig dns_config = 8;
+}
+
+message PeerInfo {
+  string node_id = 1;
+  string hostname = 2;
+  string virtual_ipv4 = 3;
+  string virtual_ipv6 = 4;
+  bytes public_key = 5;
+  repeated string endpoints = 6;
+  string preferred_relay_region = 7;
+  repeated string allowed_ips = 8;
+  repeated string tags = 9;
+  NodeStatus status = 10;
+}
+
+message RenewRequest {
+  string node_id = 1;
+  bytes new_public_key = 2;
+  bytes proof_of_possession = 3;
+}
+
+message RenewResponse {
+  google.protobuf.Timestamp key_expires_at = 1;
+  bytes certificate_chain = 2; // PEM
+  google.protobuf.Timestamp overlap_until = 3; // ancienne clé encore acceptée jusque-là
+}
+
+message RouteAdvertiseRequest {
+  string node_id = 1;
+  repeated string subnet_cidrs = 2;
+  bool advertise_exit_node = 3;
+}
+
+message RouteAdvertiseResponse {
+  repeated RouteRecord routes = 1;
+}
+
+message DeregisterRequest {
+  string node_id = 1;
+  string reason = 2;
+  bool revoke_identity = 3;
+}
+
+message PathMetrics {
+  string node_id = 1;
+  string peer_node_id = 2;
+  string path_type = 3;
+  string relay_id = 4;
+  double rtt_ms = 5;
+  double jitter_ms = 6;
+  double packet_loss_pct = 7;
+  google.protobuf.Timestamp measured_at = 8;
+}
+
+message ConfigAck {
+  string node_id = 1;
+  uint64 version = 2;
+  bool applied = 3;
+  string error_message = 4;
+  string error_code = 5;
+}
+
+
+// 2. CLOUDSYNCSERVICE (V1)
+
+
+// Appels de Bisocloud (mTLS) ; CreateAuthKey émet la même clé que
+// AdminService.CreatePreAuthKey, pour une autre identité appelante.
+service CloudSyncService {
+  rpc CreateAuthKey(PreAuthKeySpec) returns (PreAuthKey);
+  rpc SyncWorkload(WorkloadSyncRequest) returns (WorkloadSyncResponse);
+  rpc RevokeWorkload(RevokeWorkloadRequest) returns (google.protobuf.Empty);
+  rpc GetTenantNetworkSummary(TenantRequest) returns (NetworkSummaryResponse);
+  // Événements de Bisonet lus par Bisocloud (e-mails, console) depuis un
+  // curseur ; au moins une fois, dédoublonnage par event_id (ADR 0001).
+  rpc WatchEvents(WatchEventsRequest) returns (stream PlatformEvent);
+}
+
+message WorkloadSyncRequest {
+  string tenant_id = 1;
+  string external_workload_id = 2;
+  repeated string tags = 3;
+  bool active = 4;
+  string project_id = 5; // projet Bisocloud
+  string environment = 6;
+  uint64 source_version = 7;
+}
+
+message WorkloadSyncResponse {
+  string node_id = 1;
+  NodeStatus status = 2;
+  uint64 applied_version = 3;
+}
+
+message RevokeWorkloadRequest {
+  string tenant_id = 1;
+  string external_workload_id = 2;
+  string reason = 3;
+}
+
+message WatchEventsRequest {
+  string cursor = 1; // vide : depuis le plus ancien événement conservé
+  repeated string event_types = 2; // vide : tous
+}
+
+message PlatformEvent {
+  string event_id = 1;
+  string cursor = 2; // à renvoyer pour reprendre après cet événement
+  string tenant_id = 3;
+  string event_type = 4; // NodeEnrolled, NodeApproved, NodeRevoked…
+  string node_id = 5;
+  string payload_json = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+}
+
+message NetworkSummaryResponse {
+  string tenant_id = 1;
+  int32 total_nodes = 2;
+  int32 online_nodes = 3;
+  int32 pending_nodes = 4;
+  int32 quota_max_nodes = 5;
+  int32 quarantined_nodes = 6;
+  int32 relay_count = 7;
+}
+
+
+// 3. ADMINSERVICE (V1 + V2)
+
+
+// Nœuds, clés de pré-auth, ACL, plan et audit. DNS et routes : NetworkService ;
+// simulation : PolicyEngineService ; posture et quarantaine : DevicePostureService.
+service AdminService {
+  // V1
+  rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
+  rpc GetNode(NodeID) returns (NodeDetail);
+  rpc ApproveNode(ApproveNodeRequest) returns (NodeDetail);
+  rpc UpdateNodeTags(UpdateTagsRequest) returns (NodeDetail);
+  rpc SetNodeExpiry(ExpiryRequest) returns (NodeDetail);
+  rpc DeleteNode(NodeID) returns (google.protobuf.Empty);
+  rpc CreatePreAuthKey(PreAuthKeySpec) returns (PreAuthKey);
+  rpc ListPreAuthKeys(ListPreAuthKeysRequest) returns (ListPreAuthKeysResponse);
+  rpc RevokePreAuthKey(KeyID) returns (google.protobuf.Empty);
+  rpc GetACLPolicy(TenantRequest) returns (ACLPolicy);
+  rpc UpdateACLPolicy(ACLPolicy) returns (ACLPolicy);
+  rpc GetTenantPlan(TenantRequest) returns (TenantPlan);
+  rpc UpdateTenantPlan(TenantPlan) returns (TenantPlan);
+  rpc QueryAuditLogs(AuditFilter) returns (AuditLogPage);
+
+  // V2
+  rpc ConfigureAuditSink(AuditSinkConfig) returns (AuditSinkConfig);
+}
+
+message ListNodesRequest {
+  string tenant_id = 1;
+  NodeStatus status_filter = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+  repeated string tag_filter = 5;
+  string query = 6;
+}
+
+message ListNodesResponse {
+  repeated NodeDetail nodes = 1;
+  string next_page_token = 2;
+  int32 total_size = 3;
+}
+
+message NodeDetail {
+  string node_id = 1;
+  string tenant_id = 2;
+  string hostname = 3;
+  string os = 4;
+  string agent_version = 5;
+  string virtual_ipv4 = 6;
+  string virtual_ipv6 = 7;
+  NodeStatus status = 8;
+  bool ephemeral = 9;
+  repeated string tags = 10;
+  repeated string endpoints = 11;
+  repeated string approved_routes = 12;
+  string preferred_relay_region = 13;
+  google.protobuf.Timestamp key_expires_at = 14;
+  google.protobuf.Timestamp last_seen_at = 15;
+  PostureTrustState posture_state = 16; // V2
+}
+
+message ApproveNodeRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  string reason = 3; // journalisé dans l'audit
+}
+
+message ApproveRoutesRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  repeated string approved_subnets = 3;
+  bool approve_exit_node = 4;
+  string reason = 5;
+}
+
+message UpdateTagsRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  repeated string tags = 3;
+}
+
+message ExpiryRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  bool disable_expiry = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  string reason = 5;
+}
+
+message PreAuthKeySpec {
+  string tenant_id = 1;
+  bool ephemeral = 2;
+  bool reusable = 3;
+  int32 max_uses = 4;
+  repeated string tags = 5;
+  int64 ttl_seconds = 6;
+  // Nœud inscrit directement « approved », même si le plan exige une
+  // validation manuelle (VM créées par Bisocloud, ADR 0002).
+  bool pre_approved = 7;
+}
+
+message PreAuthKey {
+  string key_id = 1;
+  string tenant_id = 2;
+  string secret_token = 3;
+  bool ephemeral = 4;
+  bool reusable = 5;
+  int32 max_uses = 6;
+  int32 used_count = 7;
+  repeated string tags = 8;
+  google.protobuf.Timestamp expires_at = 9;
+  bool revoked = 10;
+  bool pre_approved = 11;
+  google.protobuf.Timestamp created_at = 12;
+  google.protobuf.Timestamp last_used_at = 13;
+}
+
+message ListPreAuthKeysRequest {
+  string tenant_id = 1;
+  bool include_expired = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListPreAuthKeysResponse {
+  repeated PreAuthKey keys = 1;
+  string next_page_token = 2;
+}
+
+message ACLRule {
+  string rule_id = 1;
+  int32 priority = 2;
+  repeated string sources = 3;
+  repeated string destinations = 4;
+  string protocol = 5;
+  repeated string required_posture_states = 6;
+  repeated string ports = 7; // "443", "8000-8100" ; vide = tous
+  PolicyAction action = 8; // UNSPECIFIED lu comme ALLOW (une règle autorise) ; sans règle : deny
+}
+
+message ACLPolicy {
+  string tenant_id = 1;
+  uint64 version = 2;
+  string policy_json = 3;
+  repeated ACLRule rules = 4;
+  string updated_by = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message DNSConfig {
+  string tenant_id = 1;
+  bool magic_dns_enabled = 2;
+  string base_domain = 3;
+  repeated string nameservers = 4;
+  map<string, string> static_records = 5;
+}
+
+message TenantPlan {
+  string tenant_id = 1;
+  string plan_tier = 2;
+  int32 max_nodes = 3;
+  int32 max_relays = 4;
+  int32 audit_retention_days = 5;
+  bool require_device_approval = 6;
+  bool posture_check_enabled = 7;
+  bool cross_tenant_sharing_enabled = 8;
+  bool crypto_lock_enabled = 9;
+  int32 max_shares = 10;
+  int64 bandwidth_quota_bytes = 11;
+}
+
+message AuditFilter {
+  string tenant_id = 1;
+  string actor_id = 2;
+  string node_id = 3;
+  string event_type = 4;
+  google.protobuf.Timestamp from = 5;
+  google.protobuf.Timestamp to = 6;
+  int32 limit = 7;
+  string page_token = 8; // limit sert de taille de page
+  string resource_type = 9;
+  string resource_id = 10;
+}
+
+message AuditEvent {
+  string event_id = 1;
+  string tenant_id = 2;
+  string actor_id = 3;
+  string node_id = 4;
+  string event_type = 5;
+  string payload_json = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+  string actor_type = 8; // user | machine | workload | system
+  string resource_type = 9;
+  string resource_id = 10;
+  string result = 11; // success | denied | error
+  string correlation_id = 12;
+}
+
+message AuditLogPage {
+  repeated AuditEvent events = 1;
+  string next_page_token = 2;
+}
+
+message AuditSinkConfig {
+  string tenant_id = 1;
+  string sink_type = 2;
+  string endpoint_or_bucket = 3;
+  bool enabled = 4;
+  string secret_reference = 5; // référence au coffre, jamais le secret
+}
+
+message QuarantineNodeRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  string reason = 3;
+}
+
+
+// 4. RELAYSERVICE (V1 + V2)
+
+
+service RelayService {
+  // V1
+  rpc RegisterRelay(RegisterRelayRequest) returns (RelayNode);
+  rpc HeartbeatRelay(RelayHeartbeat) returns (RelayDirective);
+  rpc ListRelays(ListRelaysRequest) returns (ListRelaysResponse);
+  rpc GetRelayMap(RelayMapRequest) returns (RelayMap);
+  rpc RevokeRelay(RelayID) returns (google.protobuf.Empty);
+  rpc GetRelayMetrics(RelayMetricsRequest) returns (RelayMetrics);
+
+  // V2
+  rpc DrainRelay(DrainRelayRequest) returns (RelayNode);
+}
+
+message RelayEndpoint {
+  string relay_id = 1;
+  string region = 2;
+  string country = 3;
+  string hostname = 4;
+  uint32 udp_port = 5;
+  uint32 https_port = 6;
+}
+
+message RelayNode {
+  string relay_id = 1;
+  string region = 2;
+  string country = 3;
+  string public_endpoint = 4;
+  uint32 udp_port = 5;
+  uint32 https_port = 6;
+  int32 max_sessions = 7;
+  int32 current_sessions = 8;
+  double cpu_load_pct = 9;
+  double latency_ms = 10;
+  RelayHealthState health_status = 11;
+  repeated string supported_protocols = 12;
+  repeated string allowed_tenant_ids = 13;
+  google.protobuf.Timestamp last_heartbeat = 14;
+}
+
+message RegisterRelayRequest {
+  string region = 1;
+  string country = 2;
+  string public_endpoint = 3;
+  uint32 udp_port = 4;
+  uint32 https_port = 5;
+  int32 max_sessions = 6;
+  repeated string supported_protocols = 7;
+  repeated string allowed_tenant_ids = 8;
+}
+
+message RelayHeartbeat {
+  string relay_id = 1;
+  int32 current_sessions = 2;
+  double cpu_load_pct = 3;
+  double bandwidth_mbps = 4;
+  google.protobuf.Timestamp timestamp = 5;
+  double memory_load_pct = 6;
+  double packet_loss_pct = 7;
+}
+
+message RelayDirective {
+  RelayHealthState target_state = 1;
+  repeated string revoked_relay_ids = 2;
+  int32 next_heartbeat_seconds = 3;
+}
+
+message ListRelaysRequest {
+  string region_filter = 1;
+  string tenant_id = 2;
+  RelayHealthState health_filter = 3;
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+message ListRelaysResponse {
+  repeated RelayNode relays = 1;
+  string next_page_token = 2;
+}
+
+message RelayMapRequest {
+  string node_id = 1;
+  string tenant_id = 2;
+}
+
+message RelayMap {
+  uint64 version = 1;
+  repeated RelayEndpoint endpoints = 2;
+  bytes signature = 3; // signée comme la netmap
+  SignatureMetadata signature_meta = 4; // expires_at dans signature_meta
+}
+
+message DrainRelayRequest {
+  string relay_id = 1;
+  int32 grace_period_seconds = 2;
+  string reason = 3;
+}
+
+message RelayMetricsRequest {
+  string relay_id = 1;
+}
+
+message RelayMetrics {
+  string relay_id = 1;
+  int32 active_sessions = 2;
+  double cpu_load_pct = 3;
+  double throughput_rx_mbps = 4;
+  double throughput_tx_mbps = 5;
+}
+
+
+// 5. DEVICEPOSTURESERVICE (V2)
+
+
+service DevicePostureService {
+  rpc EvaluateDeviceCompliance(PostureEvaluationRequest) returns (PostureEvaluation);
+  rpc GetDevicePosture(NodeID) returns (DevicePosture);
+  rpc UpdatePosturePolicy(PosturePolicy) returns (PosturePolicy);
+  rpc QuarantineNode(QuarantineNodeRequest) returns (NodeDetail);
+  rpc ReleaseQuarantine(NodeID) returns (NodeDetail);
+}
+
+message DevicePostureReport {
+  string tenant_id = 1;
+  string node_id = 2;
+  string os_family = 3;
+  string os_version = 4;
+  string agent_version = 5;
+  bool firewall_enabled = 6;
+  bool disk_encryption_enabled = 7;
+  bool secure_boot_enabled = 8;
+  bool tpm_enabled = 9;
+  bool edr_active = 10;
+  google.protobuf.Timestamp last_security_update = 11;
+  google.protobuf.Timestamp collected_at = 12;
+}
+
+message DevicePosture {
+  string tenant_id = 1;
+  string node_id = 2;
+  PostureTrustState trust_state = 3;
+  DevicePostureReport latest_report = 4;
+  google.protobuf.Timestamp evaluated_at = 5;
+}
+
+message PostureEvaluationRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+}
+
+message PostureEvaluation {
+  string tenant_id = 1;
+  string node_id = 2;
+  PostureTrustState trust_state = 3;
+  repeated string failed_checks = 4;
+  string reason = 5;
+  google.protobuf.Timestamp evaluated_at = 6;
+  uint64 policy_version = 7;
+}
+
+message PosturePolicy {
+  string tenant_id = 1;
+  string min_agent_version = 2;
+  bool require_firewall = 3;
+  bool require_disk_encryption = 4;
+  bool require_secure_boot = 5;
+  bool require_tpm = 6;
+  bool require_edr = 7;
+  int32 max_update_age_days = 8;
+  PolicyAction unknown_state_action = 9; // décision quand un signal est inconnu
+}
+
+
+// 6. TENANTSHARINGSERVICE (V2)
+
+
+service TenantSharingService {
+  rpc CreateNetworkShare(CreateNetworkShareRequest) returns (NetworkShare);
+  rpc AcceptNetworkShare(ShareDecisionRequest) returns (NetworkShare);
+  rpc RejectNetworkShare(ShareDecisionRequest) returns (NetworkShare);
+  rpc RevokeNetworkShare(ShareID) returns (google.protobuf.Empty);
+  rpc ListNetworkShares(ListNetworkSharesRequest) returns (ListNetworkSharesResponse);
+  rpc GetNetworkShare(ShareID) returns (NetworkShare);
+  rpc UpdateSharePolicy(UpdateSharePolicyRequest) returns (NetworkShare);
+}
+
+message NetworkShare {
+  string share_id = 1;
+  string source_tenant_id = 2;
+  string target_tenant_id = 3;
+  repeated string source_node_ids = 4;
+  repeated string allowed_destinations = 5;
+  repeated int32 allowed_ports = 6;
+  repeated string allowed_protocols = 7;
+  NetworkShareState approval_status = 8;
+  string created_by = 9;
+  google.protobuf.Timestamp expires_at = 10;
+  google.protobuf.Timestamp revoked_at = 11;
+}
+
+message CreateNetworkShareRequest {
+  string source_tenant_id = 1;
+  string target_tenant_id = 2;
+  repeated string source_node_ids = 3;
+  repeated string allowed_destinations = 4;
+  repeated int32 allowed_ports = 5;
+  repeated string allowed_protocols = 6;
+  google.protobuf.Timestamp expires_at = 7;
+  string justification = 8;
+}
+
+message ShareDecisionRequest {
+  string share_id = 1;
+  string actor_tenant_id = 2;
+  string comment = 3;
+}
+
+message ListNetworkSharesRequest {
+  string tenant_id = 1;
+  NetworkShareState state_filter = 2;
+  string direction = 3; // incoming | outgoing
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+message ListNetworkSharesResponse {
+  repeated NetworkShare shares = 1;
+  string next_page_token = 2;
+}
+
+message UpdateSharePolicyRequest {
+  string share_id = 1;
+  repeated int32 allowed_ports = 2;
+  repeated string allowed_protocols = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+
+// 7. POLICYENGINESERVICE (V1 + V2)
+
+
+service PolicyEngineService {
+  // V1
+  rpc EvaluateAccess(AccessDecisionRequest) returns (AccessDecision);
+  rpc ValidatePolicy(ACLPolicy) returns (PolicyValidationResult);
+  rpc CompilePolicy(PolicyCompileRequest) returns (SignedPolicyBundle);
+
+  // V2
+  rpc SimulatePolicy(PolicySimulationRequest) returns (PolicySimulationResult);
+  rpc RollbackPolicy(PolicyRollbackRequest) returns (ACLPolicy);
+}
+
+message AccessDecisionRequest {
+  string tenant_id = 1;
+  string source_node_id = 2;
+  string destination_target = 3;
+  string protocol = 4;
+  int32 port = 5;
+}
+
+message AccessDecision {
+  string decision_id = 1;
+  PolicyAction action = 2;
+  string reason_code = 3;
+  string matched_rule_id = 4;
+  uint64 policy_version = 5;
+}
+
+message PolicyValidationResult {
+  bool valid = 1;
+  repeated string errors = 2;
+  repeated string warnings = 3;
+}
+
+message PolicyCompileRequest {
+  string tenant_id = 1;
+  uint64 version = 2;
+}
+
+message SignedPolicyBundle {
+  string tenant_id = 1;
+  uint64 version = 2;
+  bytes bundle_payload = 3;
+  bytes signature = 4;
+  SignatureMetadata signature_meta = 5;
+}
+
+message PolicySimulationRequest {
+  string tenant_id = 1;
+  ACLPolicy candidate_policy = 2;
+  repeated AccessDecisionRequest test_cases = 3;
+}
+
+message PolicySimulationResult {
+  repeated AccessDecision results = 1;
+}
+
+message PolicyRollbackRequest {
+  string tenant_id = 1;
+  uint64 target_version = 2;
+  string reason = 3;
+}
+
+
+// 8. CRYPTOSERVICE (V1 + V2)
+
+
+service CryptoService {
+  // V1
+  rpc IssueNodeCertificate(IssueCertificateRequest) returns (CertificateResponse);
+  rpc RenewNodeCertificate(RenewCertificateRequest) returns (CertificateResponse);
+  rpc RevokeIdentity(RevokeIdentityRequest) returns (google.protobuf.Empty);
+  rpc GetRevocationStatus(IdentityID) returns (RevocationStatus);
+  rpc SignConfiguration(SignObjectRequest) returns (SignedObject);
+  rpc VerifySignature(VerifyObjectRequest) returns (SignatureVerification);
+
+  // V2
+  rpc TriggerCryptoLock(CryptoLockRequest) returns (CryptoLockStatus);
+}
+
+message IssueCertificateRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  bytes csr_or_public_key = 3;
+  int64 ttl_seconds = 4;
+}
+
+message RenewCertificateRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  bytes new_public_key = 3; // inutilisé : une clé nue ne prouve rien, voir certificate_request
+  string current_serial_number = 4;
+  // CSR PKCS#10 (DER) de la nouvelle clé TLS ; vide : même clé, prouvée par
+  // la session mTLS en cours.
+  bytes certificate_request = 5;
+}
+
+message CertificateResponse {
+  string certificate_id = 1;
+  bytes certificate_pem_or_der = 2;
+  google.protobuf.Timestamp not_before = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  string serial_number = 5;
+  bytes certificate_chain = 6; // PEM
+}
+
+message RevokeIdentityRequest {
+  string tenant_id = 1;
+  string identity_id = 2;
+  string reason = 3;
+  google.protobuf.Timestamp effective_at = 4; // vide = immédiat
+}
+
+message RevocationStatus {
+  bool revoked = 1;
+  string reason = 2;
+  google.protobuf.Timestamp revoked_at = 3;
+}
+
+message SignObjectRequest {
+  string tenant_id = 1;
+  string object_type = 2;
+  bytes payload = 3;
+  uint64 version = 4;
+}
+
+message SignedObject {
+  bytes payload = 1;
+  bytes signature = 2;
+  SignatureMetadata signature_meta = 3;
+}
+
+message VerifyObjectRequest {
+  bytes payload = 1;
+  bytes signature = 2;
+  SignatureMetadata signature_meta = 3;
+}
+
+message SignatureVerification {
+  bool valid = 1;
+  string reason = 2;
+}
+
+message CryptoLockRequest {
+  string tenant_id = 1;
+  string target_node_id = 2;
+  string trigger = 3;
+  bool force_peer_rekey = 4;
+}
+
+message CryptoLockStatus {
+  string lock_id = 1;
+  string tenant_id = 2;
+  string target_node_id = 3;
+  bool active = 4;
+  google.protobuf.Timestamp locked_at = 5;
+  bool revocation_published = 6;
+  int32 sessions_invalidated = 7;
+  bool rekey_requested = 8;
+}
+
+
+// 9. NETWORKSERVICE (V1)
+
+
+// IPAM, approbation et retrait des routes, DNS. L'annonce des routes vient de
+// l'agent (AgentService.AdvertiseRoutes).
+service NetworkService {
+  rpc AllocateOverlayIP(AllocateIPRequest) returns (IPLease);
+  rpc ReleaseOverlayIP(ReleaseIPRequest) returns (google.protobuf.Empty);
+  rpc ApproveRoute(ApproveRoutesRequest) returns (RouteRecord);
+  rpc WithdrawRoute(WithdrawRouteRequest) returns (google.protobuf.Empty);
+  rpc GetDNSConfig(TenantRequest) returns (DNSConfig);
+  rpc UpdateDNSConfig(DNSConfig) returns (DNSConfig);
+}
+
+message AllocateIPRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  string preferred_ipv4 = 3;
+  int64 lease_seconds = 4;
+}
+
+message ReleaseIPRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  string reason = 3;
+}
+
+message IPLease {
+  string tenant_id = 1;
+  string node_id = 2;
+  string ipv4 = 3;
+  string ipv6 = 4;
+  google.protobuf.Timestamp expires_at = 5;
+}
+
+message RouteRecord {
+  string route_id = 1;
+  string tenant_id = 2;
+  string node_id = 3;
+  string prefix = 4;
+  bool is_exit_node = 5;
+  bool approved = 6;
+}
+
+message WithdrawRouteRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  string prefix = 3;
+  string reason = 4;
+}

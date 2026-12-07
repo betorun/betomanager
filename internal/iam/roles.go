@@ -59,6 +59,9 @@ var (
 		SitesCreate, SitesUpdate, SiteDeploymentsCreate, SiteDeploymentsActive,
 		SiteDomainsCreate, SiteDomainsVerify,
 		VPSStart, VPSStop, VPSReboot, VPSSnapshot, VPSNetwork,
+		// Relier sa machine au réseau maillé de l'organisation (Bisonet). Vérifié
+		// sur l'organisation : un rôle accordé sur un seul projet ne suffit pas.
+		BisonetNodesEnroll,
 		SupportTicketsCreate,
 		ServiceAccountsActAs,
 		// Voir les dépôts des comptes GitHub déjà reliés (noms, branches) pour

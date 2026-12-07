@@ -257,6 +257,8 @@ func (a *App) RunWorker(ctx context.Context) error {
 	a.startComputeRenewals(ctx)
 	// Réseau privé des VPS : passerelles alignées sur la base.
 	a.startVPCReconcile(ctx)
+	// Événements du réseau maillé Bisonet (CloudSyncService.WatchEvents).
+	a.startBisonetEvents(ctx)
 
 	// Domaines revendus : commandes à passer et à suivre, renouvellements.
 	if sales := a.domainSalesService(); sales != nil && sales.Registrar != nil {

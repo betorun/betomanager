@@ -9,6 +9,7 @@ import (
 	authRepos "github.com/thekrauss/kubemanager/internal/modules/auth/repository"
 	authSvc "github.com/thekrauss/kubemanager/internal/modules/auth/service"
 	"github.com/thekrauss/kubemanager/internal/modules/billing"
+	bisonetmod "github.com/thekrauss/kubemanager/internal/modules/bisonet"
 	"github.com/thekrauss/kubemanager/internal/modules/builds"
 	"github.com/thekrauss/kubemanager/internal/modules/clusters"
 	clustersSvc "github.com/thekrauss/kubemanager/internal/modules/clusters/service"
@@ -118,6 +119,9 @@ type ControllerContainer struct {
 	Support *support.Controller
 	// OperatorAccess : jeton de l'équipe pour l'Opérateur (ADR 0016).
 	OperatorAccess *operatoraccess.Controller
+	// Bisonet : jeton d'inscription d'une machine dans le réseau maillé (nil :
+	// Bisonet non configuré).
+	Bisonet *bisonetmod.Controller
 	// Assistance : accès d'assistance de l'équipe chez un client (ADR 0017).
 	Assistance *assistance.Controller
 	// Staff : personnel de l'exploitant (ADR 0021 §8).
@@ -153,6 +157,7 @@ func AddAllRoutes(a *App) {
 	addComputeRoutes(a)
 	addLegalRoutes(a)
 	addSupportRoutes(a)
+	addBisonetRoutes(a)
 	addStatusRoutes(a)
 	addOperatorRoutes(a)
 	addAssistanceRoutes(a)

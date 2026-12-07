@@ -310,6 +310,7 @@ var copilotDecisions = map[string]copilotDecision{
 	"DELETE /iam/customRole":                             asGuide("/roles"),
 	"GET /iam/roles":                                     asGuide("/roles"),
 	"GET /iam/permissions":                               asGuide("/roles"),
+	"POST /organizations/:id/bisonet/enroll-token":       outOfCopilot(outTechnics),
 	"GET /iam/ancestry":                                  outOfCopilot(outTechnics),
 	"GET /iam/session":                                   outOfCopilot(outTechnics),
 	"POST /iam/testPermissions":                          outOfCopilot(outTechnics),

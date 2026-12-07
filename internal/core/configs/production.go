@@ -442,6 +442,14 @@ func (c *GlobalConfig) checkOptional(v *configCheck) {
 	if c.GitHubApp.Complete() {
 		v.file("github_app.private_key_file", c.GitHubApp.PrivateKeyFile)
 	}
+	if b := c.Bisonet; b.Enabled() {
+		if b.Insecure {
+			v.fail("bisonet.insecure", "connexion en clair refusée en production (mTLS obligatoire)")
+		}
+		v.file("bisonet.ca_file", b.CAFile)
+		v.file("bisonet.cert_file", b.CertFile)
+		v.file("bisonet.key_file", b.KeyFile)
+	}
 	for name, provider := range map[string]SocialProviderConfig{"google": c.Social.Google, "github": c.Social.GitHub} {
 		if provider.ClientID != "" && provider.ClientSecret == "" {
 			v.fail("social."+name+".client_secret", "obligatoire si client_id est renseigné")

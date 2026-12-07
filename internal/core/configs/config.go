@@ -65,6 +65,41 @@ type GlobalConfig struct {
 	Compute ComputeConfig `mapstructure:"compute"`
 	// VPC : réseau privé des projets étendu à leurs VPS (ADR 0019).
 	VPC VPCConfig `mapstructure:"vpc"`
+	// Bisonet : lecture des événements du réseau maillé (CloudSyncService.WatchEvents).
+	// Endpoint vide : désactivé.
+	Bisonet BisonetConfig `mapstructure:"bisonet"`
+}
+
+// BisonetConfig : client du plan de contrôle Bisonet (mTLS, identité de
+// service Bisocloud). Seul le worker l'utilise.
+type BisonetConfig struct {
+	// Endpoint : hôte:port gRPC du control (vide : désactivé).
+	Endpoint string `mapstructure:"endpoint"`
+	// ServerName : nom attendu dans le certificat du control (défaut : l'hôte de Endpoint).
+	ServerName string `mapstructure:"server_name"`
+	// CAFile : AC qui signe le certificat du control.
+	CAFile string `mapstructure:"ca_file"`
+	// CertFile, KeyFile : certificat client de Bisocloud.
+	CertFile string `mapstructure:"cert_file"`
+	KeyFile  string `mapstructure:"key_file"`
+	// EventTypes : types d'événements lus, séparés par des virgules (vide : tous).
+	EventTypes string `mapstructure:"event_types"`
+	// Insecure : connexion en clair, développement seulement (refusé en production).
+	Insecure bool `mapstructure:"insecure"`
+}
+
+// Enabled : un control Bisonet est configuré.
+func (b BisonetConfig) Enabled() bool { return strings.TrimSpace(b.Endpoint) != "" }
+
+// Types : EventTypes en liste.
+func (b BisonetConfig) Types() []string {
+	var out []string
+	for _, t := range strings.Split(b.EventTypes, ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // ComputeConfig : VPS. Les clés du fournisseur ne sont posées que sur le

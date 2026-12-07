@@ -94,6 +94,21 @@ func (g guards) PermFor(permFor func(iam.ResourceName) (iam.Permission, error), 
 		summary: "permission IAM `*.getIamPolicy` / `*.setIamPolicy` selon le type de ressource"}
 }
 
+// PersonPerm : permission IAM, et l'appelant doit être la personne elle-même
+// (jamais un jeton délégué) : ex. un jeton remis à la CLI de la personne.
+func (g guards) PersonPerm(p iam.Permission, resolve security.ResourceResolver) Access {
+	a := g.Perm(p, resolve)
+	check := a.guard
+	a.summary = "permission IAM `" + p.String() + "` ; la personne elle-même, jamais un agent en son nom"
+	a.guard = func(c *gin.Context) {
+		if security.RefuseDelegated(c); c.IsAborted() {
+			return
+		}
+		check(c)
+	}
+	return a
+}
+
 // PersonWithRecentMFA : une personne (jeton de session, ni clé ni jeton
 // délégué) avec un second facteur récent, sans permission : accepter une
 // invitation dans l'équipe (ADR 0021 §8).

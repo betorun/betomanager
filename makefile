@@ -87,3 +87,22 @@ dev-status: ## Statut des services + URLs utiles
 .PHONY: help
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
+
+#  Contrat Bisonet (client WatchEvents, docs/modules/bisonet.md)
+
+BISONET_DIR ?= ../bisonet
+BISONET_GO_PKG = github.com/thekrauss/kubemanager/internal/infrastructure/bisonet/bisonetv2;bisonetv2
+
+.PHONY: bisonet-proto
+bisonet-proto: ## Recopie le .proto de Bisonet et régénère le client Go
+	@cp $(BISONET_DIR)/api/proto/bisonet/v2/bisonet.proto internal/infrastructure/bisonet/proto/bisonet/v2/bisonet.proto
+	@protoc -I internal/infrastructure/bisonet/proto \
+	  --go_out=. --go_opt=module=github.com/thekrauss/kubemanager --go_opt="Mbisonet/v2/bisonet.proto=$(BISONET_GO_PKG)" \
+	  --go-grpc_out=. --go-grpc_opt=module=github.com/thekrauss/kubemanager --go-grpc_opt="Mbisonet/v2/bisonet.proto=$(BISONET_GO_PKG)" \
+	  bisonet/v2/bisonet.proto
+	@echo "✓ client Bisonet régénéré"
+
+.PHONY: bisonet-proto-check
+bisonet-proto-check: ## Échoue si la copie du .proto diffère de celle de Bisonet
+	@cmp -s $(BISONET_DIR)/api/proto/bisonet/v2/bisonet.proto internal/infrastructure/bisonet/proto/bisonet/v2/bisonet.proto \
+	  || (echo "✗ contrat Bisonet différent : make bisonet-proto" && exit 1)
