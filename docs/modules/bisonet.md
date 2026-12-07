@@ -88,17 +88,24 @@ Bisonet), émis par l'AC émettrice du control :
 
 Le client (`internal/infrastructure/bisonet`) joint à chaque appel :
 
-- `x-bisonet-acting-user: user:<uuid>` (identifiant interne) quand le
-  contexte vient de `bisonet.WithActingUser(ctx, user)`. **Obligatoire pour
-  `AdminService`** (Bisonet refuse sinon) et réservé à lui : les appels de la
-  plateforme (`CloudSyncService`, worker) n'en portent pas. Bisocloud vérifie
-  la permission de la personne sur l'organisation **avant** l'appel ;
-  Bisonet ne connaît pas les rôles et inscrit la personne à son audit.
+- `x-bisonet-acting-user: user:<uuid>` (identifiant interne) et
+  `x-bisonet-acting-role: admin | member` quand le contexte vient de
+  `bisonet.WithActingUser(ctx, user, role)`. **Obligatoire pour
+  `AdminService` et `PolicyEngineService`** (Bisonet refuse sinon) et
+  réservé à eux : les appels de la plateforme (`CloudSyncService`, worker)
+  n'en portent pas. Bisocloud vérifie la permission de la personne sur
+  l'organisation **avant** l'appel ; Bisonet inscrit la personne à son
+  audit.
+- Le rôle vient de `bisonet.RoleFor(rôles IAM…)` : `admin` pour
+  `roles/owner` et `roles/editor`, `member` pour tout autre. Bisonet s'en
+  sert seulement pour `autogroup:admin`, propriétaire par défaut des
+  étiquettes (ADR 0005 de Bisonet) : sans `admin`, seules les personnes
+  citées nommément ou par groupe peuvent poser une étiquette.
 - `accept-language` = langue de la requête de la console (`i18n.From`),
   seulement si elle en a une : Bisonet renvoie ses messages d'erreur dans
   cette langue (ADR 0003 de Bisonet), le code gRPC ne change pas.
 
-    ctx = bisonet.WithActingUser(c, userID) // c : *gin.Context de la requête
+    ctx = bisonet.WithActingUser(c, userID, bisonet.RoleFor(orgRoles...)) // c : *gin.Context de la requête
     nodes, err := client.Admin.ListNodes(ctx, &bisonetv2.ListNodesRequest{TenantId: org.String()})
 
 ## Reste à faire

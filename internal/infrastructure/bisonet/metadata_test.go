@@ -12,6 +12,7 @@ import (
 
 	"github.com/thekrauss/kubemanager/internal/core/configs"
 	"github.com/thekrauss/kubemanager/internal/core/i18n"
+	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet/bisonetv2"
 )
 
@@ -56,12 +57,15 @@ func TestMetadata(t *testing.T) {
 
 	// Pour une personne, dans la langue de sa requête.
 	user := uuid.New()
-	if _, err := c.Admin.ListNodes(WithActingUser(i18n.With(ctx, i18n.EN), user), &bisonetv2.ListNodesRequest{}); err != nil {
+	if _, err := c.Admin.ListNodes(WithActingUser(i18n.With(ctx, i18n.EN), user, RoleFor("roles/viewer", iam.RoleEditor)), &bisonetv2.ListNodesRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	md := <-fake.got
 	if got := md.Get(ActingUserHeader); len(got) != 1 || got[0] != "user:"+user.String() {
 		t.Fatalf("personne : %v", got)
+	}
+	if got := md.Get(ActingRoleHeader); len(got) != 1 || got[0] != "admin" {
+		t.Fatalf("rôle : %v", got)
 	}
 	if got := md.Get(LanguageHeader); len(got) != 1 || got[0] != "en" {
 		t.Fatalf("langue : %v", got)
@@ -74,7 +78,27 @@ func TestMetadata(t *testing.T) {
 	}
 	_, _ = st.Recv()
 	md = <-fake.got
-	if len(md.Get(ActingUserHeader))+len(md.Get(LanguageHeader)) != 0 {
+	if len(md.Get(ActingUserHeader))+len(md.Get(ActingRoleHeader))+len(md.Get(LanguageHeader)) != 0 {
 		t.Fatalf("worker : %v", md)
+	}
+}
+
+func TestRoleFor(t *testing.T) {
+	cases := map[Role][][]string{
+		RoleAdmin:  {{iam.RoleOwner}, {iam.RoleEditor}, {iam.RoleViewer, iam.RoleOwner}},
+		RoleMember: {{}, {iam.RoleDeveloper}, {iam.RoleViewer}, {"organizations/o/roles/custom"}, {iam.RolePlatformAdmin}},
+	}
+	for want, list := range cases {
+		for _, roles := range list {
+			if got := RoleFor(roles...); got != want {
+				t.Errorf("RoleFor(%v) = %s, attendu %s", roles, got, want)
+			}
+		}
+	}
+	// Un rôle inventé est ramené à member.
+	ctx := outgoing(WithActingUser(context.Background(), uuid.New(), Role("owner")))
+	md, _ := metadata.FromOutgoingContext(ctx)
+	if got := md.Get(ActingRoleHeader); len(got) != 1 || got[0] != "member" {
+		t.Fatalf("rôle inconnu : %v", got)
 	}
 }

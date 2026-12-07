@@ -30,6 +30,9 @@ type Client struct {
 	Conn      *grpc.ClientConn
 	CloudSync bisonetv2.CloudSyncServiceClient
 	Admin     bisonetv2.AdminServiceClient
+	// Policy : règles d'accès (validation, évaluation, simulation, retour
+	// arrière, politique compilée signée) ; pour une personne, comme Admin.
+	Policy bisonetv2.PolicyEngineServiceClient
 }
 
 // Dial : connexion paresseuse (aucun appel réseau ici ; la première RPC
@@ -54,7 +57,8 @@ func Dial(cfg configs.BisonetConfig) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bisonet: dial %s: %w", endpoint, err)
 	}
-	return &Client{Conn: conn, CloudSync: bisonetv2.NewCloudSyncServiceClient(conn), Admin: bisonetv2.NewAdminServiceClient(conn)}, nil
+	return &Client{Conn: conn, CloudSync: bisonetv2.NewCloudSyncServiceClient(conn),
+		Admin: bisonetv2.NewAdminServiceClient(conn), Policy: bisonetv2.NewPolicyEngineServiceClient(conn)}, nil
 }
 
 // Close : ferme la connexion.

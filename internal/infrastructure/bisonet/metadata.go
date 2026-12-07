@@ -8,6 +8,7 @@ import (
 	"google.golang.org/grpc/metadata"
 
 	"github.com/thekrauss/kubemanager/internal/core/i18n"
+	"github.com/thekrauss/kubemanager/internal/iam"
 )
 
 // Métadonnées lues par Bisonet (ADR 0002 §7 et ADR 0003 de Bisonet).
@@ -16,18 +17,54 @@ const (
 	// (« user:<uuid> », identifiant interne) ; Bisonet l'inscrit à l'audit et
 	// refuse un appel AdminService qui ne la porte pas.
 	ActingUserHeader = "x-bisonet-acting-user"
+	// ActingRoleHeader : rôle de cette personne dans l'organisation (« admin »
+	// ou « member »). Bisonet s'en sert seulement pour autogroup:admin, le
+	// propriétaire par défaut des étiquettes (ADR 0005 de Bisonet) : qui peut
+	// appeler AdminService reste décidé ici.
+	ActingRoleHeader = "x-bisonet-acting-role"
 	// LanguageHeader : langue des messages d'erreur renvoyés.
 	LanguageHeader = "accept-language"
 )
 
+// Role : rôle transmis à Bisonet pour une personne.
+type Role string
+
+// Rôles reconnus par Bisonet.
+const (
+	// RoleAdmin : propriétaire ou éditeur de l'organisation.
+	RoleAdmin Role = "admin"
+	// RoleMember : tout autre rôle (développeur, lecteur, rôle personnalisé).
+	RoleMember Role = "member"
+)
+
+// RoleFor : rôle Bisonet d'une personne d'après ses rôles IAM sur
+// l'organisation — admin pour roles/owner et roles/editor, member sinon.
+func RoleFor(iamRoles ...string) Role {
+	for _, r := range iamRoles {
+		if r == iam.RoleOwner || r == iam.RoleEditor {
+			return RoleAdmin
+		}
+	}
+	return RoleMember
+}
+
+type acting struct {
+	user uuid.UUID
+	role Role
+}
+
 type actingUserKey struct{}
 
-// WithActingUser : les appels faits avec ce contexte le sont pour user.
-// Obligatoire pour AdminService ; jamais pour CloudSyncService (appels de
-// la plateforme). L'autorisation de user est vérifiée par Bisocloud avant
-// l'appel : Bisonet ne connaît pas les rôles.
-func WithActingUser(ctx context.Context, user uuid.UUID) context.Context {
-	return context.WithValue(ctx, actingUserKey{}, user)
+// WithActingUser : les appels faits avec ce contexte le sont pour user, qui
+// a role dans l'organisation (RoleFor). Obligatoire pour AdminService et
+// PolicyEngineService ; jamais pour CloudSyncService (appels de la
+// plateforme). L'autorisation de user est vérifiée par Bisocloud avant
+// l'appel. Un rôle inconnu est transmis comme member.
+func WithActingUser(ctx context.Context, user uuid.UUID, role Role) context.Context {
+	if role != RoleAdmin {
+		role = RoleMember
+	}
+	return context.WithValue(ctx, actingUserKey{}, acting{user: user, role: role})
 }
 
 // outgoing : métadonnées à joindre à un appel d'après le contexte. La
@@ -35,8 +72,8 @@ func WithActingUser(ctx context.Context, user uuid.UUID) context.Context {
 // worker laisse Bisonet appliquer sa langue par défaut, la même.
 func outgoing(ctx context.Context) context.Context {
 	var kv []string
-	if u, ok := ctx.Value(actingUserKey{}).(uuid.UUID); ok && u != uuid.Nil {
-		kv = append(kv, ActingUserHeader, "user:"+u.String())
+	if a, ok := ctx.Value(actingUserKey{}).(acting); ok && a.user != uuid.Nil {
+		kv = append(kv, ActingUserHeader, "user:"+a.user.String(), ActingRoleHeader, string(a.role))
 	}
 	if i18n.IsSet(ctx) {
 		kv = append(kv, LanguageHeader, string(i18n.From(ctx)))
