@@ -833,7 +833,7 @@ type FrontendConfig struct {
 	// retours Google/GitHub/SSO (ADR 0004 de Bisonet), par nom (« console »,
 	// « mesh »). La console vaut frontend.url si elle n'y figure pas. Par
 	// l'environnement : KUBEMANAGER_FRONTEND_APPS en JSON, par exemple
-	// {"mesh":{"base_url":"https://mesh.bisocloud.com","name":"Bisorun Réseau privé"}}.
+	// {"mesh":{"base_url":"https://mesh.bisocloud.com","name":"Bisonet"}}.
 	Apps map[string]FrontendApp `mapstructure:"apps"`
 	// DefaultApp : application d'une requête qui n'en nomme pas (défaut : console).
 	DefaultApp string `mapstructure:"default_app"`

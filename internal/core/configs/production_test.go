@@ -226,12 +226,12 @@ func TestBisonetConfig(t *testing.T) {
 // elle n'est pas nommée ; par l'environnement, la liste est en JSON.
 func TestFrontendApps(t *testing.T) {
 	f := FrontendConfig{BaseURL: "https://console.betorun.app/", Apps: map[string]FrontendApp{
-		" Mesh ": {BaseURL: "https://mesh.betorun.app/", Name: " Bisorun Réseau privé "}, "vide": {},
+		" Mesh ": {BaseURL: "https://mesh.betorun.app/", Name: " Bisonet "}, "vide": {},
 	}}
 	got := f.FrontendApps()
 	want := map[string]FrontendApp{
 		"console": {BaseURL: "https://console.betorun.app"},
-		"mesh":    {BaseURL: "https://mesh.betorun.app", Name: "Bisorun Réseau privé"},
+		"mesh":    {BaseURL: "https://mesh.betorun.app", Name: "Bisonet"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("apps = %+v", got)
@@ -251,11 +251,11 @@ func TestFrontendApps(t *testing.T) {
 	if cfg.Frontend.Apps["mesh"].BaseURL != "https://fichier.betorun.app" {
 		t.Fatalf("fichier : %+v", cfg.Frontend.Apps)
 	}
-	t.Setenv("KUBEMANAGER_FRONTEND_APPS", `{"mesh":{"base_url":"https://mesh.betorun.app","name":"Bisorun Réseau privé"}}`)
+	t.Setenv("KUBEMANAGER_FRONTEND_APPS", `{"mesh":{"base_url":"https://mesh.betorun.app","name":"Bisonet"}}`)
 	if cfg, err = Load(path); err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg.Frontend.Apps["mesh"]; got != (FrontendApp{BaseURL: "https://mesh.betorun.app", Name: "Bisorun Réseau privé"}) {
+	if got := cfg.Frontend.Apps["mesh"]; got != (FrontendApp{BaseURL: "https://mesh.betorun.app", Name: "Bisonet"}) {
 		t.Fatalf("environnement : %+v", cfg.Frontend.Apps)
 	}
 	t.Setenv("KUBEMANAGER_FRONTEND_APPS", "mesh=https://mesh.betorun.app")

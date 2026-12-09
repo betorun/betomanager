@@ -26,7 +26,7 @@ import (
 // Applications web (ADR 0004 de Bisonet).
 
 var testApps = map[string]FrontendApp{
-	"mesh": {BaseURL: "https://mesh.test/", Name: "Bisorun Réseau privé"},
+	"mesh": {BaseURL: "https://mesh.test/", Name: "Bisonet"},
 }
 
 func TestNewApps(t *testing.T) {
@@ -65,7 +65,7 @@ func TestAppLinks(t *testing.T) {
 	assert.Equal(t, "https://console.test/sign-in", s.appLink("", pageSignIn, ""), "jeton d'avant les applications")
 	assert.Equal(t, "https://console.test/sign-in", s.appLink("retiree", pageSignIn, ""), "application retirée : défaut")
 	assert.Equal(t, "https://console.test/sign-in", s.consoleLink(pageSignIn, ""))
-	assert.Equal(t, "Bisorun Réseau privé", s.appBrand("mesh"))
+	assert.Equal(t, "Bisonet", s.appBrand("mesh"))
 	assert.Equal(t, "Bisorun", s.appBrand("console"))
 	assert.Equal(t, "https://console.test/auth/sso/callback", s.SSORedirectURI())
 	assert.Equal(t, "https://mesh.test/auth/sso/callback", s.ssoRedirect("mesh"))
@@ -164,7 +164,7 @@ func TestE2E_EmailLinksPerApp(t *testing.T) {
 	t.Run("inscription", func(t *testing.T) {
 		for app, want := range map[string]struct{ link, brand, signup string }{
 			"":     {"https://console.test/verify-email?token=", "Bisorun", "console"},
-			"mesh": {"https://mesh.test/verify-email?token=", "Bisorun Réseau privé", "mesh"},
+			"mesh": {"https://mesh.test/verify-email?token=", "Bisonet", "mesh"},
 		} {
 			kc, box := &kcMail{}, &mailBox{}
 			register(newSvc(kc, box), uniqueEmail(), app)
@@ -199,7 +199,7 @@ func TestE2E_EmailLinksPerApp(t *testing.T) {
 		require.NoError(t, s.CompletePasswordReset(ctx, tok, "un nouveau mot de passe 43"))
 		require.Len(t, box.sent, 2)
 		assert.Contains(t, box.sent[1].Text, "https://mesh.test/sign-in\n", "le jeton a gardé l'application")
-		assert.Contains(t, box.sent[1].HTML, ">Bisorun Réseau privé</td>")
+		assert.Contains(t, box.sent[1].HTML, ">Bisonet</td>")
 
 		require.NoError(t, s.RequestPasswordReset(ctx, email, "", Client{IP: "1.2.3.4"}))
 		tokenIn(t, box.sent[2].Text, "https://console.test/reset-password?token=")

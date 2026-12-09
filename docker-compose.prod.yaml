@@ -68,6 +68,8 @@ x-app-env: &app-env
   # Liens des e-mails à l'équipe : back-office servi sur le réseau privé de
   # l'équipe (BACKOFFICE_HOST, Tailscale), sinon ouvert par tunnel SSH.
   KUBEMANAGER_FRONTEND_PLATFORM_URL: ${PLATFORM_CONSOLE_URL:-http://localhost:3001}
+  # Bisonet et autres applications web (JSON, .env.prod) ; vide : console seule.
+  KUBEMANAGER_FRONTEND_APPS: ${FRONTEND_APPS:-}
   KUBEMANAGER_RATE_LIMIT_ENABLED: "true"
   KUBEMANAGER_RATE_LIMIT_LIMIT: ${RATE_LIMIT_PER_MINUTE:-600}
   KUBEMANAGER_RATE_LIMIT_WINDOW: 1m

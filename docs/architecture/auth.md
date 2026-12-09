@@ -122,7 +122,7 @@ configuration :
 frontend:
   url: https://console.bisocloud.com      # console, si apps ne la nomme pas
   apps:
-    mesh: { base_url: https://mesh.bisocloud.com, name: "Bisorun Réseau privé" }
+    mesh: { base_url: https://mesh.bisocloud.com, name: "Bisonet" }
   default_app: console
 ```
 
