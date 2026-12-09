@@ -125,6 +125,9 @@ type ControllerContainer struct {
 	// BisonetAdmin : administration du réseau Bisonet d'une organisation,
 	// relayée vers le control (nil : Bisonet non configuré).
 	BisonetAdmin *bisonetmod.AdminController
+	// BisonetDevice : connexion d'un appareil par le navigateur (bisonet up
+	// sans clé) ; nil sans Bisonet, sans Redis ou sans application « mesh ».
+	BisonetDevice *bisonetmod.DeviceController
 	// Assistance : accès d'assistance de l'équipe chez un client (ADR 0017).
 	Assistance *assistance.Controller
 	// Staff : personnel de l'exploitant (ADR 0021 §8).

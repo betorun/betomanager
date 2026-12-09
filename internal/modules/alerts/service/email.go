@@ -175,7 +175,8 @@ func (s *WebhookService) removeLinks(id uuid.UUID) (page, oneClick string) {
 
 func renderEmail(l i18n.Locale, to, subject, title, body, button, link, outro, remove, removeText string) (mail.Message, error) {
 	data := map[string]string{"Lang": string(l), "Title": title, "Greeting": emailCopies[l].Greeting, "Body": body,
-		"Button": button, "Link": link, "Outro": outro, "Unsubscribe": remove, "UnsubscribeText": removeText}
+		"Button": button, "Link": link, "Outro": outro, "Unsubscribe": remove, "UnsubscribeText": removeText,
+		"Brand": brandBisorun.Name, "Accent": brandBisorun.Accent}
 	var text, html bytes.Buffer
 	if err := textLayout.Execute(&text, data); err != nil {
 		return mail.Message{}, err

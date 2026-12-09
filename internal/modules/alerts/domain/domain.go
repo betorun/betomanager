@@ -42,7 +42,7 @@ type Preferences struct {
 // PreferencesUpdate : champs absents inchangés.
 type PreferencesUpdate struct {
 	Locale *string         `json:"locale,omitempty" description:"Langue des e-mails : fr ou en"`
-	Alerts map[string]bool `json:"alerts,omitempty" description:"Catégorie → reçue (true) ou coupée (false) : containers, builds, disk, api_keys"`
+	Alerts map[string]bool `json:"alerts,omitempty" description:"Catégorie → reçue (true) ou coupée (false) : containers, builds, disk, api_keys, bisonet"`
 }
 
 // Catégories d'alertes de projet que l'on peut couper.
@@ -51,7 +51,10 @@ const (
 	CategoryBuilds    = "builds"     // build échoué
 	CategoryDisk      = "disk"       // disque presque plein, plein, arrêt
 	CategoryAPIKeys   = "api_keys"   // nouvelle clé API d'un compte de service
+	// CategoryBisonet : réseau Bisonet de l'organisation (appareil en attente,
+	// nouvel appareil, règles d'accès modifiées).
+	CategoryBisonet = "bisonet"
 )
 
 // Categories : dans l'ordre d'affichage.
-var Categories = []string{CategoryWorkloads, CategoryBuilds, CategoryDisk, CategoryAPIKeys}
+var Categories = []string{CategoryWorkloads, CategoryBuilds, CategoryDisk, CategoryAPIKeys, CategoryBisonet}

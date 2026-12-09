@@ -49,6 +49,10 @@ func (f *fakeStore) OrgRecipients(context.Context, uuid.UUID) ([]domain.Recipien
 	return f.owners, nil
 }
 func (f *fakeStore) OrgName(context.Context, uuid.UUID) (string, error) { return "Bomba", nil }
+func (f *fakeStore) OrgMembers(context.Context, uuid.UUID) ([]domain.Recipient, error) {
+	return f.owners, nil
+}
+func (f *fakeStore) UserEmail(context.Context, uuid.UUID) (string, error) { return "junior@example.com", nil }
 func (f *fakeStore) BillingRecipients(context.Context, uuid.UUID) ([]domain.Recipient, error) {
 	return f.owners, nil
 }

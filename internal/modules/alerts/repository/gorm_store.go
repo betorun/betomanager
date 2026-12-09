@@ -36,8 +36,23 @@ func (s *gormStore) Claim(ctx context.Context, subject uuid.UUID, kind string, e
 }
 
 func (s *gormStore) Recipients(ctx context.Context, project uuid.UUID) ([]domain.Recipient, error) {
-	// Ceux qui peuvent réparer : propriétaires et éditeurs. Les liaisons
-	// conditionnelles (expiration) sont filtrées ici, une à une.
+	// Ceux qui peuvent réparer : propriétaires et éditeurs.
+	return s.ownersAndEditors(ctx, string(iam.ProjectName(project)))
+}
+
+func (s *gormStore) OrgMembers(ctx context.Context, org uuid.UUID) ([]domain.Recipient, error) {
+	return s.ownersAndEditors(ctx, string(iam.OrganizationName(org)))
+}
+
+func (s *gormStore) UserEmail(ctx context.Context, user uuid.UUID) (string, error) {
+	var email string
+	err := s.db.WithContext(ctx).Raw(`SELECT email FROM users WHERE id = ? AND deleted_at IS NULL`, user).Scan(&email).Error
+	return email, err
+}
+
+// ownersAndEditors : propriétaires et éditeurs d'une ressource IAM. Les
+// liaisons conditionnelles (expiration) sont filtrées ici, une à une.
+func (s *gormStore) ownersAndEditors(ctx context.Context, resource string) ([]domain.Recipient, error) {
 	var rows []struct {
 		ID        uuid.UUID
 		Email     string
@@ -61,7 +76,7 @@ func (s *gormStore) Recipients(ctx context.Context, project uuid.UUID) ([]domain
 		JOIN users u ON p.principal = ? || u.id::text
 		WHERE u.deleted_at IS NULL AND u.is_active
 		ORDER BY u.email`,
-		string(iam.ProjectName(project)), iam.RoleOwner, iam.RoleEditor, user, group, user).
+		resource, iam.RoleOwner, iam.RoleEditor, user, group, user).
 		Scan(&rows).Error
 	if err != nil {
 		return nil, err

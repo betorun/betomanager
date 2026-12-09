@@ -28,6 +28,11 @@ type Store interface {
 	BillingRecipients(ctx context.Context, org uuid.UUID) ([]domain.Recipient, error)
 	// BillingContacts : contacts de facturation externes confirmés (ID : celui du contact).
 	BillingContacts(ctx context.Context, org uuid.UUID) ([]domain.Recipient, error)
+	// OrgMembers : propriétaires et éditeurs de l'organisation, directs ou par
+	// un groupe, liaison en cours de validité, comptes actifs (Bisonet).
+	OrgMembers(ctx context.Context, org uuid.UUID) ([]domain.Recipient, error)
+	// UserEmail : adresse d'une personne ("" si inconnue).
+	UserEmail(ctx context.Context, user uuid.UUID) (string, error)
 	// OrgName : nom affiché de l'organisation.
 	OrgName(ctx context.Context, org uuid.UUID) (string, error)
 	// Muted : parmi ces personnes, celles qui ont coupé cette catégorie.

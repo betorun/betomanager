@@ -48,3 +48,15 @@ func TestLinkedEmailSubject(t *testing.T) {
 	assert.Equal(t, "GitHub account linked to your Bisorun account", msg.Subject)
 	assert.True(t, strings.Contains(msg.Text, "Hello a,"))
 }
+
+// Expéditeur par application (ADR 0004 de Bisonet) : « Bisonet » pour un
+// compte créé sur Bisonet, celui de la configuration pour la console.
+func TestEmailSenderFollowsTheApp(t *testing.T) {
+	ctx := context.Background()
+	msg, err := renderEmailWith(ctx, emailVerify, "awa@x.test", "Awa", "https://bisonet.com/verify-email", map[string]string{"Brand": "Bisonet"})
+	require.NoError(t, err)
+	assert.Equal(t, "Bisonet", msg.FromName)
+	msg, err = renderEmailWith(ctx, emailVerify, "awa@x.test", "Awa", "https://console.bisocloud.com/verify-email", map[string]string{"Brand": brandDefault})
+	require.NoError(t, err)
+	assert.Empty(t, msg.FromName)
+}

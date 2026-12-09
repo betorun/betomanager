@@ -28,6 +28,8 @@ func categoryOf(kind string) string {
 		return domain.CategoryDisk
 	case kind == KindAPIKeyCreated:
 		return domain.CategoryAPIKeys
+	case strings.HasPrefix(kind, "bisonet."):
+		return domain.CategoryBisonet
 	}
 	return ""
 }

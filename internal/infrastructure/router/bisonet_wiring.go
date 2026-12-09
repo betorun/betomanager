@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/loopfz/gadgeto/tonic"
 	"go.uber.org/zap"
@@ -17,8 +18,8 @@ import (
 
 // startBisonetEvents : lecture du flux d'événements de Bisonet (worker) ;
 // rien si bisonet.endpoint est vide. Une seule instance lit (verrou Postgres).
-// Les traitements par type d'événement (e-mails du module alerts…) se
-// branchent dans Handlers.
+// Les e-mails du module alerts sont branchés dans Handlers (sans console
+// Bisonet configurée, tout est noté « ignored »).
 func (a *App) startBisonetEvents(ctx context.Context) {
 	cfg := a.Config.Bisonet
 	if !cfg.Enabled() || a.DB == nil {
@@ -35,6 +36,10 @@ func (a *App) startBisonetEvents(ctx context.Context) {
 		Handlers: map[string]bisonetSvc.Handler{},
 		Types:    cfg.Types(),
 		Logger:   a.Logger.With("component", "bisonet-events"),
+	}
+	// E-mails signés Bisonet (appareil en attente, nouvel appareil, règles).
+	if n := a.alertNotifier(); n != nil && n.MeshURL != "" {
+		w.Handlers = bisonetSvc.AlertHandlers(n)
 	}
 	a.goWith(ctx, "bisonet-events", func(ctx context.Context) {
 		defer func() { _ = client.Close() }()
@@ -67,6 +72,22 @@ func (a *App) newBisonetAdminController() *bisonetmod.AdminController {
 	return &bisonetmod.AdminController{Admin: client.Admin, Network: client.Network, Policy: client.Policy, IAM: a.IAM}
 }
 
+// newBisonetDeviceController : `bisonet up` sans clé (code d'appareil, accord
+// dans la console Bisonet) ; nil sans Bisonet, STS, Redis ou application
+// web « mesh » (frontend.apps) pour la page de validation.
+func (a *App) newBisonetDeviceController() *bisonetmod.DeviceController {
+	if a.STS == nil || a.Config == nil || !a.Config.Bisonet.Enabled() || a.Cache == nil {
+		return nil
+	}
+	mesh, ok := a.Config.Frontend.FrontendApps()["mesh"]
+	if !ok || strings.TrimSpace(mesh.BaseURL) == "" {
+		a.Logger.Warnw("bisonet device sign-in disabled: no \"mesh\" web application in frontend.apps")
+		return nil
+	}
+	return &bisonetmod.DeviceController{Store: a.Cache, Limiter: a.Cache, STS: a.STS,
+		ConnectURL: strings.TrimRight(mesh.BaseURL, "/") + "/app/connect"}
+}
+
 // addBisonetRoutes : /organizations/:id/bisonet (ADR 0002 et 0004 de Bisonet).
 func addBisonetRoutes(app *App) {
 	ctrl := app.Controllers.Bisonet
@@ -82,6 +103,32 @@ func addBisonetRoutes(app *App) {
 		tonic.Handler(ctrl.EnrollToken, http.StatusOK))
 
 	addBisonetAdminRoutes(grp, g, app.Controllers.BisonetAdmin)
+	addBisonetDeviceRoutes(grp, g, app.Controllers.BisonetDevice)
+}
+
+// addBisonetDeviceRoutes : connexion d'un appareil par le navigateur. Les
+// deux routes de l'agent sont publiques (RFC 8628) ; l'accord est donné par
+// la personne elle-même, avec le droit d'inscrire une machine.
+func addBisonetDeviceRoutes(grp *RouteGroup, g guards, h *bisonetmod.DeviceController) {
+	if h == nil {
+		return
+	}
+	agent := RootGroup.NewGroup("/bisonet", "Agent Bisonet").
+		Named("Agent Bisonet", "Connexion d'un appareil au réseau Bisonet depuis l'agent, validée dans le navigateur.")
+	agent.AddRoute("/device/code", http.MethodPost,
+		"Agent Bisonet : demander un code pour connecter cet appareil (RFC 8628), à valider dans la console Bisonet",
+		Public(), h.Start)
+	agent.AddRoute("/device/token", http.MethodPost,
+		"Agent Bisonet : relever le jeton d'inscription une fois la demande validée (authorization_pending tant qu'elle ne l'est pas)",
+		Public(), h.Poll)
+
+	org := security.OrganizationParam("id")
+	grp.AddRoute("/device", http.MethodGet,
+		"Demande de connexion d'un appareil : nom, système et adresse d'origine, montrés avant l'accord",
+		g.PersonPerm(iam.BisonetNodesEnroll, org), tonic.Handler(h.Info, http.StatusOK))
+	grp.AddRoute("/device/approve", http.MethodPost,
+		"Accepter ou refuser la connexion d'un appareil au réseau Bisonet de l'organisation",
+		g.PersonPerm(iam.BisonetNodesEnroll, org), tonic.Handler(h.Approve, http.StatusNoContent))
 }
 
 // addBisonetAdminRoutes : administration du réseau. Les lectures servent

@@ -30,6 +30,10 @@ type Message struct {
 	HTML    string
 	// Unsubscribe : URL de désabonnement en un clic (RFC 8058) ; vide : aucune.
 	Unsubscribe string
+	// FromName : nom d'expéditeur de ce message (« Bisonet » pour les
+	// e-mails de l'application Bisonet) ; l'adresse reste celle de la
+	// configuration (réputation du domaine d'envoi). Vide : mail.from_name.
+	FromName string `json:",omitempty"`
 	// ReplyTo : adresse de réponse (support, propriétaire…) ; vide : l'expéditeur.
 	ReplyTo string `json:",omitempty"`
 	// Attachments : pièces jointes (factures PDF…).
@@ -162,6 +166,16 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 	return c.Quit()
 }
 
+// fromFor : expéditeur du message ; un nom propre au message s'il est
+// présentable (une ligne, 64 caractères au plus), sinon celui par défaut.
+func (s *SMTP) fromFor(m Message) *mail.Address {
+	name := strings.TrimSpace(m.FromName)
+	if name == "" || len([]rune(name)) > 64 || strings.ContainsAny(name, "\r\n<>\"") {
+		return &s.from
+	}
+	return &mail.Address{Name: name, Address: s.from.Address}
+}
+
 // compose : message MIME multipart/alternative (texte puis HTML).
 func (s *SMTP) compose(to *mail.Address, m Message) ([]byte, error) {
 	boundary, err := randomBoundary()
@@ -170,7 +184,7 @@ func (s *SMTP) compose(to *mail.Address, m Message) ([]byte, error) {
 	}
 	var b bytes.Buffer
 	header := func(k, v string) { fmt.Fprintf(&b, "%s: %s\r\n", k, v) }
-	header("From", s.from.String())
+	header("From", s.fromFor(m).String())
 	header("To", to.String())
 	header("Subject", mime.QEncoding.Encode("utf-8", m.Subject))
 	header("Date", time.Now().UTC().Format(time.RFC1123Z))

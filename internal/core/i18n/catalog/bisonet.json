@@ -38,5 +38,17 @@
  {
   "fr": "Filtre d'état inconnu",
   "en": "unknown status filter"
+ },
+ {
+  "fr": "La connexion d'appareils est momentanément indisponible",
+  "en": "device sign-in is temporarily unavailable"
+ },
+ {
+  "fr": "Seule une personne connectée peut connecter un appareil à Bisonet",
+  "en": "only a signed-in person can connect a device to Bisonet"
+ },
+ {
+  "fr": "Ce code est inconnu ou a expiré : relancez bisonet up sur l'appareil",
+  "en": "this code is unknown or has expired: run bisonet up again on the device"
  }
 ]

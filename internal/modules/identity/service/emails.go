@@ -206,7 +206,13 @@ func renderEmailWith(ctx context.Context, kind emailKind, to, name, link string,
 	if err := htmlLayout.Execute(&html, data); err != nil {
 		return mail.Message{}, err
 	}
-	return mail.Message{To: to, Subject: copy.Subject, Text: text.String(), HTML: html.String()}, nil
+	// Expéditeur : le nom d'une application nommée (« Bisonet ») ; la console
+	// garde celui de la configuration (mail.from_name).
+	from := ""
+	if b := strings.TrimSpace(values["Brand"]); b != "" && b != brandDefault {
+		from = b
+	}
+	return mail.Message{To: to, Subject: copy.Subject, Text: text.String(), HTML: html.String(), FromName: from}, nil
 }
 
 func fill(tpl string, data map[string]string) (string, error) {

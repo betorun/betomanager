@@ -352,8 +352,8 @@
   "en": "Delete an alert webhook"
  },
  {
-  "fr": "Catégorie → reçue (true) ou coupée (false) : containers, builds, disk, api_keys",
-  "en": "Category → received (true) or muted (false): containers, builds, disk, api_keys"
+  "fr": "Catégorie → reçue (true) ou coupée (false) : containers, builds, disk, api_keys, bisonet",
+  "en": "Category → received (true) or muted (false): containers, builds, disk, api_keys, bisonet"
  },
  {
   "fr": "Changer la langue des e-mails ou couper une catégorie d'alertes (sécurité, accès et facturation ne se coupent pas)",
@@ -3858,5 +3858,65 @@
  {
   "fr": "Appareil visé",
   "en": "Target device"
+ },
+ {
+  "fr": "Agent Bisonet",
+  "en": "Bisonet agent"
+ },
+ {
+  "fr": "Connexion d'un appareil au réseau Bisonet depuis l'agent, validée dans le navigateur.",
+  "en": "Connecting a device to the Bisonet network from the agent, approved in the browser."
+ },
+ {
+  "fr": "Agent Bisonet : demander un code pour connecter cet appareil (RFC 8628), à valider dans la console Bisonet",
+  "en": "Bisonet agent: request a code to connect this device (RFC 8628), to be approved in the Bisonet console"
+ },
+ {
+  "fr": "Agent Bisonet : relever le jeton d'inscription une fois la demande validée (authorization_pending tant qu'elle ne l'est pas)",
+  "en": "Bisonet agent: collect the enrollment token once the request is approved (authorization_pending until then)"
+ },
+ {
+  "fr": "Demande de connexion d'un appareil : nom, système et adresse d'origine, montrés avant l'accord",
+  "en": "Device connection request: name, system and origin address, shown before approval"
+ },
+ {
+  "fr": "Accepter ou refuser la connexion d'un appareil au réseau Bisonet de l'organisation",
+  "en": "Accept or refuse connecting a device to the organization's Bisonet network"
+ },
+ {
+  "fr": "Code affiché par l'appareil (8 lettres, tiret facultatif)",
+  "en": "Code shown by the device (8 letters, dash optional)"
+ },
+ {
+  "fr": "Code de la demande",
+  "en": "Request code"
+ },
+ {
+  "fr": "Nom de l'appareil",
+  "en": "Device name"
+ },
+ {
+  "fr": "Système de l'appareil",
+  "en": "Device operating system"
+ },
+ {
+  "fr": "Adresse d'où vient la demande",
+  "en": "Address the request came from"
+ },
+ {
+  "fr": "Heure de la demande",
+  "en": "Time of the request"
+ },
+ {
+  "fr": "Fin de validité de la demande",
+  "en": "Request expiry"
+ },
+ {
+  "fr": "Code affiché par l'appareil",
+  "en": "Code shown by the device"
+ },
+ {
+  "fr": "Vrai : l'appareil rejoint le réseau de l'organisation ; faux : la demande est refusée",
+  "en": "True: the device joins the organization's network; false: the request is refused"
  }
 ]

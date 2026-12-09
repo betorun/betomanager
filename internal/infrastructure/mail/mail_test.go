@@ -119,3 +119,24 @@ func TestSMTP_AttachmentAndReplyTo(t *testing.T) {
 	_, err = s.compose(to, Message{To: "awa@ex.sn", ReplyTo: "pas une adresse"})
 	assert.ErrorIs(t, err, ErrInvalidReplyTo)
 }
+
+// Nom d'expéditeur par message (Bisonet) : même adresse, nom propre ; un nom
+// qui casserait l'en-tête est ignoré.
+func TestSMTP_FromNamePerMessage(t *testing.T) {
+	s, err := NewSMTP(Config{Host: "127.0.0.1", Port: 25, FromEmail: "no-reply@bisocloud.com", FromName: "Bisorun"})
+	require.NoError(t, err)
+	to := &mail.Address{Address: "awa@ex.sn"}
+	from := func(name string) string {
+		raw, err := s.compose(to, Message{To: "awa@ex.sn", Subject: "x", Text: "x", HTML: "x", FromName: name})
+		require.NoError(t, err)
+		m, err := mail.ReadMessage(bytes.NewReader(raw))
+		require.NoError(t, err)
+		addr, err := mail.ParseAddress(m.Header.Get("From"))
+		require.NoError(t, err)
+		return addr.Name + " <" + addr.Address + ">"
+	}
+	assert.Equal(t, "Bisonet <no-reply@bisocloud.com>", from("Bisonet"))
+	assert.Equal(t, "Bisorun <no-reply@bisocloud.com>", from(""))
+	assert.Equal(t, "Bisorun <no-reply@bisocloud.com>", from("Bisonet\r\nBcc: evil@x"))
+	assert.Equal(t, "Bisorun <no-reply@bisocloud.com>", from(strings.Repeat("a", 65)))
+}

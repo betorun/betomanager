@@ -258,6 +258,7 @@ func (a *App) initDomainLayers() error {
 		OperatorAccess: a.newOperatorAccessController(),
 		Bisonet:        a.newBisonetController(),
 		BisonetAdmin:   a.newBisonetAdminController(),
+		BisonetDevice:  a.newBisonetDeviceController(),
 		Assistance:     a.newAssistanceController(),
 		RBAC:           rbacController,
 		APIKey:         apiKeyController,

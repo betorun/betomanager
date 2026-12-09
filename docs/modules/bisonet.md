@@ -19,6 +19,29 @@ l'organisation.
   jetons : audience différente, et aucun jeton qu'elle accepte ne porte `btr_org`.
 - Route présente seulement si `bisonet.endpoint` est configuré.
 
+## Connexion d'un appareil par le navigateur (lot 5 de Bisonet)
+
+`sudo bisonet up` sans clé : l'agent demande un code (RFC 8628), affiche le
+lien de la console Bisonet, puis sonde. Code `internal/modules/bisonet/device.go`.
+
+| Route | Accès | Rôle |
+|---|---|---|
+| `POST /bisonet/device/code` | publique, 20 demandes/h par adresse | `{hostname, os}` → `device_code`, `user_code` (8 lettres sans voyelle), lien `<app mesh>/app/connect?code=…`, 10 min, intervalle 5 s |
+| `POST /bisonet/device/token` | publique | `authorization_pending`, `slow_down`, `access_denied`, `expired_token` (400, format RFC 8628), puis le jeton **une seule fois** |
+| `GET /organizations/{id}/bisonet/device?code=` | personne, `bisonet.nodes.enroll` | nom, système, adresse d'origine, heure : montrés avant l'accord |
+| `POST /organizations/{id}/bisonet/device/approve` | personne, `bisonet.nodes.enroll` | accord (émet le jeton d'inscription de la personne pour l'organisation) ou refus |
+
+- L'agent ne reçoit jamais une session Bisorun : seulement le jeton
+  d'inscription de 5 minutes décrit plus haut (différent de
+  `/identity/device`, qui ouvre une session complète de la CLI `betorun`).
+- État dans Redis (`bisonet:device:*`, 10 minutes) ; le code secret de l'agent
+  n'y figure que haché (SHA-256). Le jeton émis y reste jusqu'au relevé (au
+  plus 5 minutes de validité).
+- Lectures et accords limités à 60 par personne et par heure.
+- Routes présentes si Bisonet est configuré, avec Redis et une application web
+  `mesh` dans `frontend.apps` (sinon un avertissement au démarrage). Hors
+  Copilot : `outBisonet` pour l'accord, `outTechnics` pour l'agent.
+
 ## Administration du réseau (ADR 0004 de Bisonet)
 
 Routes sous `/organizations/{id}/bisonet`, relayées vers `AdminService`,
@@ -147,10 +170,14 @@ Le client (`internal/infrastructure/bisonet`) joint à chaque appel :
 
 ## Reste à faire
 
-Aucun `Handler` n'est encore branché : les événements sont lus, notés
-`ignored` et le curseur avance. Les e-mails (module `alerts`) viendront avec
-le catalogue des événements de Bisonet (types et contenu de `payload_json`)
-et la correspondance tenant → organisation. Aucune route du reste du
+Trois types ont un `Handler` (`internal/modules/bisonet/service/alerts.go`)
+qui passe la main au module `alerts` : `NodePendingApproval` (appareil en
+attente), `NodeEnrolled` (appareil approuvé à l'inscription par une personne)
+et `ACLPolicyUpdated` (règles d'accès). E-mails signés « Bisonet », catégorie
+de préférences `bisonet`, liens vers l'application `mesh` de
+`frontend_apps` (sans elle, rien n'est branché). Les autres types restent
+`ignored`. Pas encore d'e-mail pour une clé qui expire ni pour une route à
+approuver (Bisonet ne publie pas ces événements). Aucune route du reste du
 contrat n'est relayée : quarantaine, posture, partages entre
 organisations, plan du tenant (V2 ou réservés à la plateforme). Les comptes de
 service et clés d'organisation ne peuvent pas administrer le réseau (pas de

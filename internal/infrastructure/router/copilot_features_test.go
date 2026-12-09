@@ -159,6 +159,11 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("approuver une machine bisonet")
 	assert.NotContains(t, out, "action card")
 
+	// Connexion d'un appareil (bisonet up) : accord donné par la personne
+	// dans la console Bisonet, jamais par le Copilot.
+	out = find("connecter mon ordinateur a bisonet")
+	assert.NotContains(t, out, "action card")
+
 	for _, q := range []string{"serverless lambda", "GPU", "kubernetes helm chart", "machine learning notebook"} {
 		assert.True(t, strings.HasPrefix(find(q), "NO MATCH"), q)
 	}

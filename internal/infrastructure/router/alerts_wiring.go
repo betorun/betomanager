@@ -43,6 +43,9 @@ func (a *App) alertNotifier() *alertsSvc.Notifier {
 	n := &alertsSvc.Notifier{Store: alertsRepo.NewStore(a.DB), Mail: sender, ConsoleURL: a.Config.Frontend.BaseURL,
 		Logger: a.Logger.With("component", "alerts"), UnsubscribeKey: a.unsubscribeKey(), APIURL: a.Config.Builds.PublicAPIURL,
 		Spawner: a.spawner(), ContactKey: a.billingContactKey()}
+	if mesh, ok := a.Config.Frontend.FrontendApps()["mesh"]; ok {
+		n.MeshURL = mesh.BaseURL // liens des alertes Bisonet
+	}
 	if w := a.alertWebhooks(); w != nil { // pas d'interface non nulle autour d'un nil
 		n.Webhooks = w
 	}

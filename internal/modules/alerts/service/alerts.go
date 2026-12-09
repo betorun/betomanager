@@ -68,6 +68,9 @@ type Notifier struct {
 	// ContactKey : signe les liens d'arrêt des contacts de facturation
 	// (la même que billing Service.ContactKey).
 	ContactKey []byte
+	// MeshURL : console Bisonet (application web « mesh »), pour les liens
+	// des alertes Bisonet ; vide : ces alertes ne partent pas.
+	MeshURL string
 }
 
 // WebhookSender : WebhookService.
@@ -292,18 +295,18 @@ var textLayout = texttemplate.Must(texttemplate.New("text").Parse(`{{.Title}}
 {{.UnsubscribeText}} : {{.Unsubscribe}}
 {{- end}}
 
-— Bisorun
+— {{.Brand}}
 `))
 
 var htmlLayout = htmltemplate.Must(htmltemplate.New("html").Parse(`<!doctype html>
 <html lang="{{.Lang}}"><body style="margin:0;padding:24px;background:#f6f4f2;font-family:'IBM Plex Sans',Arial,sans-serif;color:#1d1a19">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;padding:32px">
-<tr><td style="font-size:20px;font-weight:600;color:#7A1F3D;padding-bottom:16px">Bisorun</td></tr>
+<tr><td style="font-size:20px;font-weight:600;color:{{.Accent}};padding-bottom:16px">{{.Brand}}</td></tr>
 <tr><td style="font-size:18px;font-weight:600;padding-bottom:12px">{{.Title}}</td></tr>
 <tr><td style="font-size:15px;line-height:1.5;padding-bottom:8px">{{.Greeting}}</td></tr>
 <tr><td style="font-size:15px;line-height:1.5;padding-bottom:24px">{{.Body}}</td></tr>
-<tr><td style="padding-bottom:24px"><a href="{{.Link}}" style="display:inline-block;background:#7A1F3D;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:600">{{.Button}}</a></td></tr>
+<tr><td style="padding-bottom:24px"><a href="{{.Link}}" style="display:inline-block;background:{{.Accent}};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:600">{{.Button}}</a></td></tr>
 <tr><td style="font-size:13px;line-height:1.5;color:#6b6461">{{.Outro}}</td></tr>
 {{- if .Unsubscribe}}
 <tr><td style="font-size:13px;line-height:1.5;color:#6b6461;padding-top:12px"><a href="{{.Unsubscribe}}" style="color:#6b6461">{{.UnsubscribeText}}</a></td></tr>
@@ -334,6 +337,21 @@ func renderWith(ctx context.Context, copies map[i18n.Locale]alertCopy, to domain
 // unsub : lien de désabonnement (vide : aucun).
 func renderFull(ctx context.Context, copies map[i18n.Locale]alertCopy, to domain.Recipient, project, name, link string,
 	outro map[i18n.Locale]string, unsub string) (mail.Message, error) {
+	return renderBranded(ctx, brandBisorun, copies, to, project, name, link, outro, unsub)
+}
+
+// brand : application qui signe l'e-mail (nom d'expéditeur, en-tête, couleur).
+type brand struct {
+	// Name : en tête et en signature ; Sender : nom d'expéditeur ("" : celui
+	// de la configuration) ; Accent : couleur du titre et du bouton.
+	Name, Sender, Accent string
+}
+
+var brandBisorun = brand{Name: "Bisorun", Accent: "#7A1F3D"}
+
+// renderBranded : renderFull signé par une application (Bisonet : noir et blanc).
+func renderBranded(ctx context.Context, b brand, copies map[i18n.Locale]alertCopy, to domain.Recipient, project, name, link string,
+	outro map[i18n.Locale]string, unsub string) (mail.Message, error) {
 	lang := i18n.From(ctx)
 	switch to.Locale {
 	case "en":
@@ -360,7 +378,7 @@ func renderFull(ctx context.Context, copies map[i18n.Locale]alertCopy, to domain
 	}
 	data := map[string]string{"Lang": string(lang), "Title": c.Title, "Greeting": fmt.Sprintf(greeting[lang], who),
 		"Body": body, "Button": c.Button, "Link": link, "Outro": outro[lang],
-		"Unsubscribe": unsub, "UnsubscribeText": unsubscribeText[lang]}
+		"Unsubscribe": unsub, "UnsubscribeText": unsubscribeText[lang], "Brand": b.Name, "Accent": b.Accent}
 	var text, html bytes.Buffer
 	if err := textLayout.Execute(&text, data); err != nil {
 		return mail.Message{}, err
@@ -368,7 +386,7 @@ func renderFull(ctx context.Context, copies map[i18n.Locale]alertCopy, to domain
 	if err := htmlLayout.Execute(&html, data); err != nil {
 		return mail.Message{}, err
 	}
-	return mail.Message{To: to.Email, Subject: subject, Text: text.String(), HTML: html.String()}, nil
+	return mail.Message{To: to.Email, Subject: subject, Text: text.String(), HTML: html.String(), FromName: b.Sender}, nil
 }
 
 // fill : gabarit texte ; le HTML est échappé ensuite par htmlLayout.
