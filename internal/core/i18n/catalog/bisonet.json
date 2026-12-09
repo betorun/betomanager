@@ -10,5 +10,33 @@
  {
   "fr": "sts: jeton Bisonet sans personne, session ou organisation",
   "en": "sts: Bisonet token without a person, session or organization"
+ },
+ {
+  "fr": "Bisonet n'a pas répondu à temps",
+  "en": "Bisonet did not answer in time"
+ },
+ {
+  "fr": "Bisonet est indisponible, réessayez dans un instant",
+  "en": "Bisonet is unavailable, try again in a moment"
+ },
+ {
+  "fr": "La demande à Bisonet a échoué",
+  "en": "Bisonet request failed"
+ },
+ {
+  "fr": "Pas encore disponible dans Bisonet",
+  "en": "not available yet in Bisonet"
+ },
+ {
+  "fr": "Seule une personne peut administrer un réseau Bisonet",
+  "en": "only a person can manage a Bisonet network"
+ },
+ {
+  "fr": "Les droits n'ont pas pu être vérifiés",
+  "en": "permissions could not be checked"
+ },
+ {
+  "fr": "Filtre d'état inconnu",
+  "en": "unknown status filter"
  }
 ]

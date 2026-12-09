@@ -148,6 +148,17 @@ func TestCopilotFeatureMap(t *testing.T) {
 	assert.NotContains(t, out, "enroll-token")
 	assert.NotContains(t, out, "bisonet/enroll")
 
+	// Administration Bisonet (ADR 0004 de Bisonet) : lectures par outil ; les
+	// changements se font dans l'application Bisonet, jamais par carte.
+	out = find("quelles machines sont dans mon reseau bisonet")
+	assert.Contains(t, out, "list_bisonet_nodes")
+
+	out = find("regles d acces bisonet")
+	assert.Contains(t, out, "get_bisonet_acl")
+
+	out = find("approuver une machine bisonet")
+	assert.NotContains(t, out, "action card")
+
 	for _, q := range []string{"serverless lambda", "GPU", "kubernetes helm chart", "machine learning notebook"} {
 		assert.True(t, strings.HasPrefix(find(q), "NO MATCH"), q)
 	}

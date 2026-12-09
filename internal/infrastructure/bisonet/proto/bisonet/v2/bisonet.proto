@@ -170,6 +170,15 @@ message NetmapUpdate {
   repeated ACLRule acl_rules = 6;
   repeated RelayEndpoint relays = 7;
   DNSConfig dns_config = 8;
+  // État du nœud qui reçoit la carte : PENDING tant qu'il n'est pas
+  // approuvé (carte sans pairs), APPROVED ensuite (ADR 0007 § 6).
+  NodeStatus self_status = 9;
+  // Clé du nœud expirée : carte sans pairs jusqu'à ce qu'un administrateur
+  // repousse l'échéance (SetNodeExpiry) ou que l'appareil soit réinscrit.
+  bool self_key_expired = 10;
+  // Nom DNS complet du nœud qui reçoit la carte (MagicDNS), vide si
+  // MagicDNS est coupé.
+  string self_dns_name = 11;
 }
 
 message PeerInfo {
@@ -183,6 +192,14 @@ message PeerInfo {
   repeated string allowed_ips = 8;
   repeated string tags = 9;
   NodeStatus status = 10;
+  // Nom DNS complet (MagicDNS) : <nom>.<base_domain>, unique dans
+  // l'organisation ; vide si MagicDNS est coupé.
+  string dns_name = 11;
+  // Nœud de sortie (ADR 0010) que le nœud qui reçoit la carte a le droit
+  // d'utiliser : approuvé, et les règles d'accès le permettent (« * » ou
+  // autogroup:internet en destination). Les routes par défaut ne sont pas
+  // dans allowed_ips : l'agent ne les donne qu'au nœud de sortie choisi.
+  bool exit_node = 12;
 }
 
 message RenewRequest {
@@ -197,6 +214,11 @@ message RenewResponse {
   google.protobuf.Timestamp overlap_until = 3; // ancienne clé encore acceptée jusque-là
 }
 
+// RouteAdvertiseRequest : routes annoncées par le nœud authentifié ; la
+// liste remplace la précédente (vide : il n'annonce plus rien). ADR 0009.
+// advertise_exit_node : il propose aussi de servir de nœud de sortie
+// (0.0.0.0/0 et ::/0, ADR 0010) ; les routes par défaut sont refusées dans
+// subnet_cidrs.
 message RouteAdvertiseRequest {
   string node_id = 1;
   repeated string subnet_cidrs = 2;
@@ -207,8 +229,10 @@ message RouteAdvertiseResponse {
   repeated RouteRecord routes = 1;
 }
 
+// DeregisterRequest : le nœud authentifié quitte le réseau (bisonet logout).
+// Ses certificats sont toujours révoqués : revoke_identity est ignoré.
 message DeregisterRequest {
-  string node_id = 1;
+  string node_id = 1; // vide ou celui du certificat
   string reason = 2;
   bool revoke_identity = 3;
 }
@@ -354,6 +378,13 @@ message NodeDetail {
   google.protobuf.Timestamp key_expires_at = 14;
   google.protobuf.Timestamp last_seen_at = 15;
   PostureTrustState posture_state = 16; // V2
+  // Échéance de clé levée par un administrateur (SetNodeExpiry) :
+  // key_expires_at ne s'applique plus.
+  bool key_expiry_disabled = 17;
+  // Routes annoncées par l'appareil (AdvertiseRoutes), approuvées ou non ;
+  // approved_routes : celles qu'un administrateur a approuvées (ADR 0009).
+  // Un nœud de sortie y figure par 0.0.0.0/0 et ::/0 (ADR 0010).
+  repeated string advertised_routes = 18;
 }
 
 message ApproveNodeRequest {
@@ -362,6 +393,10 @@ message ApproveNodeRequest {
   string reason = 3; // journalisé dans l'audit
 }
 
+// ApproveRoutesRequest : une route par appel (approved_subnets contient un
+// seul préfixe), annoncée ou non encore. ADR 0009. approve_exit_node : le
+// nœud de sortie (0.0.0.0/0 et ::/0 ensemble) ; approved_subnets est alors
+// vide (ADR 0010).
 message ApproveRoutesRequest {
   string tenant_id = 1;
   string node_id = 2;
@@ -444,6 +479,9 @@ message ACLPolicy {
   google.protobuf.Timestamp updated_at = 6;
 }
 
+// DNS d'une organisation (ADR 0008). nameservers : adresses IP des serveurs
+// auxquels l'agent transmet toutes les autres questions (vide : ceux du
+// système). static_records : nom complet → adresse IP.
 message DNSConfig {
   string tenant_id = 1;
   bool magic_dns_enabled = 2;
@@ -492,6 +530,8 @@ message AuditEvent {
   string resource_id = 10;
   string result = 11; // success | denied | error
   string correlation_id = 12;
+  string reason = 13;
+  string client_ip = 14; // adresse de l'appelant, vide si inconnue
 }
 
 message AuditLogPage {
@@ -962,6 +1002,8 @@ message RouteRecord {
   bool approved = 6;
 }
 
+// WithdrawRouteRequest : approbation d'une route retirée ; 0.0.0.0/0 ou
+// ::/0 retire le nœud de sortie (les deux routes ensemble, ADR 0010).
 message WithdrawRouteRequest {
   string tenant_id = 1;
   string node_id = 2;

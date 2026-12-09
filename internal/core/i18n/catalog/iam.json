@@ -550,5 +550,33 @@
  {
   "fr": "Inscrire une machine dans le réseau maillé Bisonet de l'organisation",
   "en": "Enroll a machine in the organization's Bisonet mesh network"
+ },
+ {
+  "fr": "Voir les machines du réseau Bisonet de l'organisation et leurs routes",
+  "en": "See the devices of the organization's Bisonet network and their routes"
+ },
+ {
+  "fr": "Approuver, étiqueter ou retirer une machine du réseau Bisonet, et ses routes",
+  "en": "Approve, tag or remove a device of the Bisonet network, and its routes"
+ },
+ {
+  "fr": "Voir les clés d'inscription du réseau Bisonet (jamais leur secret)",
+  "en": "See the enrollment keys of the Bisonet network (never their secret)"
+ },
+ {
+  "fr": "Créer ou révoquer une clé d'inscription du réseau Bisonet",
+  "en": "Create or revoke an enrollment key of the Bisonet network"
+ },
+ {
+  "fr": "Lire les règles d'accès et le DNS du réseau Bisonet",
+  "en": "Read the access rules and DNS of the Bisonet network"
+ },
+ {
+  "fr": "Modifier les règles d'accès et le DNS du réseau Bisonet",
+  "en": "Change the access rules and DNS of the Bisonet network"
+ },
+ {
+  "fr": "Lire le journal du réseau Bisonet",
+  "en": "Read the Bisonet network log"
  }
 ]

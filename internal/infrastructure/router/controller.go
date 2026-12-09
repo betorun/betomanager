@@ -122,6 +122,9 @@ type ControllerContainer struct {
 	// Bisonet : jeton d'inscription d'une machine dans le réseau maillé (nil :
 	// Bisonet non configuré).
 	Bisonet *bisonetmod.Controller
+	// BisonetAdmin : administration du réseau Bisonet d'une organisation,
+	// relayée vers le control (nil : Bisonet non configuré).
+	BisonetAdmin *bisonetmod.AdminController
 	// Assistance : accès d'assistance de l'équipe chez un client (ADR 0017).
 	Assistance *assistance.Controller
 	// Staff : personnel de l'exploitant (ADR 0021 §8).

@@ -154,5 +154,9 @@
  {
   "fr": "page publique de la personne qui paie par un lien, sans compte",
   "en": "public page of the person paying through a link, without an account"
+ },
+ {
+  "fr": "administration du réseau Bisonet, faite par la personne dans l'application Bisonet (hors console)",
+  "en": "Bisonet network administration, done by the person in the Bisonet app (outside the console)"
  }
 ]

@@ -3641,7 +3641,7 @@
  },
  {
   "fr": "Jeton d'inscription (5 minutes) pour relier sa machine au réseau Bisonet de l'organisation, utilisé par la CLI Bisonet",
-  "en": "Enrollment token (5 minutes) to connect one's machine to the organization's Bisonet network, used by the Bisonet CLI"
+  "en": "Enrollment token (5 minutes) to connect one's device to the organization's Bisonet network, used by the Bisonet CLI"
  },
  {
   "fr": "permission IAM `%s` ; la personne elle-même, jamais un agent en son nom",
@@ -3650,5 +3650,213 @@
  {
   "fr": "Réseau maillé Bisonet",
   "en": "Bisonet mesh network"
+ },
+ {
+  "fr": "Approuver des sous-réseaux annoncés par un appareil, ou en faire un nœud de sortie",
+  "en": "Approve subnets advertised by a device, or make it an exit node"
+ },
+ {
+  "fr": "Approuver l'appareil comme nœud de sortie",
+  "en": "Approve the device as an exit node"
+ },
+ {
+  "fr": "Approuver un appareil en attente : il rejoint le réseau",
+  "en": "Approve a pending machine: it joins the network"
+ },
+ {
+  "fr": "Clés d'inscription du réseau Bisonet, sans leur secret",
+  "en": "Enrollment keys of the Bisonet network, without their secret"
+ },
+ {
+  "fr": "Créer une clé d'inscription (secret montré une seule fois) pour inscrire des serveurs sans connexion",
+  "en": "Create an enrollment key (secret shown only once) to enroll servers without signing in"
+ },
+ {
+  "fr": "Créer une clé d'inscription",
+  "en": "Create an enrollment key"
+ },
+ {
+  "fr": "Détails (JSON)",
+  "en": "Details (JSON)"
+ },
+ {
+  "fr": "Durée de validité en secondes (au plus un an)",
+  "en": "Validity in seconds (at most one year)"
+ },
+ {
+  "fr": "Enregistrer de nouvelles règles d'accès (nouvelle version, refus si elles ont changé entre-temps)",
+  "en": "Save new access rules (new version, refused if they changed in the meantime)"
+ },
+ {
+  "fr": "Enregistrer de nouvelles règles d'accès",
+  "en": "Save new access rules"
+ },
+ {
+  "fr": "Étiquettes, de la forme tag:nom",
+  "en": "Tags, in the form tag:name"
+ },
+ {
+  "fr": "Étiquettes posées sur les appareils inscrits",
+  "en": "Tags set on the enrolled devices"
+ },
+ {
+  "fr": "Étiquettes (toutes requises)",
+  "en": "Tags (all required)"
+ },
+ {
+  "fr": "Filtre d'état",
+  "en": "Status filter"
+ },
+ {
+  "fr": "Identifiant de la clé",
+  "en": "Key ID"
+ },
+ {
+  "fr": "Identifiant de l'appareil",
+  "en": "Device ID"
+ },
+ {
+  "fr": "Inclure les clés expirées ou révoquées",
+  "en": "Include expired or revoked keys"
+ },
+ {
+  "fr": "Jeton de la page suivante",
+  "en": "Next page token"
+ },
+ {
+  "fr": "Journal du réseau Bisonet : inscriptions, approbations, règles, connexions refusées",
+  "en": "Bisonet network log: enrollments, approvals, rules, denied connections"
+ },
+ {
+  "fr": "Lever l'échéance (serveurs)",
+  "en": "Disable the expiry (servers)"
+ },
+ {
+  "fr": "Lever ou fixer l'échéance de la clé d'un appareil",
+  "en": "Disable or set the key expiry of a machine"
+ },
+ {
+  "fr": "Appareils approuvés dès l'inscription",
+  "en": "Devices approved at enrollment"
+ },
+ {
+  "fr": "Appareils du réseau Bisonet de l'organisation, avec leur état, leurs adresses et leurs routes",
+  "en": "Devices of the organization's Bisonet network, with their status, addresses and routes"
+ },
+ {
+  "fr": "Appareils retirés à leur déconnexion",
+  "en": "Machines removed when they disconnect"
+ },
+ {
+  "fr": "Modifier les réglages DNS du réseau Bisonet",
+  "en": "Change the DNS settings of the Bisonet network"
+ },
+ {
+  "fr": "Montré une seule fois, à la création",
+  "en": "Shown only once, at creation"
+ },
+ {
+  "fr": "Nœud de sortie approuvé (0.0.0.0/0 et ::/0 approuvées)",
+  "en": "Approved exit node (0.0.0.0/0 and ::/0 approved)"
+ },
+ {
+  "fr": "Nom, adresse ou étiquette",
+  "en": "Name, address or tag"
+ },
+ {
+  "fr": "Nombre d'utilisations (0 : une seule, ou illimité si réutilisable)",
+  "en": "Number of uses (0: once, or unlimited if reusable)"
+ },
+ {
+  "fr": "Noms des appareils (<nom>.<domaine>)",
+  "en": "Machine names (<name>.<domain>)"
+ },
+ {
+  "fr": "Nouvelle échéance ; passée : la clé expire maintenant",
+  "en": "New expiry; in the past: the key expires now"
+ },
+ {
+  "fr": "Réglages DNS du réseau Bisonet : noms des appareils, serveurs, enregistrements",
+  "en": "DNS settings of the Bisonet network: device names, servers, records"
+ },
+ {
+  "fr": "Règles d'accès du réseau Bisonet : qui peut joindre quoi",
+  "en": "Access rules of the Bisonet network: who can reach what"
+ },
+ {
+  "fr": "Règles d'accès (JSON avec commentaires)",
+  "en": "Access rules (JSON with comments)"
+ },
+ {
+  "fr": "Remplacer les étiquettes d'un appareil (règles d'accès par étiquette)",
+  "en": "Replace the tags of a device (access rules by tag)"
+ },
+ {
+  "fr": "Remplacer les étiquettes d'un appareil",
+  "en": "Replace the tags of a device"
+ },
+ {
+  "fr": "Retirer l'approbation d'une route ou du nœud de sortie",
+  "en": "Withdraw the approval of a route or of the exit node"
+ },
+ {
+  "fr": "Retirer un appareil du réseau (son certificat est révoqué)",
+  "en": "Remove a machine from the network (its certificate is revoked)"
+ },
+ {
+  "fr": "Retirer un appareil du réseau",
+  "en": "Remove a machine from the network"
+ },
+ {
+  "fr": "Révoquer une clé d'inscription (les appareils déjà inscrits restent)",
+  "en": "Revoke an enrollment key (devices already enrolled stay)"
+ },
+ {
+  "fr": "Révoquer une clé d'inscription",
+  "en": "Revoke an enrollment key"
+ },
+ {
+  "fr": "Route à retirer (CIDR ; 0.0.0.0/0 retire le nœud de sortie)",
+  "en": "Route to withdraw (CIDR; 0.0.0.0/0 withdraws the exit node)"
+ },
+ {
+  "fr": "Sous-réseaux annoncés à approuver (CIDR)",
+  "en": "Advertised subnets to approve (CIDR)"
+ },
+ {
+  "fr": "Taille de page",
+  "en": "Page size"
+ },
+ {
+  "fr": "Taille de page (100 par défaut)",
+  "en": "Page size (100 by default)"
+ },
+ {
+  "fr": "Type d'événement",
+  "en": "Event type"
+ },
+ {
+  "fr": "Un appareil du réseau Bisonet",
+  "en": "A device of the Bisonet network"
+ },
+ {
+  "fr": "Utilisable par plusieurs appareils",
+  "en": "Usable by several devices"
+ },
+ {
+  "fr": "Vérifier des règles d'accès sans les enregistrer",
+  "en": "Check access rules without saving them"
+ },
+ {
+  "fr": "Version lue : refus si les règles ont changé depuis (0 : aucune règle enregistrée encore)",
+  "en": "Version read: refused if the rules changed since (0: no rules saved yet)"
+ },
+ {
+  "fr": "Motif inscrit au journal",
+  "en": "Reason written to the log"
+ },
+ {
+  "fr": "Appareil visé",
+  "en": "Target device"
  }
 ]

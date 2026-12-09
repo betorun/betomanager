@@ -33,6 +33,8 @@ type Client struct {
 	// Policy : règles d'accès (validation, évaluation, simulation, retour
 	// arrière, politique compilée signée) ; pour une personne, comme Admin.
 	Policy bisonetv2.PolicyEngineServiceClient
+	// Network : DNS et routes approuvées ; pour une personne, comme Admin.
+	Network bisonetv2.NetworkServiceClient
 }
 
 // Dial : connexion paresseuse (aucun appel réseau ici ; la première RPC
@@ -58,7 +60,8 @@ func Dial(cfg configs.BisonetConfig) (*Client, error) {
 		return nil, fmt.Errorf("bisonet: dial %s: %w", endpoint, err)
 	}
 	return &Client{Conn: conn, CloudSync: bisonetv2.NewCloudSyncServiceClient(conn),
-		Admin: bisonetv2.NewAdminServiceClient(conn), Policy: bisonetv2.NewPolicyEngineServiceClient(conn)}, nil
+		Admin: bisonetv2.NewAdminServiceClient(conn), Policy: bisonetv2.NewPolicyEngineServiceClient(conn),
+		Network: bisonetv2.NewNetworkServiceClient(conn)}, nil
 }
 
 // Close : ferme la connexion.

@@ -45,6 +45,9 @@ var (
 		RolesList, GroupsList, GroupsGet,
 		// Savoir pourquoi une action est refusée.
 		DenyPoliciesList,
+		// Voir le réseau Bisonet de l'organisation (machines, clés sans
+		// secret, règles, DNS).
+		BisonetNodesList, BisonetKeysList, BisonetPolicyGet,
 	}
 
 	// developerPerms : parité exacte avec l'ancien rôle DEVELOPER (création et
@@ -92,6 +95,10 @@ var (
 		ServiceAccountsCreate, ServiceAccountsUpdate, ServiceAccountsDelete,
 		ServiceAccountKeysCreate, ServiceAccountKeysDelete,
 		APIKeysCreate, APIKeysDelete,
+		// Administrer le réseau Bisonet : une clé inscrit des machines, une
+		// règle ouvre l'accès entre elles ; Bisonet en déduit autogroup:admin
+		// (bisonet.RoleAdmin), le propriétaire des étiquettes.
+		BisonetNodesManage, BisonetKeysManage, BisonetPolicyUpdate, BisonetAuditRead,
 	})
 
 	ownerPerms = concat(editorPerms, []Permission{

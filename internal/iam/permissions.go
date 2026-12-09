@@ -89,6 +89,26 @@ const (
 	// BisonetNodesEnroll : inscrire une machine dans le réseau maillé Bisonet
 	// de l'organisation (jeton d'inscription, sts.MintBisonetEnrollment).
 	BisonetNodesEnroll Permission = "bisonet.nodes.enroll"
+	// Administration du réseau Bisonet de l'organisation (ADR 0004 de
+	// Bisonet), relayée vers AdminService et NetworkService. Vérifiées sur
+	// l'organisation.
+	//
+	// BisonetNodesList : voir les machines et leurs routes.
+	BisonetNodesList Permission = "bisonet.nodes.list"
+	// BisonetNodesManage : approuver, étiqueter, retirer une machine, lever
+	// l'échéance de sa clé, approuver ou retirer ses routes.
+	BisonetNodesManage Permission = "bisonet.nodes.manage"
+	// BisonetKeysList : voir les clés d'inscription (jamais leur secret).
+	BisonetKeysList Permission = "bisonet.keys.list"
+	// BisonetKeysManage : créer (secret montré une fois) ou révoquer une clé
+	// d'inscription.
+	BisonetKeysManage Permission = "bisonet.keys.manage"
+	// BisonetPolicyGet : lire les règles d'accès et le DNS du réseau.
+	BisonetPolicyGet Permission = "bisonet.policy.get"
+	// BisonetPolicyUpdate : modifier les règles d'accès et le DNS du réseau.
+	BisonetPolicyUpdate Permission = "bisonet.policy.update"
+	// BisonetAuditRead : lire le journal du réseau Bisonet.
+	BisonetAuditRead Permission = "bisonet.audit.read"
 
 	// IP de sortie dédiée du projet (ADR 0014) : la voir ; la demander ou la
 	// rendre (facturée au mois).
@@ -312,6 +332,13 @@ var catalog = map[Permission]PermissionInfo{
 	EgressAddressesGet:      {Title: "Voir l'IP de sortie dédiée du projet", CustomRoles: true},
 	EgressAddressesManage:   {Title: "Demander ou rendre l'IP de sortie dédiée du projet (facturée)", CustomRoles: true},
 	BisonetNodesEnroll:      {Title: "Inscrire une machine dans le réseau maillé Bisonet de l'organisation", CustomRoles: true},
+	BisonetNodesList:        {Title: "Voir les machines du réseau Bisonet de l'organisation et leurs routes", CustomRoles: true},
+	BisonetNodesManage:      {Title: "Approuver, étiqueter ou retirer une machine du réseau Bisonet, et ses routes", CustomRoles: true},
+	BisonetKeysList:         {Title: "Voir les clés d'inscription du réseau Bisonet (jamais leur secret)", CustomRoles: true},
+	BisonetKeysManage:       {Title: "Créer ou révoquer une clé d'inscription du réseau Bisonet", CustomRoles: true},
+	BisonetPolicyGet:        {Title: "Lire les règles d'accès et le DNS du réseau Bisonet", CustomRoles: true},
+	BisonetPolicyUpdate:     {Title: "Modifier les règles d'accès et le DNS du réseau Bisonet", CustomRoles: true},
+	BisonetAuditRead:        {Title: "Lire le journal du réseau Bisonet", CustomRoles: true},
 	DatabasesStop:           {Title: "Arrêter et relancer une base de données (ses données sont gardées)", CustomRoles: true},
 	StorageBucketsList:      {Title: "Lister les buckets de stockage", CustomRoles: true},
 	StorageBucketsGet:       {Title: "Voir un bucket de stockage", CustomRoles: true},

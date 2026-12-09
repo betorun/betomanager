@@ -1,6 +1,7 @@
 # Module bisonet : réseau maillé Bisonet
 
-Deux rôles : remettre à la CLI Bisonet un jeton d'inscription, et lire les
+Trois rôles : remettre à la CLI Bisonet un jeton d'inscription, relayer
+l'administration du réseau d'une organisation vers le control, et lire les
 événements de Bisonet.
 
 ## Jeton d'inscription (ADR 0002 de Bisonet)
@@ -17,6 +18,40 @@ l'organisation.
   `btr_auth = bisonet-enroll` (`internal/iam/sts/bisonet.go`). L'API refuse ces
   jetons : audience différente, et aucun jeton qu'elle accepte ne porte `btr_org`.
 - Route présente seulement si `bisonet.endpoint` est configuré.
+
+## Administration du réseau (ADR 0004 de Bisonet)
+
+Routes sous `/organizations/{id}/bisonet`, relayées vers `AdminService`,
+`NetworkService` et `PolicyEngineService` (`internal/modules/bisonet/admin.go`).
+Servies à l'application web Bisonet (kweb, domaine Bisonet), jamais par le
+navigateur vers le control.
+
+| Route | Permission (sur l'organisation) | Rôle par défaut |
+|---|---|---|
+| `GET nodes`, `GET nodes/{node}` | `bisonet.nodes.list` | lecteur |
+| `POST nodes/{node}/approve`, `PUT …/tags`, `PUT …/expiry`, `PUT …/routes`, `DELETE …/routes?prefix=`, `DELETE nodes/{node}` | `bisonet.nodes.manage` | éditeur |
+| `GET keys` (sans secret) | `bisonet.keys.list` | lecteur |
+| `POST keys` (secret montré une fois), `DELETE keys/{key}` | `bisonet.keys.manage` | éditeur |
+| `GET acl`, `GET dns` | `bisonet.policy.get` | lecteur |
+| `POST acl/validate` | `bisonet.policy.get` | lecteur |
+| `PUT acl` (version lue : 409 si changée), `PUT dns` | `bisonet.policy.update` | éditeur |
+| `GET audit` | `bisonet.audit.read` | éditeur |
+
+- Une **personne** seulement (`InternalUserID`) : Bisonet inscrit chaque
+  action à son nom. Les changements refusent en plus un agent en son nom
+  (`PersonPerm`) ; les lectures sont des outils du Copilot
+  (`list_bisonet_nodes`, `get_bisonet_node`, `list_bisonet_keys`,
+  `get_bisonet_acl`, `get_bisonet_dns`, `list_bisonet_audit`), les
+  changements sont hors Copilot (`outBisonet` : faits dans l'application
+  Bisonet, sans écran console).
+- Rôle transmis : `admin` si la personne a `bisonet.policy.update` sur
+  l'organisation (moteur IAM, donc aussi par rôle personnalisé), `member`
+  sinon. IAM indisponible : 503, jamais `admin` par défaut.
+- Erreurs du control : code gRPC traduit (`grpcerr.go`) ; le message est
+  gardé quand il parle de la demande (déjà dans la langue de la requête),
+  remplacé par un message générique sinon (indisponible, certificat refusé).
+- Appel limité à 15 s ; connexion paresseuse (un control absent au démarrage
+  ne bloque pas l'API).
 
 ## Événements
 
@@ -96,8 +131,10 @@ Le client (`internal/infrastructure/bisonet`) joint à chaque appel :
   n'en portent pas. Bisocloud vérifie la permission de la personne sur
   l'organisation **avant** l'appel ; Bisonet inscrit la personne à son
   audit.
-- Le rôle vient de `bisonet.RoleFor(rôles IAM…)` : `admin` pour
-  `roles/owner` et `roles/editor`, `member` pour tout autre. Bisonet s'en
+- Le rôle vient des routes d'administration (permission
+  `bisonet.policy.update`, voir plus haut) ; `bisonet.RoleFor(rôles IAM…)`
+  reste pour un appel hors requête (`admin` pour `roles/owner` et
+  `roles/editor`, `member` pour tout autre). Bisonet s'en
   sert seulement pour `autogroup:admin`, propriétaire par défaut des
   étiquettes (ADR 0005 de Bisonet) : sans `admin`, seules les personnes
   citées nommément ou par groupe peuvent poser une étiquette.
@@ -113,5 +150,8 @@ Le client (`internal/infrastructure/bisonet`) joint à chaque appel :
 Aucun `Handler` n'est encore branché : les événements sont lus, notés
 `ignored` et le curseur avance. Les e-mails (module `alerts`) viendront avec
 le catalogue des événements de Bisonet (types et contenu de `payload_json`)
-et la correspondance tenant → organisation. Aucune route de la console
-n'appelle encore `AdminService` (nœuds, clés) : le client est prêt.
+et la correspondance tenant → organisation. Aucune route du reste du
+contrat n'est relayée : quarantaine, posture, partages entre
+organisations, plan du tenant (V2 ou réservés à la plateforme). Les comptes de
+service et clés d'organisation ne peuvent pas administrer le réseau (pas de
+personne à inscrire au journal de Bisonet).

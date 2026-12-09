@@ -1090,8 +1090,17 @@ type NetmapUpdate struct {
 	AclRules       []*ACLRule             `protobuf:"bytes,6,rep,name=acl_rules,json=aclRules,proto3" json:"acl_rules,omitempty"`
 	Relays         []*RelayEndpoint       `protobuf:"bytes,7,rep,name=relays,proto3" json:"relays,omitempty"`
 	DnsConfig      *DNSConfig             `protobuf:"bytes,8,opt,name=dns_config,json=dnsConfig,proto3" json:"dns_config,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// État du nœud qui reçoit la carte : PENDING tant qu'il n'est pas
+	// approuvé (carte sans pairs), APPROVED ensuite (ADR 0007 § 6).
+	SelfStatus NodeStatus `protobuf:"varint,9,opt,name=self_status,json=selfStatus,proto3,enum=bisonet.v2.NodeStatus" json:"self_status,omitempty"`
+	// Clé du nœud expirée : carte sans pairs jusqu'à ce qu'un administrateur
+	// repousse l'échéance (SetNodeExpiry) ou que l'appareil soit réinscrit.
+	SelfKeyExpired bool `protobuf:"varint,10,opt,name=self_key_expired,json=selfKeyExpired,proto3" json:"self_key_expired,omitempty"`
+	// Nom DNS complet du nœud qui reçoit la carte (MagicDNS), vide si
+	// MagicDNS est coupé.
+	SelfDnsName   string `protobuf:"bytes,11,opt,name=self_dns_name,json=selfDnsName,proto3" json:"self_dns_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NetmapUpdate) Reset() {
@@ -1180,6 +1189,27 @@ func (x *NetmapUpdate) GetDnsConfig() *DNSConfig {
 	return nil
 }
 
+func (x *NetmapUpdate) GetSelfStatus() NodeStatus {
+	if x != nil {
+		return x.SelfStatus
+	}
+	return NodeStatus_NODE_STATUS_UNSPECIFIED
+}
+
+func (x *NetmapUpdate) GetSelfKeyExpired() bool {
+	if x != nil {
+		return x.SelfKeyExpired
+	}
+	return false
+}
+
+func (x *NetmapUpdate) GetSelfDnsName() string {
+	if x != nil {
+		return x.SelfDnsName
+	}
+	return ""
+}
+
 type PeerInfo struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	NodeId               string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -1192,8 +1222,16 @@ type PeerInfo struct {
 	AllowedIps           []string               `protobuf:"bytes,8,rep,name=allowed_ips,json=allowedIps,proto3" json:"allowed_ips,omitempty"`
 	Tags                 []string               `protobuf:"bytes,9,rep,name=tags,proto3" json:"tags,omitempty"`
 	Status               NodeStatus             `protobuf:"varint,10,opt,name=status,proto3,enum=bisonet.v2.NodeStatus" json:"status,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Nom DNS complet (MagicDNS) : <nom>.<base_domain>, unique dans
+	// l'organisation ; vide si MagicDNS est coupé.
+	DnsName string `protobuf:"bytes,11,opt,name=dns_name,json=dnsName,proto3" json:"dns_name,omitempty"`
+	// Nœud de sortie (ADR 0010) que le nœud qui reçoit la carte a le droit
+	// d'utiliser : approuvé, et les règles d'accès le permettent (« * » ou
+	// autogroup:internet en destination). Les routes par défaut ne sont pas
+	// dans allowed_ips : l'agent ne les donne qu'au nœud de sortie choisi.
+	ExitNode      bool `protobuf:"varint,12,opt,name=exit_node,json=exitNode,proto3" json:"exit_node,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PeerInfo) Reset() {
@@ -1294,6 +1332,20 @@ func (x *PeerInfo) GetStatus() NodeStatus {
 		return x.Status
 	}
 	return NodeStatus_NODE_STATUS_UNSPECIFIED
+}
+
+func (x *PeerInfo) GetDnsName() string {
+	if x != nil {
+		return x.DnsName
+	}
+	return ""
+}
+
+func (x *PeerInfo) GetExitNode() bool {
+	if x != nil {
+		return x.ExitNode
+	}
+	return false
 }
 
 type RenewRequest struct {
@@ -1416,6 +1468,11 @@ func (x *RenewResponse) GetOverlapUntil() *timestamppb.Timestamp {
 	return nil
 }
 
+// RouteAdvertiseRequest : routes annoncées par le nœud authentifié ; la
+// liste remplace la précédente (vide : il n'annonce plus rien). ADR 0009.
+// advertise_exit_node : il propose aussi de servir de nœud de sortie
+// (0.0.0.0/0 et ::/0, ADR 0010) ; les routes par défaut sont refusées dans
+// subnet_cidrs.
 type RouteAdvertiseRequest struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	NodeId            string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -1520,9 +1577,11 @@ func (x *RouteAdvertiseResponse) GetRoutes() []*RouteRecord {
 	return nil
 }
 
+// DeregisterRequest : le nœud authentifié quitte le réseau (bisonet logout).
+// Ses certificats sont toujours révoqués : revoke_identity est ignoré.
 type DeregisterRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	NodeId         string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	NodeId         string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"` // vide ou celui du certificat
 	Reason         string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	RevokeIdentity bool                   `protobuf:"varint,3,opt,name=revoke_identity,json=revokeIdentity,proto3" json:"revoke_identity,omitempty"`
 	unknownFields  protoimpl.UnknownFields
@@ -2366,8 +2425,15 @@ type NodeDetail struct {
 	KeyExpiresAt         *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=key_expires_at,json=keyExpiresAt,proto3" json:"key_expires_at,omitempty"`
 	LastSeenAt           *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=last_seen_at,json=lastSeenAt,proto3" json:"last_seen_at,omitempty"`
 	PostureState         PostureTrustState      `protobuf:"varint,16,opt,name=posture_state,json=postureState,proto3,enum=bisonet.v2.PostureTrustState" json:"posture_state,omitempty"` // V2
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Échéance de clé levée par un administrateur (SetNodeExpiry) :
+	// key_expires_at ne s'applique plus.
+	KeyExpiryDisabled bool `protobuf:"varint,17,opt,name=key_expiry_disabled,json=keyExpiryDisabled,proto3" json:"key_expiry_disabled,omitempty"`
+	// Routes annoncées par l'appareil (AdvertiseRoutes), approuvées ou non ;
+	// approved_routes : celles qu'un administrateur a approuvées (ADR 0009).
+	// Un nœud de sortie y figure par 0.0.0.0/0 et ::/0 (ADR 0010).
+	AdvertisedRoutes []string `protobuf:"bytes,18,rep,name=advertised_routes,json=advertisedRoutes,proto3" json:"advertised_routes,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *NodeDetail) Reset() {
@@ -2512,6 +2578,20 @@ func (x *NodeDetail) GetPostureState() PostureTrustState {
 	return PostureTrustState_POSTURE_TRUST_STATE_UNSPECIFIED
 }
 
+func (x *NodeDetail) GetKeyExpiryDisabled() bool {
+	if x != nil {
+		return x.KeyExpiryDisabled
+	}
+	return false
+}
+
+func (x *NodeDetail) GetAdvertisedRoutes() []string {
+	if x != nil {
+		return x.AdvertisedRoutes
+	}
+	return nil
+}
+
 type ApproveNodeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -2572,6 +2652,10 @@ func (x *ApproveNodeRequest) GetReason() string {
 	return ""
 }
 
+// ApproveRoutesRequest : une route par appel (approved_subnets contient un
+// seul préfixe), annoncée ou non encore. ADR 0009. approve_exit_node : le
+// nœud de sortie (0.0.0.0/0 et ::/0 ensemble) ; approved_subnets est alors
+// vide (ADR 0010).
 type ApproveRoutesRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	TenantId        string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -3322,6 +3406,9 @@ func (x *ACLPolicy) GetUpdatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// DNS d'une organisation (ADR 0008). nameservers : adresses IP des serveurs
+// auxquels l'agent transmet toutes les autres questions (vide : ceux du
+// système). static_records : nom complet → adresse IP.
 type DNSConfig struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	TenantId        string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -3652,6 +3739,8 @@ type AuditEvent struct {
 	ResourceId    string                 `protobuf:"bytes,10,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	Result        string                 `protobuf:"bytes,11,opt,name=result,proto3" json:"result,omitempty"` // success | denied | error
 	CorrelationId string                 `protobuf:"bytes,12,opt,name=correlation_id,json=correlationId,proto3" json:"correlation_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,13,opt,name=reason,proto3" json:"reason,omitempty"`
+	ClientIp      string                 `protobuf:"bytes,14,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"` // adresse de l'appelant, vide si inconnue
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3766,6 +3855,20 @@ func (x *AuditEvent) GetResult() string {
 func (x *AuditEvent) GetCorrelationId() string {
 	if x != nil {
 		return x.CorrelationId
+	}
+	return ""
+}
+
+func (x *AuditEvent) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AuditEvent) GetClientIp() string {
+	if x != nil {
+		return x.ClientIp
 	}
 	return ""
 }
@@ -7368,6 +7471,8 @@ func (x *RouteRecord) GetApproved() bool {
 	return false
 }
 
+// WithdrawRouteRequest : approbation d'une route retirée ; 0.0.0.0/0 ou
+// ::/0 retire le nœud de sortie (les deux routes ensemble, ADR 0010).
 type WithdrawRouteRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -7503,7 +7608,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\bsequence\x18\x06 \x01(\x04R\bsequence\x1aC\n" +
 	"\x15RelayLatenciesMsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\xfd\x02\n" +
+	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\x84\x04\n" +
 	"\fNetmapUpdate\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x04R\aversion\x12(\n" +
 	"\x10is_full_snapshot\x18\x02 \x01(\bR\x0eisFullSnapshot\x12D\n" +
@@ -7513,7 +7618,12 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\tacl_rules\x18\x06 \x03(\v2\x13.bisonet.v2.ACLRuleR\baclRules\x121\n" +
 	"\x06relays\x18\a \x03(\v2\x19.bisonet.v2.RelayEndpointR\x06relays\x124\n" +
 	"\n" +
-	"dns_config\x18\b \x01(\v2\x15.bisonet.v2.DNSConfigR\tdnsConfig\"\xdd\x02\n" +
+	"dns_config\x18\b \x01(\v2\x15.bisonet.v2.DNSConfigR\tdnsConfig\x127\n" +
+	"\vself_status\x18\t \x01(\x0e2\x16.bisonet.v2.NodeStatusR\n" +
+	"selfStatus\x12(\n" +
+	"\x10self_key_expired\x18\n" +
+	" \x01(\bR\x0eselfKeyExpired\x12\"\n" +
+	"\rself_dns_name\x18\v \x01(\tR\vselfDnsName\"\x95\x03\n" +
 	"\bPeerInfo\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12!\n" +
@@ -7527,7 +7637,9 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"allowedIps\x12\x12\n" +
 	"\x04tags\x18\t \x03(\tR\x04tags\x12.\n" +
 	"\x06status\x18\n" +
-	" \x01(\x0e2\x16.bisonet.v2.NodeStatusR\x06status\"}\n" +
+	" \x01(\x0e2\x16.bisonet.v2.NodeStatusR\x06status\x12\x19\n" +
+	"\bdns_name\x18\v \x01(\tR\adnsName\x12\x1b\n" +
+	"\texit_node\x18\f \x01(\bR\bexitNode\"}\n" +
 	"\fRenewRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12$\n" +
 	"\x0enew_public_key\x18\x02 \x01(\fR\fnewPublicKey\x12.\n" +
@@ -7618,7 +7730,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x05nodes\x18\x01 \x03(\v2\x16.bisonet.v2.NodeDetailR\x05nodes\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +
 	"\n" +
-	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\xfc\x04\n" +
+	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\xd9\x05\n" +
 	"\n" +
 	"NodeDetail\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
@@ -7638,7 +7750,9 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x0ekey_expires_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\fkeyExpiresAt\x12<\n" +
 	"\flast_seen_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"lastSeenAt\x12B\n" +
-	"\rposture_state\x18\x10 \x01(\x0e2\x1d.bisonet.v2.PostureTrustStateR\fpostureState\"b\n" +
+	"\rposture_state\x18\x10 \x01(\x0e2\x1d.bisonet.v2.PostureTrustStateR\fpostureState\x12.\n" +
+	"\x13key_expiry_disabled\x18\x11 \x01(\bR\x11keyExpiryDisabled\x12+\n" +
+	"\x11advertised_routes\x18\x12 \x03(\tR\x10advertisedRoutes\"b\n" +
 	"\x12ApproveNodeRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x16\n" +
@@ -7757,7 +7871,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\rresource_type\x18\t \x01(\tR\fresourceType\x12\x1f\n" +
 	"\vresource_id\x18\n" +
 	" \x01(\tR\n" +
-	"resourceId\"\x9b\x03\n" +
+	"resourceId\"\xd0\x03\n" +
 	"\n" +
 	"AuditEvent\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x1b\n" +
@@ -7776,7 +7890,9 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	" \x01(\tR\n" +
 	"resourceId\x12\x16\n" +
 	"\x06result\x18\v \x01(\tR\x06result\x12%\n" +
-	"\x0ecorrelation_id\x18\f \x01(\tR\rcorrelationId\"f\n" +
+	"\x0ecorrelation_id\x18\f \x01(\tR\rcorrelationId\x12\x16\n" +
+	"\x06reason\x18\r \x01(\tR\x06reason\x12\x1b\n" +
+	"\tclient_ip\x18\x0e \x01(\tR\bclientIp\"f\n" +
 	"\fAuditLogPage\x12.\n" +
 	"\x06events\x18\x01 \x03(\v2\x16.bisonet.v2.AuditEventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xbe\x01\n" +
@@ -8341,203 +8457,204 @@ var file_bisonet_v2_bisonet_proto_depIdxs = []int32{
 	42,  // 7: bisonet.v2.NetmapUpdate.acl_rules:type_name -> bisonet.v2.ACLRule
 	51,  // 8: bisonet.v2.NetmapUpdate.relays:type_name -> bisonet.v2.RelayEndpoint
 	44,  // 9: bisonet.v2.NetmapUpdate.dns_config:type_name -> bisonet.v2.DNSConfig
-	1,   // 10: bisonet.v2.PeerInfo.status:type_name -> bisonet.v2.NodeStatus
-	100, // 11: bisonet.v2.RenewResponse.key_expires_at:type_name -> google.protobuf.Timestamp
-	100, // 12: bisonet.v2.RenewResponse.overlap_until:type_name -> google.protobuf.Timestamp
-	96,  // 13: bisonet.v2.RouteAdvertiseResponse.routes:type_name -> bisonet.v2.RouteRecord
-	100, // 14: bisonet.v2.PathMetrics.measured_at:type_name -> google.protobuf.Timestamp
-	1,   // 15: bisonet.v2.WorkloadSyncResponse.status:type_name -> bisonet.v2.NodeStatus
-	100, // 16: bisonet.v2.PlatformEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	1,   // 17: bisonet.v2.ListNodesRequest.status_filter:type_name -> bisonet.v2.NodeStatus
-	33,  // 18: bisonet.v2.ListNodesResponse.nodes:type_name -> bisonet.v2.NodeDetail
-	1,   // 19: bisonet.v2.NodeDetail.status:type_name -> bisonet.v2.NodeStatus
-	100, // 20: bisonet.v2.NodeDetail.key_expires_at:type_name -> google.protobuf.Timestamp
-	100, // 21: bisonet.v2.NodeDetail.last_seen_at:type_name -> google.protobuf.Timestamp
-	2,   // 22: bisonet.v2.NodeDetail.posture_state:type_name -> bisonet.v2.PostureTrustState
-	100, // 23: bisonet.v2.ExpiryRequest.expires_at:type_name -> google.protobuf.Timestamp
-	100, // 24: bisonet.v2.PreAuthKey.expires_at:type_name -> google.protobuf.Timestamp
-	100, // 25: bisonet.v2.PreAuthKey.created_at:type_name -> google.protobuf.Timestamp
-	100, // 26: bisonet.v2.PreAuthKey.last_used_at:type_name -> google.protobuf.Timestamp
-	39,  // 27: bisonet.v2.ListPreAuthKeysResponse.keys:type_name -> bisonet.v2.PreAuthKey
-	5,   // 28: bisonet.v2.ACLRule.action:type_name -> bisonet.v2.PolicyAction
-	42,  // 29: bisonet.v2.ACLPolicy.rules:type_name -> bisonet.v2.ACLRule
-	100, // 30: bisonet.v2.ACLPolicy.updated_at:type_name -> google.protobuf.Timestamp
-	99,  // 31: bisonet.v2.DNSConfig.static_records:type_name -> bisonet.v2.DNSConfig.StaticRecordsEntry
-	100, // 32: bisonet.v2.AuditFilter.from:type_name -> google.protobuf.Timestamp
-	100, // 33: bisonet.v2.AuditFilter.to:type_name -> google.protobuf.Timestamp
-	100, // 34: bisonet.v2.AuditEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	47,  // 35: bisonet.v2.AuditLogPage.events:type_name -> bisonet.v2.AuditEvent
-	3,   // 36: bisonet.v2.RelayNode.health_status:type_name -> bisonet.v2.RelayHealthState
-	100, // 37: bisonet.v2.RelayNode.last_heartbeat:type_name -> google.protobuf.Timestamp
-	100, // 38: bisonet.v2.RelayHeartbeat.timestamp:type_name -> google.protobuf.Timestamp
-	3,   // 39: bisonet.v2.RelayDirective.target_state:type_name -> bisonet.v2.RelayHealthState
-	3,   // 40: bisonet.v2.ListRelaysRequest.health_filter:type_name -> bisonet.v2.RelayHealthState
-	52,  // 41: bisonet.v2.ListRelaysResponse.relays:type_name -> bisonet.v2.RelayNode
-	51,  // 42: bisonet.v2.RelayMap.endpoints:type_name -> bisonet.v2.RelayEndpoint
-	12,  // 43: bisonet.v2.RelayMap.signature_meta:type_name -> bisonet.v2.SignatureMetadata
-	100, // 44: bisonet.v2.DevicePostureReport.last_security_update:type_name -> google.protobuf.Timestamp
-	100, // 45: bisonet.v2.DevicePostureReport.collected_at:type_name -> google.protobuf.Timestamp
-	2,   // 46: bisonet.v2.DevicePosture.trust_state:type_name -> bisonet.v2.PostureTrustState
-	63,  // 47: bisonet.v2.DevicePosture.latest_report:type_name -> bisonet.v2.DevicePostureReport
-	100, // 48: bisonet.v2.DevicePosture.evaluated_at:type_name -> google.protobuf.Timestamp
-	2,   // 49: bisonet.v2.PostureEvaluation.trust_state:type_name -> bisonet.v2.PostureTrustState
-	100, // 50: bisonet.v2.PostureEvaluation.evaluated_at:type_name -> google.protobuf.Timestamp
-	5,   // 51: bisonet.v2.PosturePolicy.unknown_state_action:type_name -> bisonet.v2.PolicyAction
-	4,   // 52: bisonet.v2.NetworkShare.approval_status:type_name -> bisonet.v2.NetworkShareState
-	100, // 53: bisonet.v2.NetworkShare.expires_at:type_name -> google.protobuf.Timestamp
-	100, // 54: bisonet.v2.NetworkShare.revoked_at:type_name -> google.protobuf.Timestamp
-	100, // 55: bisonet.v2.CreateNetworkShareRequest.expires_at:type_name -> google.protobuf.Timestamp
-	4,   // 56: bisonet.v2.ListNetworkSharesRequest.state_filter:type_name -> bisonet.v2.NetworkShareState
-	68,  // 57: bisonet.v2.ListNetworkSharesResponse.shares:type_name -> bisonet.v2.NetworkShare
-	100, // 58: bisonet.v2.UpdateSharePolicyRequest.expires_at:type_name -> google.protobuf.Timestamp
-	5,   // 59: bisonet.v2.AccessDecision.action:type_name -> bisonet.v2.PolicyAction
-	12,  // 60: bisonet.v2.SignedPolicyBundle.signature_meta:type_name -> bisonet.v2.SignatureMetadata
-	43,  // 61: bisonet.v2.PolicySimulationRequest.candidate_policy:type_name -> bisonet.v2.ACLPolicy
-	74,  // 62: bisonet.v2.PolicySimulationRequest.test_cases:type_name -> bisonet.v2.AccessDecisionRequest
-	75,  // 63: bisonet.v2.PolicySimulationResult.results:type_name -> bisonet.v2.AccessDecision
-	100, // 64: bisonet.v2.CertificateResponse.not_before:type_name -> google.protobuf.Timestamp
-	100, // 65: bisonet.v2.CertificateResponse.expires_at:type_name -> google.protobuf.Timestamp
-	100, // 66: bisonet.v2.RevokeIdentityRequest.effective_at:type_name -> google.protobuf.Timestamp
-	100, // 67: bisonet.v2.RevocationStatus.revoked_at:type_name -> google.protobuf.Timestamp
-	12,  // 68: bisonet.v2.SignedObject.signature_meta:type_name -> bisonet.v2.SignatureMetadata
-	12,  // 69: bisonet.v2.VerifyObjectRequest.signature_meta:type_name -> bisonet.v2.SignatureMetadata
-	100, // 70: bisonet.v2.CryptoLockStatus.locked_at:type_name -> google.protobuf.Timestamp
-	100, // 71: bisonet.v2.IPLease.expires_at:type_name -> google.protobuf.Timestamp
-	13,  // 72: bisonet.v2.AgentService.EnrollNode:input_type -> bisonet.v2.EnrollRequest
-	15,  // 73: bisonet.v2.AgentService.StreamNetmap:input_type -> bisonet.v2.NodeUpdate
-	18,  // 74: bisonet.v2.AgentService.RenewNodeKey:input_type -> bisonet.v2.RenewRequest
-	20,  // 75: bisonet.v2.AgentService.AdvertiseRoutes:input_type -> bisonet.v2.RouteAdvertiseRequest
-	22,  // 76: bisonet.v2.AgentService.DeregisterNode:input_type -> bisonet.v2.DeregisterRequest
-	23,  // 77: bisonet.v2.AgentService.ReportPathMetrics:input_type -> bisonet.v2.PathMetrics
-	24,  // 78: bisonet.v2.AgentService.AcknowledgeConfig:input_type -> bisonet.v2.ConfigAck
-	63,  // 79: bisonet.v2.AgentService.ReportDevicePosture:input_type -> bisonet.v2.DevicePostureReport
-	38,  // 80: bisonet.v2.CloudSyncService.CreateAuthKey:input_type -> bisonet.v2.PreAuthKeySpec
-	25,  // 81: bisonet.v2.CloudSyncService.SyncWorkload:input_type -> bisonet.v2.WorkloadSyncRequest
-	27,  // 82: bisonet.v2.CloudSyncService.RevokeWorkload:input_type -> bisonet.v2.RevokeWorkloadRequest
-	6,   // 83: bisonet.v2.CloudSyncService.GetTenantNetworkSummary:input_type -> bisonet.v2.TenantRequest
-	28,  // 84: bisonet.v2.CloudSyncService.WatchEvents:input_type -> bisonet.v2.WatchEventsRequest
-	31,  // 85: bisonet.v2.AdminService.ListNodes:input_type -> bisonet.v2.ListNodesRequest
-	7,   // 86: bisonet.v2.AdminService.GetNode:input_type -> bisonet.v2.NodeID
-	34,  // 87: bisonet.v2.AdminService.ApproveNode:input_type -> bisonet.v2.ApproveNodeRequest
-	36,  // 88: bisonet.v2.AdminService.UpdateNodeTags:input_type -> bisonet.v2.UpdateTagsRequest
-	37,  // 89: bisonet.v2.AdminService.SetNodeExpiry:input_type -> bisonet.v2.ExpiryRequest
-	7,   // 90: bisonet.v2.AdminService.DeleteNode:input_type -> bisonet.v2.NodeID
-	38,  // 91: bisonet.v2.AdminService.CreatePreAuthKey:input_type -> bisonet.v2.PreAuthKeySpec
-	40,  // 92: bisonet.v2.AdminService.ListPreAuthKeys:input_type -> bisonet.v2.ListPreAuthKeysRequest
-	8,   // 93: bisonet.v2.AdminService.RevokePreAuthKey:input_type -> bisonet.v2.KeyID
-	6,   // 94: bisonet.v2.AdminService.GetACLPolicy:input_type -> bisonet.v2.TenantRequest
-	43,  // 95: bisonet.v2.AdminService.UpdateACLPolicy:input_type -> bisonet.v2.ACLPolicy
-	6,   // 96: bisonet.v2.AdminService.GetTenantPlan:input_type -> bisonet.v2.TenantRequest
-	45,  // 97: bisonet.v2.AdminService.UpdateTenantPlan:input_type -> bisonet.v2.TenantPlan
-	46,  // 98: bisonet.v2.AdminService.QueryAuditLogs:input_type -> bisonet.v2.AuditFilter
-	49,  // 99: bisonet.v2.AdminService.ConfigureAuditSink:input_type -> bisonet.v2.AuditSinkConfig
-	53,  // 100: bisonet.v2.RelayService.RegisterRelay:input_type -> bisonet.v2.RegisterRelayRequest
-	54,  // 101: bisonet.v2.RelayService.HeartbeatRelay:input_type -> bisonet.v2.RelayHeartbeat
-	56,  // 102: bisonet.v2.RelayService.ListRelays:input_type -> bisonet.v2.ListRelaysRequest
-	58,  // 103: bisonet.v2.RelayService.GetRelayMap:input_type -> bisonet.v2.RelayMapRequest
-	9,   // 104: bisonet.v2.RelayService.RevokeRelay:input_type -> bisonet.v2.RelayID
-	61,  // 105: bisonet.v2.RelayService.GetRelayMetrics:input_type -> bisonet.v2.RelayMetricsRequest
-	60,  // 106: bisonet.v2.RelayService.DrainRelay:input_type -> bisonet.v2.DrainRelayRequest
-	65,  // 107: bisonet.v2.DevicePostureService.EvaluateDeviceCompliance:input_type -> bisonet.v2.PostureEvaluationRequest
-	7,   // 108: bisonet.v2.DevicePostureService.GetDevicePosture:input_type -> bisonet.v2.NodeID
-	67,  // 109: bisonet.v2.DevicePostureService.UpdatePosturePolicy:input_type -> bisonet.v2.PosturePolicy
-	50,  // 110: bisonet.v2.DevicePostureService.QuarantineNode:input_type -> bisonet.v2.QuarantineNodeRequest
-	7,   // 111: bisonet.v2.DevicePostureService.ReleaseQuarantine:input_type -> bisonet.v2.NodeID
-	69,  // 112: bisonet.v2.TenantSharingService.CreateNetworkShare:input_type -> bisonet.v2.CreateNetworkShareRequest
-	70,  // 113: bisonet.v2.TenantSharingService.AcceptNetworkShare:input_type -> bisonet.v2.ShareDecisionRequest
-	70,  // 114: bisonet.v2.TenantSharingService.RejectNetworkShare:input_type -> bisonet.v2.ShareDecisionRequest
-	10,  // 115: bisonet.v2.TenantSharingService.RevokeNetworkShare:input_type -> bisonet.v2.ShareID
-	71,  // 116: bisonet.v2.TenantSharingService.ListNetworkShares:input_type -> bisonet.v2.ListNetworkSharesRequest
-	10,  // 117: bisonet.v2.TenantSharingService.GetNetworkShare:input_type -> bisonet.v2.ShareID
-	73,  // 118: bisonet.v2.TenantSharingService.UpdateSharePolicy:input_type -> bisonet.v2.UpdateSharePolicyRequest
-	74,  // 119: bisonet.v2.PolicyEngineService.EvaluateAccess:input_type -> bisonet.v2.AccessDecisionRequest
-	43,  // 120: bisonet.v2.PolicyEngineService.ValidatePolicy:input_type -> bisonet.v2.ACLPolicy
-	77,  // 121: bisonet.v2.PolicyEngineService.CompilePolicy:input_type -> bisonet.v2.PolicyCompileRequest
-	79,  // 122: bisonet.v2.PolicyEngineService.SimulatePolicy:input_type -> bisonet.v2.PolicySimulationRequest
-	81,  // 123: bisonet.v2.PolicyEngineService.RollbackPolicy:input_type -> bisonet.v2.PolicyRollbackRequest
-	82,  // 124: bisonet.v2.CryptoService.IssueNodeCertificate:input_type -> bisonet.v2.IssueCertificateRequest
-	83,  // 125: bisonet.v2.CryptoService.RenewNodeCertificate:input_type -> bisonet.v2.RenewCertificateRequest
-	85,  // 126: bisonet.v2.CryptoService.RevokeIdentity:input_type -> bisonet.v2.RevokeIdentityRequest
-	11,  // 127: bisonet.v2.CryptoService.GetRevocationStatus:input_type -> bisonet.v2.IdentityID
-	87,  // 128: bisonet.v2.CryptoService.SignConfiguration:input_type -> bisonet.v2.SignObjectRequest
-	89,  // 129: bisonet.v2.CryptoService.VerifySignature:input_type -> bisonet.v2.VerifyObjectRequest
-	91,  // 130: bisonet.v2.CryptoService.TriggerCryptoLock:input_type -> bisonet.v2.CryptoLockRequest
-	93,  // 131: bisonet.v2.NetworkService.AllocateOverlayIP:input_type -> bisonet.v2.AllocateIPRequest
-	94,  // 132: bisonet.v2.NetworkService.ReleaseOverlayIP:input_type -> bisonet.v2.ReleaseIPRequest
-	35,  // 133: bisonet.v2.NetworkService.ApproveRoute:input_type -> bisonet.v2.ApproveRoutesRequest
-	97,  // 134: bisonet.v2.NetworkService.WithdrawRoute:input_type -> bisonet.v2.WithdrawRouteRequest
-	6,   // 135: bisonet.v2.NetworkService.GetDNSConfig:input_type -> bisonet.v2.TenantRequest
-	44,  // 136: bisonet.v2.NetworkService.UpdateDNSConfig:input_type -> bisonet.v2.DNSConfig
-	14,  // 137: bisonet.v2.AgentService.EnrollNode:output_type -> bisonet.v2.EnrollResponse
-	16,  // 138: bisonet.v2.AgentService.StreamNetmap:output_type -> bisonet.v2.NetmapUpdate
-	19,  // 139: bisonet.v2.AgentService.RenewNodeKey:output_type -> bisonet.v2.RenewResponse
-	21,  // 140: bisonet.v2.AgentService.AdvertiseRoutes:output_type -> bisonet.v2.RouteAdvertiseResponse
-	101, // 141: bisonet.v2.AgentService.DeregisterNode:output_type -> google.protobuf.Empty
-	101, // 142: bisonet.v2.AgentService.ReportPathMetrics:output_type -> google.protobuf.Empty
-	101, // 143: bisonet.v2.AgentService.AcknowledgeConfig:output_type -> google.protobuf.Empty
-	66,  // 144: bisonet.v2.AgentService.ReportDevicePosture:output_type -> bisonet.v2.PostureEvaluation
-	39,  // 145: bisonet.v2.CloudSyncService.CreateAuthKey:output_type -> bisonet.v2.PreAuthKey
-	26,  // 146: bisonet.v2.CloudSyncService.SyncWorkload:output_type -> bisonet.v2.WorkloadSyncResponse
-	101, // 147: bisonet.v2.CloudSyncService.RevokeWorkload:output_type -> google.protobuf.Empty
-	30,  // 148: bisonet.v2.CloudSyncService.GetTenantNetworkSummary:output_type -> bisonet.v2.NetworkSummaryResponse
-	29,  // 149: bisonet.v2.CloudSyncService.WatchEvents:output_type -> bisonet.v2.PlatformEvent
-	32,  // 150: bisonet.v2.AdminService.ListNodes:output_type -> bisonet.v2.ListNodesResponse
-	33,  // 151: bisonet.v2.AdminService.GetNode:output_type -> bisonet.v2.NodeDetail
-	33,  // 152: bisonet.v2.AdminService.ApproveNode:output_type -> bisonet.v2.NodeDetail
-	33,  // 153: bisonet.v2.AdminService.UpdateNodeTags:output_type -> bisonet.v2.NodeDetail
-	33,  // 154: bisonet.v2.AdminService.SetNodeExpiry:output_type -> bisonet.v2.NodeDetail
-	101, // 155: bisonet.v2.AdminService.DeleteNode:output_type -> google.protobuf.Empty
-	39,  // 156: bisonet.v2.AdminService.CreatePreAuthKey:output_type -> bisonet.v2.PreAuthKey
-	41,  // 157: bisonet.v2.AdminService.ListPreAuthKeys:output_type -> bisonet.v2.ListPreAuthKeysResponse
-	101, // 158: bisonet.v2.AdminService.RevokePreAuthKey:output_type -> google.protobuf.Empty
-	43,  // 159: bisonet.v2.AdminService.GetACLPolicy:output_type -> bisonet.v2.ACLPolicy
-	43,  // 160: bisonet.v2.AdminService.UpdateACLPolicy:output_type -> bisonet.v2.ACLPolicy
-	45,  // 161: bisonet.v2.AdminService.GetTenantPlan:output_type -> bisonet.v2.TenantPlan
-	45,  // 162: bisonet.v2.AdminService.UpdateTenantPlan:output_type -> bisonet.v2.TenantPlan
-	48,  // 163: bisonet.v2.AdminService.QueryAuditLogs:output_type -> bisonet.v2.AuditLogPage
-	49,  // 164: bisonet.v2.AdminService.ConfigureAuditSink:output_type -> bisonet.v2.AuditSinkConfig
-	52,  // 165: bisonet.v2.RelayService.RegisterRelay:output_type -> bisonet.v2.RelayNode
-	55,  // 166: bisonet.v2.RelayService.HeartbeatRelay:output_type -> bisonet.v2.RelayDirective
-	57,  // 167: bisonet.v2.RelayService.ListRelays:output_type -> bisonet.v2.ListRelaysResponse
-	59,  // 168: bisonet.v2.RelayService.GetRelayMap:output_type -> bisonet.v2.RelayMap
-	101, // 169: bisonet.v2.RelayService.RevokeRelay:output_type -> google.protobuf.Empty
-	62,  // 170: bisonet.v2.RelayService.GetRelayMetrics:output_type -> bisonet.v2.RelayMetrics
-	52,  // 171: bisonet.v2.RelayService.DrainRelay:output_type -> bisonet.v2.RelayNode
-	66,  // 172: bisonet.v2.DevicePostureService.EvaluateDeviceCompliance:output_type -> bisonet.v2.PostureEvaluation
-	64,  // 173: bisonet.v2.DevicePostureService.GetDevicePosture:output_type -> bisonet.v2.DevicePosture
-	67,  // 174: bisonet.v2.DevicePostureService.UpdatePosturePolicy:output_type -> bisonet.v2.PosturePolicy
-	33,  // 175: bisonet.v2.DevicePostureService.QuarantineNode:output_type -> bisonet.v2.NodeDetail
-	33,  // 176: bisonet.v2.DevicePostureService.ReleaseQuarantine:output_type -> bisonet.v2.NodeDetail
-	68,  // 177: bisonet.v2.TenantSharingService.CreateNetworkShare:output_type -> bisonet.v2.NetworkShare
-	68,  // 178: bisonet.v2.TenantSharingService.AcceptNetworkShare:output_type -> bisonet.v2.NetworkShare
-	68,  // 179: bisonet.v2.TenantSharingService.RejectNetworkShare:output_type -> bisonet.v2.NetworkShare
-	101, // 180: bisonet.v2.TenantSharingService.RevokeNetworkShare:output_type -> google.protobuf.Empty
-	72,  // 181: bisonet.v2.TenantSharingService.ListNetworkShares:output_type -> bisonet.v2.ListNetworkSharesResponse
-	68,  // 182: bisonet.v2.TenantSharingService.GetNetworkShare:output_type -> bisonet.v2.NetworkShare
-	68,  // 183: bisonet.v2.TenantSharingService.UpdateSharePolicy:output_type -> bisonet.v2.NetworkShare
-	75,  // 184: bisonet.v2.PolicyEngineService.EvaluateAccess:output_type -> bisonet.v2.AccessDecision
-	76,  // 185: bisonet.v2.PolicyEngineService.ValidatePolicy:output_type -> bisonet.v2.PolicyValidationResult
-	78,  // 186: bisonet.v2.PolicyEngineService.CompilePolicy:output_type -> bisonet.v2.SignedPolicyBundle
-	80,  // 187: bisonet.v2.PolicyEngineService.SimulatePolicy:output_type -> bisonet.v2.PolicySimulationResult
-	43,  // 188: bisonet.v2.PolicyEngineService.RollbackPolicy:output_type -> bisonet.v2.ACLPolicy
-	84,  // 189: bisonet.v2.CryptoService.IssueNodeCertificate:output_type -> bisonet.v2.CertificateResponse
-	84,  // 190: bisonet.v2.CryptoService.RenewNodeCertificate:output_type -> bisonet.v2.CertificateResponse
-	101, // 191: bisonet.v2.CryptoService.RevokeIdentity:output_type -> google.protobuf.Empty
-	86,  // 192: bisonet.v2.CryptoService.GetRevocationStatus:output_type -> bisonet.v2.RevocationStatus
-	88,  // 193: bisonet.v2.CryptoService.SignConfiguration:output_type -> bisonet.v2.SignedObject
-	90,  // 194: bisonet.v2.CryptoService.VerifySignature:output_type -> bisonet.v2.SignatureVerification
-	92,  // 195: bisonet.v2.CryptoService.TriggerCryptoLock:output_type -> bisonet.v2.CryptoLockStatus
-	95,  // 196: bisonet.v2.NetworkService.AllocateOverlayIP:output_type -> bisonet.v2.IPLease
-	101, // 197: bisonet.v2.NetworkService.ReleaseOverlayIP:output_type -> google.protobuf.Empty
-	96,  // 198: bisonet.v2.NetworkService.ApproveRoute:output_type -> bisonet.v2.RouteRecord
-	101, // 199: bisonet.v2.NetworkService.WithdrawRoute:output_type -> google.protobuf.Empty
-	44,  // 200: bisonet.v2.NetworkService.GetDNSConfig:output_type -> bisonet.v2.DNSConfig
-	44,  // 201: bisonet.v2.NetworkService.UpdateDNSConfig:output_type -> bisonet.v2.DNSConfig
-	137, // [137:202] is the sub-list for method output_type
-	72,  // [72:137] is the sub-list for method input_type
-	72,  // [72:72] is the sub-list for extension type_name
-	72,  // [72:72] is the sub-list for extension extendee
-	0,   // [0:72] is the sub-list for field type_name
+	1,   // 10: bisonet.v2.NetmapUpdate.self_status:type_name -> bisonet.v2.NodeStatus
+	1,   // 11: bisonet.v2.PeerInfo.status:type_name -> bisonet.v2.NodeStatus
+	100, // 12: bisonet.v2.RenewResponse.key_expires_at:type_name -> google.protobuf.Timestamp
+	100, // 13: bisonet.v2.RenewResponse.overlap_until:type_name -> google.protobuf.Timestamp
+	96,  // 14: bisonet.v2.RouteAdvertiseResponse.routes:type_name -> bisonet.v2.RouteRecord
+	100, // 15: bisonet.v2.PathMetrics.measured_at:type_name -> google.protobuf.Timestamp
+	1,   // 16: bisonet.v2.WorkloadSyncResponse.status:type_name -> bisonet.v2.NodeStatus
+	100, // 17: bisonet.v2.PlatformEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	1,   // 18: bisonet.v2.ListNodesRequest.status_filter:type_name -> bisonet.v2.NodeStatus
+	33,  // 19: bisonet.v2.ListNodesResponse.nodes:type_name -> bisonet.v2.NodeDetail
+	1,   // 20: bisonet.v2.NodeDetail.status:type_name -> bisonet.v2.NodeStatus
+	100, // 21: bisonet.v2.NodeDetail.key_expires_at:type_name -> google.protobuf.Timestamp
+	100, // 22: bisonet.v2.NodeDetail.last_seen_at:type_name -> google.protobuf.Timestamp
+	2,   // 23: bisonet.v2.NodeDetail.posture_state:type_name -> bisonet.v2.PostureTrustState
+	100, // 24: bisonet.v2.ExpiryRequest.expires_at:type_name -> google.protobuf.Timestamp
+	100, // 25: bisonet.v2.PreAuthKey.expires_at:type_name -> google.protobuf.Timestamp
+	100, // 26: bisonet.v2.PreAuthKey.created_at:type_name -> google.protobuf.Timestamp
+	100, // 27: bisonet.v2.PreAuthKey.last_used_at:type_name -> google.protobuf.Timestamp
+	39,  // 28: bisonet.v2.ListPreAuthKeysResponse.keys:type_name -> bisonet.v2.PreAuthKey
+	5,   // 29: bisonet.v2.ACLRule.action:type_name -> bisonet.v2.PolicyAction
+	42,  // 30: bisonet.v2.ACLPolicy.rules:type_name -> bisonet.v2.ACLRule
+	100, // 31: bisonet.v2.ACLPolicy.updated_at:type_name -> google.protobuf.Timestamp
+	99,  // 32: bisonet.v2.DNSConfig.static_records:type_name -> bisonet.v2.DNSConfig.StaticRecordsEntry
+	100, // 33: bisonet.v2.AuditFilter.from:type_name -> google.protobuf.Timestamp
+	100, // 34: bisonet.v2.AuditFilter.to:type_name -> google.protobuf.Timestamp
+	100, // 35: bisonet.v2.AuditEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	47,  // 36: bisonet.v2.AuditLogPage.events:type_name -> bisonet.v2.AuditEvent
+	3,   // 37: bisonet.v2.RelayNode.health_status:type_name -> bisonet.v2.RelayHealthState
+	100, // 38: bisonet.v2.RelayNode.last_heartbeat:type_name -> google.protobuf.Timestamp
+	100, // 39: bisonet.v2.RelayHeartbeat.timestamp:type_name -> google.protobuf.Timestamp
+	3,   // 40: bisonet.v2.RelayDirective.target_state:type_name -> bisonet.v2.RelayHealthState
+	3,   // 41: bisonet.v2.ListRelaysRequest.health_filter:type_name -> bisonet.v2.RelayHealthState
+	52,  // 42: bisonet.v2.ListRelaysResponse.relays:type_name -> bisonet.v2.RelayNode
+	51,  // 43: bisonet.v2.RelayMap.endpoints:type_name -> bisonet.v2.RelayEndpoint
+	12,  // 44: bisonet.v2.RelayMap.signature_meta:type_name -> bisonet.v2.SignatureMetadata
+	100, // 45: bisonet.v2.DevicePostureReport.last_security_update:type_name -> google.protobuf.Timestamp
+	100, // 46: bisonet.v2.DevicePostureReport.collected_at:type_name -> google.protobuf.Timestamp
+	2,   // 47: bisonet.v2.DevicePosture.trust_state:type_name -> bisonet.v2.PostureTrustState
+	63,  // 48: bisonet.v2.DevicePosture.latest_report:type_name -> bisonet.v2.DevicePostureReport
+	100, // 49: bisonet.v2.DevicePosture.evaluated_at:type_name -> google.protobuf.Timestamp
+	2,   // 50: bisonet.v2.PostureEvaluation.trust_state:type_name -> bisonet.v2.PostureTrustState
+	100, // 51: bisonet.v2.PostureEvaluation.evaluated_at:type_name -> google.protobuf.Timestamp
+	5,   // 52: bisonet.v2.PosturePolicy.unknown_state_action:type_name -> bisonet.v2.PolicyAction
+	4,   // 53: bisonet.v2.NetworkShare.approval_status:type_name -> bisonet.v2.NetworkShareState
+	100, // 54: bisonet.v2.NetworkShare.expires_at:type_name -> google.protobuf.Timestamp
+	100, // 55: bisonet.v2.NetworkShare.revoked_at:type_name -> google.protobuf.Timestamp
+	100, // 56: bisonet.v2.CreateNetworkShareRequest.expires_at:type_name -> google.protobuf.Timestamp
+	4,   // 57: bisonet.v2.ListNetworkSharesRequest.state_filter:type_name -> bisonet.v2.NetworkShareState
+	68,  // 58: bisonet.v2.ListNetworkSharesResponse.shares:type_name -> bisonet.v2.NetworkShare
+	100, // 59: bisonet.v2.UpdateSharePolicyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	5,   // 60: bisonet.v2.AccessDecision.action:type_name -> bisonet.v2.PolicyAction
+	12,  // 61: bisonet.v2.SignedPolicyBundle.signature_meta:type_name -> bisonet.v2.SignatureMetadata
+	43,  // 62: bisonet.v2.PolicySimulationRequest.candidate_policy:type_name -> bisonet.v2.ACLPolicy
+	74,  // 63: bisonet.v2.PolicySimulationRequest.test_cases:type_name -> bisonet.v2.AccessDecisionRequest
+	75,  // 64: bisonet.v2.PolicySimulationResult.results:type_name -> bisonet.v2.AccessDecision
+	100, // 65: bisonet.v2.CertificateResponse.not_before:type_name -> google.protobuf.Timestamp
+	100, // 66: bisonet.v2.CertificateResponse.expires_at:type_name -> google.protobuf.Timestamp
+	100, // 67: bisonet.v2.RevokeIdentityRequest.effective_at:type_name -> google.protobuf.Timestamp
+	100, // 68: bisonet.v2.RevocationStatus.revoked_at:type_name -> google.protobuf.Timestamp
+	12,  // 69: bisonet.v2.SignedObject.signature_meta:type_name -> bisonet.v2.SignatureMetadata
+	12,  // 70: bisonet.v2.VerifyObjectRequest.signature_meta:type_name -> bisonet.v2.SignatureMetadata
+	100, // 71: bisonet.v2.CryptoLockStatus.locked_at:type_name -> google.protobuf.Timestamp
+	100, // 72: bisonet.v2.IPLease.expires_at:type_name -> google.protobuf.Timestamp
+	13,  // 73: bisonet.v2.AgentService.EnrollNode:input_type -> bisonet.v2.EnrollRequest
+	15,  // 74: bisonet.v2.AgentService.StreamNetmap:input_type -> bisonet.v2.NodeUpdate
+	18,  // 75: bisonet.v2.AgentService.RenewNodeKey:input_type -> bisonet.v2.RenewRequest
+	20,  // 76: bisonet.v2.AgentService.AdvertiseRoutes:input_type -> bisonet.v2.RouteAdvertiseRequest
+	22,  // 77: bisonet.v2.AgentService.DeregisterNode:input_type -> bisonet.v2.DeregisterRequest
+	23,  // 78: bisonet.v2.AgentService.ReportPathMetrics:input_type -> bisonet.v2.PathMetrics
+	24,  // 79: bisonet.v2.AgentService.AcknowledgeConfig:input_type -> bisonet.v2.ConfigAck
+	63,  // 80: bisonet.v2.AgentService.ReportDevicePosture:input_type -> bisonet.v2.DevicePostureReport
+	38,  // 81: bisonet.v2.CloudSyncService.CreateAuthKey:input_type -> bisonet.v2.PreAuthKeySpec
+	25,  // 82: bisonet.v2.CloudSyncService.SyncWorkload:input_type -> bisonet.v2.WorkloadSyncRequest
+	27,  // 83: bisonet.v2.CloudSyncService.RevokeWorkload:input_type -> bisonet.v2.RevokeWorkloadRequest
+	6,   // 84: bisonet.v2.CloudSyncService.GetTenantNetworkSummary:input_type -> bisonet.v2.TenantRequest
+	28,  // 85: bisonet.v2.CloudSyncService.WatchEvents:input_type -> bisonet.v2.WatchEventsRequest
+	31,  // 86: bisonet.v2.AdminService.ListNodes:input_type -> bisonet.v2.ListNodesRequest
+	7,   // 87: bisonet.v2.AdminService.GetNode:input_type -> bisonet.v2.NodeID
+	34,  // 88: bisonet.v2.AdminService.ApproveNode:input_type -> bisonet.v2.ApproveNodeRequest
+	36,  // 89: bisonet.v2.AdminService.UpdateNodeTags:input_type -> bisonet.v2.UpdateTagsRequest
+	37,  // 90: bisonet.v2.AdminService.SetNodeExpiry:input_type -> bisonet.v2.ExpiryRequest
+	7,   // 91: bisonet.v2.AdminService.DeleteNode:input_type -> bisonet.v2.NodeID
+	38,  // 92: bisonet.v2.AdminService.CreatePreAuthKey:input_type -> bisonet.v2.PreAuthKeySpec
+	40,  // 93: bisonet.v2.AdminService.ListPreAuthKeys:input_type -> bisonet.v2.ListPreAuthKeysRequest
+	8,   // 94: bisonet.v2.AdminService.RevokePreAuthKey:input_type -> bisonet.v2.KeyID
+	6,   // 95: bisonet.v2.AdminService.GetACLPolicy:input_type -> bisonet.v2.TenantRequest
+	43,  // 96: bisonet.v2.AdminService.UpdateACLPolicy:input_type -> bisonet.v2.ACLPolicy
+	6,   // 97: bisonet.v2.AdminService.GetTenantPlan:input_type -> bisonet.v2.TenantRequest
+	45,  // 98: bisonet.v2.AdminService.UpdateTenantPlan:input_type -> bisonet.v2.TenantPlan
+	46,  // 99: bisonet.v2.AdminService.QueryAuditLogs:input_type -> bisonet.v2.AuditFilter
+	49,  // 100: bisonet.v2.AdminService.ConfigureAuditSink:input_type -> bisonet.v2.AuditSinkConfig
+	53,  // 101: bisonet.v2.RelayService.RegisterRelay:input_type -> bisonet.v2.RegisterRelayRequest
+	54,  // 102: bisonet.v2.RelayService.HeartbeatRelay:input_type -> bisonet.v2.RelayHeartbeat
+	56,  // 103: bisonet.v2.RelayService.ListRelays:input_type -> bisonet.v2.ListRelaysRequest
+	58,  // 104: bisonet.v2.RelayService.GetRelayMap:input_type -> bisonet.v2.RelayMapRequest
+	9,   // 105: bisonet.v2.RelayService.RevokeRelay:input_type -> bisonet.v2.RelayID
+	61,  // 106: bisonet.v2.RelayService.GetRelayMetrics:input_type -> bisonet.v2.RelayMetricsRequest
+	60,  // 107: bisonet.v2.RelayService.DrainRelay:input_type -> bisonet.v2.DrainRelayRequest
+	65,  // 108: bisonet.v2.DevicePostureService.EvaluateDeviceCompliance:input_type -> bisonet.v2.PostureEvaluationRequest
+	7,   // 109: bisonet.v2.DevicePostureService.GetDevicePosture:input_type -> bisonet.v2.NodeID
+	67,  // 110: bisonet.v2.DevicePostureService.UpdatePosturePolicy:input_type -> bisonet.v2.PosturePolicy
+	50,  // 111: bisonet.v2.DevicePostureService.QuarantineNode:input_type -> bisonet.v2.QuarantineNodeRequest
+	7,   // 112: bisonet.v2.DevicePostureService.ReleaseQuarantine:input_type -> bisonet.v2.NodeID
+	69,  // 113: bisonet.v2.TenantSharingService.CreateNetworkShare:input_type -> bisonet.v2.CreateNetworkShareRequest
+	70,  // 114: bisonet.v2.TenantSharingService.AcceptNetworkShare:input_type -> bisonet.v2.ShareDecisionRequest
+	70,  // 115: bisonet.v2.TenantSharingService.RejectNetworkShare:input_type -> bisonet.v2.ShareDecisionRequest
+	10,  // 116: bisonet.v2.TenantSharingService.RevokeNetworkShare:input_type -> bisonet.v2.ShareID
+	71,  // 117: bisonet.v2.TenantSharingService.ListNetworkShares:input_type -> bisonet.v2.ListNetworkSharesRequest
+	10,  // 118: bisonet.v2.TenantSharingService.GetNetworkShare:input_type -> bisonet.v2.ShareID
+	73,  // 119: bisonet.v2.TenantSharingService.UpdateSharePolicy:input_type -> bisonet.v2.UpdateSharePolicyRequest
+	74,  // 120: bisonet.v2.PolicyEngineService.EvaluateAccess:input_type -> bisonet.v2.AccessDecisionRequest
+	43,  // 121: bisonet.v2.PolicyEngineService.ValidatePolicy:input_type -> bisonet.v2.ACLPolicy
+	77,  // 122: bisonet.v2.PolicyEngineService.CompilePolicy:input_type -> bisonet.v2.PolicyCompileRequest
+	79,  // 123: bisonet.v2.PolicyEngineService.SimulatePolicy:input_type -> bisonet.v2.PolicySimulationRequest
+	81,  // 124: bisonet.v2.PolicyEngineService.RollbackPolicy:input_type -> bisonet.v2.PolicyRollbackRequest
+	82,  // 125: bisonet.v2.CryptoService.IssueNodeCertificate:input_type -> bisonet.v2.IssueCertificateRequest
+	83,  // 126: bisonet.v2.CryptoService.RenewNodeCertificate:input_type -> bisonet.v2.RenewCertificateRequest
+	85,  // 127: bisonet.v2.CryptoService.RevokeIdentity:input_type -> bisonet.v2.RevokeIdentityRequest
+	11,  // 128: bisonet.v2.CryptoService.GetRevocationStatus:input_type -> bisonet.v2.IdentityID
+	87,  // 129: bisonet.v2.CryptoService.SignConfiguration:input_type -> bisonet.v2.SignObjectRequest
+	89,  // 130: bisonet.v2.CryptoService.VerifySignature:input_type -> bisonet.v2.VerifyObjectRequest
+	91,  // 131: bisonet.v2.CryptoService.TriggerCryptoLock:input_type -> bisonet.v2.CryptoLockRequest
+	93,  // 132: bisonet.v2.NetworkService.AllocateOverlayIP:input_type -> bisonet.v2.AllocateIPRequest
+	94,  // 133: bisonet.v2.NetworkService.ReleaseOverlayIP:input_type -> bisonet.v2.ReleaseIPRequest
+	35,  // 134: bisonet.v2.NetworkService.ApproveRoute:input_type -> bisonet.v2.ApproveRoutesRequest
+	97,  // 135: bisonet.v2.NetworkService.WithdrawRoute:input_type -> bisonet.v2.WithdrawRouteRequest
+	6,   // 136: bisonet.v2.NetworkService.GetDNSConfig:input_type -> bisonet.v2.TenantRequest
+	44,  // 137: bisonet.v2.NetworkService.UpdateDNSConfig:input_type -> bisonet.v2.DNSConfig
+	14,  // 138: bisonet.v2.AgentService.EnrollNode:output_type -> bisonet.v2.EnrollResponse
+	16,  // 139: bisonet.v2.AgentService.StreamNetmap:output_type -> bisonet.v2.NetmapUpdate
+	19,  // 140: bisonet.v2.AgentService.RenewNodeKey:output_type -> bisonet.v2.RenewResponse
+	21,  // 141: bisonet.v2.AgentService.AdvertiseRoutes:output_type -> bisonet.v2.RouteAdvertiseResponse
+	101, // 142: bisonet.v2.AgentService.DeregisterNode:output_type -> google.protobuf.Empty
+	101, // 143: bisonet.v2.AgentService.ReportPathMetrics:output_type -> google.protobuf.Empty
+	101, // 144: bisonet.v2.AgentService.AcknowledgeConfig:output_type -> google.protobuf.Empty
+	66,  // 145: bisonet.v2.AgentService.ReportDevicePosture:output_type -> bisonet.v2.PostureEvaluation
+	39,  // 146: bisonet.v2.CloudSyncService.CreateAuthKey:output_type -> bisonet.v2.PreAuthKey
+	26,  // 147: bisonet.v2.CloudSyncService.SyncWorkload:output_type -> bisonet.v2.WorkloadSyncResponse
+	101, // 148: bisonet.v2.CloudSyncService.RevokeWorkload:output_type -> google.protobuf.Empty
+	30,  // 149: bisonet.v2.CloudSyncService.GetTenantNetworkSummary:output_type -> bisonet.v2.NetworkSummaryResponse
+	29,  // 150: bisonet.v2.CloudSyncService.WatchEvents:output_type -> bisonet.v2.PlatformEvent
+	32,  // 151: bisonet.v2.AdminService.ListNodes:output_type -> bisonet.v2.ListNodesResponse
+	33,  // 152: bisonet.v2.AdminService.GetNode:output_type -> bisonet.v2.NodeDetail
+	33,  // 153: bisonet.v2.AdminService.ApproveNode:output_type -> bisonet.v2.NodeDetail
+	33,  // 154: bisonet.v2.AdminService.UpdateNodeTags:output_type -> bisonet.v2.NodeDetail
+	33,  // 155: bisonet.v2.AdminService.SetNodeExpiry:output_type -> bisonet.v2.NodeDetail
+	101, // 156: bisonet.v2.AdminService.DeleteNode:output_type -> google.protobuf.Empty
+	39,  // 157: bisonet.v2.AdminService.CreatePreAuthKey:output_type -> bisonet.v2.PreAuthKey
+	41,  // 158: bisonet.v2.AdminService.ListPreAuthKeys:output_type -> bisonet.v2.ListPreAuthKeysResponse
+	101, // 159: bisonet.v2.AdminService.RevokePreAuthKey:output_type -> google.protobuf.Empty
+	43,  // 160: bisonet.v2.AdminService.GetACLPolicy:output_type -> bisonet.v2.ACLPolicy
+	43,  // 161: bisonet.v2.AdminService.UpdateACLPolicy:output_type -> bisonet.v2.ACLPolicy
+	45,  // 162: bisonet.v2.AdminService.GetTenantPlan:output_type -> bisonet.v2.TenantPlan
+	45,  // 163: bisonet.v2.AdminService.UpdateTenantPlan:output_type -> bisonet.v2.TenantPlan
+	48,  // 164: bisonet.v2.AdminService.QueryAuditLogs:output_type -> bisonet.v2.AuditLogPage
+	49,  // 165: bisonet.v2.AdminService.ConfigureAuditSink:output_type -> bisonet.v2.AuditSinkConfig
+	52,  // 166: bisonet.v2.RelayService.RegisterRelay:output_type -> bisonet.v2.RelayNode
+	55,  // 167: bisonet.v2.RelayService.HeartbeatRelay:output_type -> bisonet.v2.RelayDirective
+	57,  // 168: bisonet.v2.RelayService.ListRelays:output_type -> bisonet.v2.ListRelaysResponse
+	59,  // 169: bisonet.v2.RelayService.GetRelayMap:output_type -> bisonet.v2.RelayMap
+	101, // 170: bisonet.v2.RelayService.RevokeRelay:output_type -> google.protobuf.Empty
+	62,  // 171: bisonet.v2.RelayService.GetRelayMetrics:output_type -> bisonet.v2.RelayMetrics
+	52,  // 172: bisonet.v2.RelayService.DrainRelay:output_type -> bisonet.v2.RelayNode
+	66,  // 173: bisonet.v2.DevicePostureService.EvaluateDeviceCompliance:output_type -> bisonet.v2.PostureEvaluation
+	64,  // 174: bisonet.v2.DevicePostureService.GetDevicePosture:output_type -> bisonet.v2.DevicePosture
+	67,  // 175: bisonet.v2.DevicePostureService.UpdatePosturePolicy:output_type -> bisonet.v2.PosturePolicy
+	33,  // 176: bisonet.v2.DevicePostureService.QuarantineNode:output_type -> bisonet.v2.NodeDetail
+	33,  // 177: bisonet.v2.DevicePostureService.ReleaseQuarantine:output_type -> bisonet.v2.NodeDetail
+	68,  // 178: bisonet.v2.TenantSharingService.CreateNetworkShare:output_type -> bisonet.v2.NetworkShare
+	68,  // 179: bisonet.v2.TenantSharingService.AcceptNetworkShare:output_type -> bisonet.v2.NetworkShare
+	68,  // 180: bisonet.v2.TenantSharingService.RejectNetworkShare:output_type -> bisonet.v2.NetworkShare
+	101, // 181: bisonet.v2.TenantSharingService.RevokeNetworkShare:output_type -> google.protobuf.Empty
+	72,  // 182: bisonet.v2.TenantSharingService.ListNetworkShares:output_type -> bisonet.v2.ListNetworkSharesResponse
+	68,  // 183: bisonet.v2.TenantSharingService.GetNetworkShare:output_type -> bisonet.v2.NetworkShare
+	68,  // 184: bisonet.v2.TenantSharingService.UpdateSharePolicy:output_type -> bisonet.v2.NetworkShare
+	75,  // 185: bisonet.v2.PolicyEngineService.EvaluateAccess:output_type -> bisonet.v2.AccessDecision
+	76,  // 186: bisonet.v2.PolicyEngineService.ValidatePolicy:output_type -> bisonet.v2.PolicyValidationResult
+	78,  // 187: bisonet.v2.PolicyEngineService.CompilePolicy:output_type -> bisonet.v2.SignedPolicyBundle
+	80,  // 188: bisonet.v2.PolicyEngineService.SimulatePolicy:output_type -> bisonet.v2.PolicySimulationResult
+	43,  // 189: bisonet.v2.PolicyEngineService.RollbackPolicy:output_type -> bisonet.v2.ACLPolicy
+	84,  // 190: bisonet.v2.CryptoService.IssueNodeCertificate:output_type -> bisonet.v2.CertificateResponse
+	84,  // 191: bisonet.v2.CryptoService.RenewNodeCertificate:output_type -> bisonet.v2.CertificateResponse
+	101, // 192: bisonet.v2.CryptoService.RevokeIdentity:output_type -> google.protobuf.Empty
+	86,  // 193: bisonet.v2.CryptoService.GetRevocationStatus:output_type -> bisonet.v2.RevocationStatus
+	88,  // 194: bisonet.v2.CryptoService.SignConfiguration:output_type -> bisonet.v2.SignedObject
+	90,  // 195: bisonet.v2.CryptoService.VerifySignature:output_type -> bisonet.v2.SignatureVerification
+	92,  // 196: bisonet.v2.CryptoService.TriggerCryptoLock:output_type -> bisonet.v2.CryptoLockStatus
+	95,  // 197: bisonet.v2.NetworkService.AllocateOverlayIP:output_type -> bisonet.v2.IPLease
+	101, // 198: bisonet.v2.NetworkService.ReleaseOverlayIP:output_type -> google.protobuf.Empty
+	96,  // 199: bisonet.v2.NetworkService.ApproveRoute:output_type -> bisonet.v2.RouteRecord
+	101, // 200: bisonet.v2.NetworkService.WithdrawRoute:output_type -> google.protobuf.Empty
+	44,  // 201: bisonet.v2.NetworkService.GetDNSConfig:output_type -> bisonet.v2.DNSConfig
+	44,  // 202: bisonet.v2.NetworkService.UpdateDNSConfig:output_type -> bisonet.v2.DNSConfig
+	138, // [138:203] is the sub-list for method output_type
+	73,  // [73:138] is the sub-list for method input_type
+	73,  // [73:73] is the sub-list for extension type_name
+	73,  // [73:73] is the sub-list for extension extendee
+	0,   // [0:73] is the sub-list for field type_name
 }
 
 func init() { file_bisonet_v2_bisonet_proto_init() }

@@ -101,6 +101,7 @@ func documentedAPI(t *testing.T) *fizz.Fizz {
 				Mail:           &mailmod.Controller{},
 				OperatorAccess: &operatoraccess.Controller{},
 				Bisonet:        &bisonetmod.Controller{},
+				BisonetAdmin:   &bisonetmod.AdminController{},
 				Assistance:     &assistance.Controller{},
 				Staff:          &staffapi.Controller{},
 				Databases:      &databases.Controller{},

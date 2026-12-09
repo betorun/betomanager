@@ -1,0 +1,579 @@
+package bisonet
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	betoerrors "github.com/thekrauss/beto-shared/pkg/errors"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/thekrauss/kubemanager/internal/iam"
+	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet"
+	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet/bisonetv2"
+	"github.com/thekrauss/kubemanager/internal/middleware/security"
+)
+
+// Permissions : sous-ensemble des permissions accordées (iam.Engine).
+type Permissions interface {
+	TestPermissions(ctx context.Context, p iam.Principal, r iam.ResourceName, perms []iam.Permission) ([]iam.Permission, error)
+}
+
+// AdminController : administration du réseau Bisonet d'une organisation,
+// relayée vers le control (ADR 0004 de Bisonet). La permission est vérifiée
+// par la route ; le control fait confiance à Bisocloud pour qui peut quoi et
+// n'utilise le rôle transmis que pour autogroup:admin (ADR 0005 de Bisonet).
+type AdminController struct {
+	Admin   bisonetv2.AdminServiceClient
+	Network bisonetv2.NetworkServiceClient
+	Policy  bisonetv2.PolicyEngineServiceClient
+	IAM     Permissions
+}
+
+// callTimeout : un appel au control ne bloque pas une requête de la console.
+const callTimeout = 15 * time.Second
+
+// acting : contexte d'appel pour la personne de la requête, dans org.
+// Seule une personne est acceptée : Bisonet inscrit chaque action à son nom.
+func (h *AdminController) acting(c *gin.Context, org uuid.UUID) (context.Context, context.CancelFunc, error) {
+	user, ok := security.InternalUserID(c)
+	if !ok {
+		return nil, nil, betoerrors.New(betoerrors.CodeForbidden, "only a person can manage a Bisonet network")
+	}
+	// Rôle de la personne elle-même (même derrière un jeton délégué) :
+	// admin si elle peut modifier les règles du réseau.
+	role := bisonet.RoleMember
+	if h.IAM != nil {
+		granted, err := h.IAM.TestPermissions(c.Request.Context(), iam.UserPrincipal(user), iam.OrganizationName(org), []iam.Permission{iam.BisonetPolicyUpdate})
+		if err != nil {
+			return nil, nil, betoerrors.Wrap(err, betoerrors.CodeServiceUnavailable, "permissions could not be checked")
+		}
+		if len(granted) == 1 {
+			role = bisonet.RoleAdmin
+		}
+	}
+	ctx, cancel := context.WithTimeout(bisonet.WithActingUser(c.Request.Context(), user, role), callTimeout)
+	return ctx, cancel, nil
+}
+
+// run : appel au control pour la personne, erreurs gRPC traduites.
+func run[T any](h *AdminController, c *gin.Context, orgID string, call func(ctx context.Context, org string) (T, error)) (T, error) {
+	var zero T
+	org, err := parseOrg(orgID)
+	if err != nil {
+		return zero, err
+	}
+	ctx, cancel, err := h.acting(c, org)
+	if err != nil {
+		return zero, err
+	}
+	defer cancel()
+	out, err := call(ctx, org.String())
+	if err != nil {
+		return zero, fromGRPC(err)
+	}
+	return out, nil
+}
+
+func parseOrg(s string) (uuid.UUID, error) {
+	org, err := uuid.Parse(s)
+	if err != nil || org == uuid.Nil {
+		return uuid.Nil, betoerrors.New(betoerrors.CodeInvalidInput, "invalid organization id")
+	}
+	return org, nil
+}
+
+// ── Machines ─────────────────────────────────────────────────────────────
+
+// Node : machine du réseau.
+type Node struct {
+	ID                string     `json:"id"`
+	Hostname          string     `json:"hostname"`
+	OS                string     `json:"os"`
+	AgentVersion      string     `json:"agent_version"`
+	IPv4              string     `json:"ipv4"`
+	IPv6              string     `json:"ipv6"`
+	Status            string     `json:"status" enum:"pending,approved,revoked,quarantined,unknown"`
+	Ephemeral         bool       `json:"ephemeral"`
+	Tags              []string   `json:"tags"`
+	Endpoints         []string   `json:"endpoints"`
+	AdvertisedRoutes  []string   `json:"advertised_routes"`
+	ApprovedRoutes    []string   `json:"approved_routes"`
+	ExitNode          bool       `json:"exit_node" description:"Nœud de sortie approuvé (0.0.0.0/0 et ::/0 approuvées)"`
+	RelayRegion       string     `json:"relay_region"`
+	KeyExpiresAt      *time.Time `json:"key_expires_at"`
+	KeyExpiryDisabled bool       `json:"key_expiry_disabled"`
+	LastSeenAt        *time.Time `json:"last_seen_at"`
+}
+
+// ListNodesInput : filtres de la liste.
+type ListNodesInput struct {
+	OrganizationPath
+	Query     string   `query:"q" description:"Nom, adresse ou étiquette"`
+	Status    string   `query:"status" enum:"pending,approved,revoked,quarantined" description:"Filtre d'état"`
+	Tags      []string `query:"tag" description:"Étiquettes (toutes requises)"`
+	PageSize  int32    `query:"page_size" description:"Taille de page (100 par défaut)"`
+	PageToken string   `query:"page_token" description:"Jeton de la page suivante"`
+}
+
+// NodesPage : une page de machines.
+type NodesPage struct {
+	Nodes         []Node `json:"nodes"`
+	NextPageToken string `json:"next_page_token"`
+	Total         int32  `json:"total"`
+}
+
+// NodePath : machine visée.
+type NodePath struct {
+	OrganizationPath
+	NodeID string `path:"node" description:"Identifiant de l'appareil"`
+}
+
+// ListNodes : machines du réseau de l'organisation.
+func (h *AdminController) ListNodes(c *gin.Context, in *ListNodesInput) (*NodesPage, error) {
+	st, err := statusFilter(in.Status)
+	if err != nil {
+		return nil, err
+	}
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*NodesPage, error) {
+		r, err := h.Admin.ListNodes(ctx, &bisonetv2.ListNodesRequest{TenantId: org, StatusFilter: st,
+			PageSize: in.PageSize, PageToken: in.PageToken, TagFilter: in.Tags, Query: strings.TrimSpace(in.Query)})
+		if err != nil {
+			return nil, err
+		}
+		out := &NodesPage{Nodes: make([]Node, 0, len(r.GetNodes())), NextPageToken: r.GetNextPageToken(), Total: r.GetTotalSize()}
+		for _, n := range r.GetNodes() {
+			out.Nodes = append(out.Nodes, nodeOut(n))
+		}
+		return out, nil
+	})
+}
+
+// GetNode : une machine.
+func (h *AdminController) GetNode(c *gin.Context, in *NodePath) (*Node, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
+		return nodeResult(h.Admin.GetNode(ctx, &bisonetv2.NodeID{TenantId: org, NodeId: in.NodeID}))
+	})
+}
+
+// ReasonInput : motif inscrit au journal de Bisonet (facultatif).
+type ReasonInput struct {
+	NodePath
+	Reason string `json:"reason" validate:"max=500" description:"Motif inscrit au journal"`
+}
+
+// ApproveNode : approuver une machine en attente.
+func (h *AdminController) ApproveNode(c *gin.Context, in *ReasonInput) (*Node, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
+		return nodeResult(h.Admin.ApproveNode(ctx, &bisonetv2.ApproveNodeRequest{TenantId: org, NodeId: in.NodeID, Reason: in.Reason}))
+	})
+}
+
+// DeleteNode : retirer une machine (son certificat est révoqué).
+func (h *AdminController) DeleteNode(c *gin.Context, in *NodePath) error {
+	_, err := run(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
+		_, err := h.Admin.DeleteNode(ctx, &bisonetv2.NodeID{TenantId: org, NodeId: in.NodeID})
+		return struct{}{}, err
+	})
+	return err
+}
+
+// TagsInput : étiquettes d'une machine (remplacent les anciennes).
+type TagsInput struct {
+	NodePath
+	Tags []string `json:"tags" validate:"max=50" description:"Étiquettes, de la forme tag:nom"`
+}
+
+// UpdateTags : étiquettes d'une machine.
+func (h *AdminController) UpdateTags(c *gin.Context, in *TagsInput) (*Node, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
+		return nodeResult(h.Admin.UpdateNodeTags(ctx, &bisonetv2.UpdateTagsRequest{TenantId: org, NodeId: in.NodeID, Tags: in.Tags}))
+	})
+}
+
+// ExpiryInput : échéance de la clé d'une machine.
+type ExpiryInput struct {
+	NodePath
+	DisableExpiry bool       `json:"disable_expiry" description:"Lever l'échéance (serveurs)"`
+	ExpiresAt     *time.Time `json:"expires_at" description:"Nouvelle échéance ; passée : la clé expire maintenant"`
+	Reason        string     `json:"reason" validate:"max=500"`
+}
+
+// SetExpiry : lever ou fixer l'échéance de la clé d'une machine.
+func (h *AdminController) SetExpiry(c *gin.Context, in *ExpiryInput) (*Node, error) {
+	req := &bisonetv2.ExpiryRequest{NodeId: in.NodeID, DisableExpiry: in.DisableExpiry, Reason: in.Reason}
+	if in.ExpiresAt != nil {
+		req.ExpiresAt = timestamppb.New(*in.ExpiresAt)
+	}
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
+		req.TenantId = org
+		return nodeResult(h.Admin.SetNodeExpiry(ctx, req))
+	})
+}
+
+// RoutesInput : routes approuvées d'une machine.
+type RoutesInput struct {
+	NodePath
+	Subnets  []string `json:"subnets" validate:"max=100" description:"Sous-réseaux annoncés à approuver (CIDR)"`
+	ExitNode bool     `json:"exit_node" description:"Approuver l'appareil comme nœud de sortie"`
+	Reason   string   `json:"reason" validate:"max=500"`
+}
+
+// ApproveRoutes : approuver des routes annoncées ou le nœud de sortie.
+func (h *AdminController) ApproveRoutes(c *gin.Context, in *RoutesInput) (*Node, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
+		if _, err := h.Network.ApproveRoute(ctx, &bisonetv2.ApproveRoutesRequest{TenantId: org, NodeId: in.NodeID,
+			ApprovedSubnets: in.Subnets, ApproveExitNode: in.ExitNode, Reason: in.Reason}); err != nil {
+			return nil, err
+		}
+		return nodeResult(h.Admin.GetNode(ctx, &bisonetv2.NodeID{TenantId: org, NodeId: in.NodeID}))
+	})
+}
+
+// WithdrawInput : route à retirer.
+type WithdrawInput struct {
+	NodePath
+	Prefix string `query:"prefix" validate:"required" description:"Route à retirer (CIDR ; 0.0.0.0/0 retire le nœud de sortie)"`
+	Reason string `query:"reason" validate:"max=500"`
+}
+
+// WithdrawRoute : retirer l'approbation d'une route.
+func (h *AdminController) WithdrawRoute(c *gin.Context, in *WithdrawInput) (*Node, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
+		if _, err := h.Network.WithdrawRoute(ctx, &bisonetv2.WithdrawRouteRequest{TenantId: org, NodeId: in.NodeID,
+			Prefix: in.Prefix, Reason: in.Reason}); err != nil {
+			return nil, err
+		}
+		return nodeResult(h.Admin.GetNode(ctx, &bisonetv2.NodeID{TenantId: org, NodeId: in.NodeID}))
+	})
+}
+
+func nodeResult(n *bisonetv2.NodeDetail, err error) (*Node, error) {
+	if err != nil {
+		return nil, err
+	}
+	out := nodeOut(n)
+	return &out, nil
+}
+
+func nodeOut(n *bisonetv2.NodeDetail) Node {
+	approved := orEmpty(n.GetApprovedRoutes())
+	exit := false
+	for _, r := range approved {
+		if r == "0.0.0.0/0" || r == "::/0" {
+			exit = true
+		}
+	}
+	return Node{
+		ID: n.GetNodeId(), Hostname: n.GetHostname(), OS: n.GetOs(), AgentVersion: n.GetAgentVersion(),
+		IPv4: n.GetVirtualIpv4(), IPv6: n.GetVirtualIpv6(), Status: statusName(n.GetStatus()),
+		Ephemeral: n.GetEphemeral(), Tags: orEmpty(n.GetTags()), Endpoints: orEmpty(n.GetEndpoints()),
+		AdvertisedRoutes: orEmpty(n.GetAdvertisedRoutes()), ApprovedRoutes: approved, ExitNode: exit,
+		RelayRegion: n.GetPreferredRelayRegion(), KeyExpiresAt: optTime(n.GetKeyExpiresAt()),
+		KeyExpiryDisabled: n.GetKeyExpiryDisabled(), LastSeenAt: optTime(n.GetLastSeenAt()),
+	}
+}
+
+var statusNames = map[bisonetv2.NodeStatus]string{
+	bisonetv2.NodeStatus_NODE_STATUS_PENDING:     "pending",
+	bisonetv2.NodeStatus_NODE_STATUS_APPROVED:    "approved",
+	bisonetv2.NodeStatus_NODE_STATUS_REVOKED:     "revoked",
+	bisonetv2.NodeStatus_NODE_STATUS_QUARANTINED: "quarantined",
+}
+
+func statusName(s bisonetv2.NodeStatus) string {
+	if n, ok := statusNames[s]; ok {
+		return n
+	}
+	return "unknown"
+}
+
+func statusFilter(s string) (bisonetv2.NodeStatus, error) {
+	if s == "" {
+		return bisonetv2.NodeStatus_NODE_STATUS_UNSPECIFIED, nil
+	}
+	for k, v := range statusNames {
+		if v == s {
+			return k, nil
+		}
+	}
+	return 0, betoerrors.New(betoerrors.CodeInvalidInput, "unknown status filter")
+}
+
+// ── Clés d'inscription ───────────────────────────────────────────────────
+
+// Key : clé d'inscription ; Secret n'est rempli qu'à la création.
+type Key struct {
+	ID          string     `json:"id"`
+	Secret      string     `json:"secret,omitempty" description:"Montré une seule fois, à la création"`
+	Ephemeral   bool       `json:"ephemeral"`
+	Reusable    bool       `json:"reusable"`
+	MaxUses     int32      `json:"max_uses"`
+	UsedCount   int32      `json:"used_count"`
+	Tags        []string   `json:"tags"`
+	PreApproved bool       `json:"pre_approved"`
+	Revoked     bool       `json:"revoked"`
+	ExpiresAt   *time.Time `json:"expires_at"`
+	CreatedAt   *time.Time `json:"created_at"`
+	LastUsedAt  *time.Time `json:"last_used_at"`
+}
+
+// ListKeysInput : filtres de la liste des clés.
+type ListKeysInput struct {
+	OrganizationPath
+	IncludeExpired bool   `query:"include_expired" description:"Inclure les clés expirées ou révoquées"`
+	PageSize       int32  `query:"page_size"`
+	PageToken      string `query:"page_token"`
+}
+
+// KeysPage : une page de clés.
+type KeysPage struct {
+	Keys          []Key  `json:"keys"`
+	NextPageToken string `json:"next_page_token"`
+}
+
+// CreateKeyInput : nouvelle clé d'inscription.
+type CreateKeyInput struct {
+	OrganizationPath
+	Reusable    bool     `json:"reusable" description:"Utilisable par plusieurs appareils"`
+	MaxUses     int32    `json:"max_uses" validate:"min=0,max=10000" description:"Nombre d'utilisations (0 : une seule, ou illimité si réutilisable)"`
+	Ephemeral   bool     `json:"ephemeral" description:"Appareils retirés à leur déconnexion"`
+	PreApproved bool     `json:"pre_approved" description:"Appareils approuvés dès l'inscription"`
+	Tags        []string `json:"tags" validate:"max=50" description:"Étiquettes posées sur les appareils inscrits"`
+	TTLSeconds  int64    `json:"ttl_seconds" validate:"min=0" description:"Durée de validité en secondes (au plus un an)"`
+}
+
+// KeyPath : clé visée.
+type KeyPath struct {
+	OrganizationPath
+	KeyID string `path:"key" description:"Identifiant de la clé"`
+}
+
+// ListKeys : clés d'inscription, sans leur secret.
+func (h *AdminController) ListKeys(c *gin.Context, in *ListKeysInput) (*KeysPage, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*KeysPage, error) {
+		r, err := h.Admin.ListPreAuthKeys(ctx, &bisonetv2.ListPreAuthKeysRequest{TenantId: org,
+			IncludeExpired: in.IncludeExpired, PageSize: in.PageSize, PageToken: in.PageToken})
+		if err != nil {
+			return nil, err
+		}
+		out := &KeysPage{Keys: make([]Key, 0, len(r.GetKeys())), NextPageToken: r.GetNextPageToken()}
+		for _, k := range r.GetKeys() {
+			key := keyOut(k)
+			key.Secret = "" // jamais relu
+			out.Keys = append(out.Keys, key)
+		}
+		return out, nil
+	})
+}
+
+// CreateKey : clé d'inscription ; son secret n'est montré qu'ici.
+func (h *AdminController) CreateKey(c *gin.Context, in *CreateKeyInput) (*Key, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Key, error) {
+		k, err := h.Admin.CreatePreAuthKey(ctx, &bisonetv2.PreAuthKeySpec{TenantId: org, Ephemeral: in.Ephemeral,
+			Reusable: in.Reusable, MaxUses: in.MaxUses, Tags: in.Tags, TtlSeconds: in.TTLSeconds, PreApproved: in.PreApproved})
+		if err != nil {
+			return nil, err
+		}
+		out := keyOut(k)
+		return &out, nil
+	})
+}
+
+// RevokeKey : révoquer une clé (les appareils déjà inscrits restent).
+func (h *AdminController) RevokeKey(c *gin.Context, in *KeyPath) error {
+	_, err := run(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
+		_, err := h.Admin.RevokePreAuthKey(ctx, &bisonetv2.KeyID{TenantId: org, KeyId: in.KeyID})
+		return struct{}{}, err
+	})
+	return err
+}
+
+func keyOut(k *bisonetv2.PreAuthKey) Key {
+	return Key{ID: k.GetKeyId(), Secret: k.GetSecretToken(), Ephemeral: k.GetEphemeral(), Reusable: k.GetReusable(),
+		MaxUses: k.GetMaxUses(), UsedCount: k.GetUsedCount(), Tags: orEmpty(k.GetTags()), PreApproved: k.GetPreApproved(),
+		Revoked: k.GetRevoked(), ExpiresAt: optTime(k.GetExpiresAt()), CreatedAt: optTime(k.GetCreatedAt()),
+		LastUsedAt: optTime(k.GetLastUsedAt())}
+}
+
+// ── Règles d'accès ───────────────────────────────────────────────────────
+
+// Policy : règles d'accès du réseau (HuJSON, ADR 0005 de Bisonet).
+type Policy struct {
+	Version   uint64     `json:"version"`
+	Policy    string     `json:"policy" description:"Règles d'accès (JSON avec commentaires)"`
+	UpdatedBy string     `json:"updated_by"`
+	UpdatedAt *time.Time `json:"updated_at"`
+}
+
+// PolicyInput : nouvelles règles.
+type PolicyInput struct {
+	OrganizationPath
+	Version uint64 `json:"version" description:"Version lue : refus si les règles ont changé depuis (0 : aucune règle enregistrée encore)"`
+	Policy  string `json:"policy" validate:"required,max=1048576"`
+}
+
+// ValidateInput : règles à vérifier sans les enregistrer.
+type ValidateInput struct {
+	OrganizationPath
+	Policy string `json:"policy" validate:"required,max=1048576"`
+}
+
+// Validation : résultat de la vérification.
+type Validation struct {
+	Valid    bool     `json:"valid"`
+	Errors   []string `json:"errors"`
+	Warnings []string `json:"warnings"`
+}
+
+// GetPolicy : règles d'accès en vigueur.
+func (h *AdminController) GetPolicy(c *gin.Context, in *OrganizationPath) (*Policy, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Policy, error) {
+		return policyResult(h.Admin.GetACLPolicy(ctx, &bisonetv2.TenantRequest{TenantId: org}))
+	})
+}
+
+// UpdatePolicy : enregistrer de nouvelles règles (nouvelle version).
+func (h *AdminController) UpdatePolicy(c *gin.Context, in *PolicyInput) (*Policy, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Policy, error) {
+		return policyResult(h.Admin.UpdateACLPolicy(ctx, &bisonetv2.ACLPolicy{TenantId: org, Version: in.Version, PolicyJson: in.Policy}))
+	})
+}
+
+// ValidatePolicy : vérifier des règles sans les enregistrer.
+func (h *AdminController) ValidatePolicy(c *gin.Context, in *ValidateInput) (*Validation, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Validation, error) {
+		r, err := h.Policy.ValidatePolicy(ctx, &bisonetv2.ACLPolicy{TenantId: org, PolicyJson: in.Policy})
+		if err != nil {
+			return nil, err
+		}
+		return &Validation{Valid: r.GetValid(), Errors: orEmpty(r.GetErrors()), Warnings: orEmpty(r.GetWarnings())}, nil
+	})
+}
+
+func policyResult(p *bisonetv2.ACLPolicy, err error) (*Policy, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &Policy{Version: p.GetVersion(), Policy: p.GetPolicyJson(), UpdatedBy: p.GetUpdatedBy(), UpdatedAt: optTime(p.GetUpdatedAt())}, nil
+}
+
+// ── DNS ──────────────────────────────────────────────────────────────────
+
+// DNS : réglages DNS du réseau (ADR 0008 de Bisonet).
+type DNS struct {
+	MagicDNS      bool              `json:"magic_dns" description:"Noms des appareils (<nom>.<domaine>)"`
+	BaseDomain    string            `json:"base_domain"`
+	Nameservers   []string          `json:"nameservers"`
+	StaticRecords map[string]string `json:"static_records"`
+}
+
+// DNSInput : nouveaux réglages DNS.
+type DNSInput struct {
+	OrganizationPath
+	DNS
+}
+
+// GetDNS : réglages DNS.
+func (h *AdminController) GetDNS(c *gin.Context, in *OrganizationPath) (*DNS, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*DNS, error) {
+		return dnsResult(h.Network.GetDNSConfig(ctx, &bisonetv2.TenantRequest{TenantId: org}))
+	})
+}
+
+// UpdateDNS : modifier les réglages DNS.
+func (h *AdminController) UpdateDNS(c *gin.Context, in *DNSInput) (*DNS, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*DNS, error) {
+		return dnsResult(h.Network.UpdateDNSConfig(ctx, &bisonetv2.DNSConfig{TenantId: org, MagicDnsEnabled: in.MagicDNS,
+			BaseDomain: in.BaseDomain, Nameservers: in.Nameservers, StaticRecords: in.StaticRecords}))
+	})
+}
+
+func dnsResult(d *bisonetv2.DNSConfig, err error) (*DNS, error) {
+	if err != nil {
+		return nil, err
+	}
+	rec := d.GetStaticRecords()
+	if rec == nil {
+		rec = map[string]string{}
+	}
+	return &DNS{MagicDNS: d.GetMagicDnsEnabled(), BaseDomain: d.GetBaseDomain(), Nameservers: orEmpty(d.GetNameservers()), StaticRecords: rec}, nil
+}
+
+// ── Journal ──────────────────────────────────────────────────────────────
+
+// AuditInput : filtres du journal.
+type AuditInput struct {
+	OrganizationPath
+	NodeID    string     `query:"node" description:"Appareil visé"`
+	Type      string     `query:"type" description:"Type d'événement"`
+	From      *time.Time `query:"from"`
+	To        *time.Time `query:"to"`
+	Limit     int32      `query:"limit" validate:"min=0,max=200" description:"Taille de page"`
+	PageToken string     `query:"page_token"`
+}
+
+// AuditEvent : événement du journal de Bisonet.
+type AuditEvent struct {
+	ID           string     `json:"id"`
+	Type         string     `json:"type"`
+	ActorType    string     `json:"actor_type"`
+	ActorID      string     `json:"actor_id"`
+	NodeID       string     `json:"node_id"`
+	ResourceType string     `json:"resource_type"`
+	ResourceID   string     `json:"resource_id"`
+	Result       string     `json:"result"`
+	Reason       string     `json:"reason"`
+	ClientIP     string     `json:"client_ip"`
+	Details      string     `json:"details" description:"Détails (JSON)"`
+	OccurredAt   *time.Time `json:"occurred_at"`
+}
+
+// AuditPage : une page du journal.
+type AuditPage struct {
+	Events        []AuditEvent `json:"events"`
+	NextPageToken string       `json:"next_page_token"`
+}
+
+// QueryAudit : journal du réseau, du plus récent au plus ancien.
+func (h *AdminController) QueryAudit(c *gin.Context, in *AuditInput) (*AuditPage, error) {
+	f := &bisonetv2.AuditFilter{NodeId: in.NodeID, EventType: in.Type, Limit: in.Limit, PageToken: in.PageToken}
+	if in.From != nil {
+		f.From = timestamppb.New(*in.From)
+	}
+	if in.To != nil {
+		f.To = timestamppb.New(*in.To)
+	}
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*AuditPage, error) {
+		f.TenantId = org
+		r, err := h.Admin.QueryAuditLogs(ctx, f)
+		if err != nil {
+			return nil, err
+		}
+		out := &AuditPage{Events: make([]AuditEvent, 0, len(r.GetEvents())), NextPageToken: r.GetNextPageToken()}
+		for _, e := range r.GetEvents() {
+			out.Events = append(out.Events, AuditEvent{ID: e.GetEventId(), Type: e.GetEventType(), ActorType: e.GetActorType(),
+				ActorID: e.GetActorId(), NodeID: e.GetNodeId(), ResourceType: e.GetResourceType(), ResourceID: e.GetResourceId(),
+				Result: e.GetResult(), Reason: e.GetReason(), ClientIP: e.GetClientIp(), Details: e.GetPayloadJson(),
+				OccurredAt: optTime(e.GetOccurredAt())})
+		}
+		return out, nil
+	})
+}
+
+func optTime(ts *timestamppb.Timestamp) *time.Time {
+	if ts == nil || (ts.GetSeconds() == 0 && ts.GetNanos() == 0) {
+		return nil
+	}
+	t := ts.AsTime()
+	return &t
+}
+
+func orEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}

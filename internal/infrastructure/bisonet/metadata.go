@@ -67,6 +67,12 @@ func WithActingUser(ctx context.Context, user uuid.UUID, role Role) context.Cont
 	return context.WithValue(ctx, actingUserKey{}, acting{user: user, role: role})
 }
 
+// ActingUser : personne et rôle posés par WithActingUser (false sinon).
+func ActingUser(ctx context.Context) (uuid.UUID, Role, bool) {
+	a, ok := ctx.Value(actingUserKey{}).(acting)
+	return a.user, a.role, ok
+}
+
 // outgoing : métadonnées à joindre à un appel d'après le contexte. La
 // langue n'est transmise que si la requête en a posé une (console) : un
 // worker laisse Bisonet appliquer sa langue par défaut, la même.
