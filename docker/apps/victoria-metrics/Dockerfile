@@ -7,7 +7,7 @@
 # (VM_retentionPeriod…).
 ARG VM_TAG=v1.157.0
 
-FROM golang:1.27.5-alpine3.24 AS setup
+FROM golang:1.27.4-alpine3.23 AS setup
 WORKDIR /src
 COPY setup/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/bisorun-vm .

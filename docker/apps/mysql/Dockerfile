@@ -9,7 +9,7 @@
 # Étiquette publiée : <MYSQL_TAG>-<date>-<commit>, jamais réécrite ; la CI
 # construit chaque version maintenue (9.7, 8.4) avec --build-arg MYSQL_TAG.
 ARG MYSQL_TAG=9.7.4
-ARG GO_TAG=1.27.5-alpine
+ARG GO_TAG=1.27.4-alpine
 ARG GOSU_VERSION=1.20
 
 FROM golang:${GO_TAG} AS gosu
