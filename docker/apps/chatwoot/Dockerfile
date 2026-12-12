@@ -21,17 +21,19 @@ RUN set -eux; \
 
 # Gems corrigées après la version de Chatwoot (Trivy) : rack (analyse
 # multipart), oauth2 (fuite d'identifiants sur redirection), image_processing
-# (exécution de code par nom d'opération ; 2.x, mêmes appels pour libvips).
+# (exécution de code par nom d'opération ; 2.x, mêmes appels pour libvips),
+# websocket-driver (Action Cable, 0.9.2 et plus).
 # Clé de test (specs de web-push) retirée : jamais chargée, prise pour un
 # secret.
 RUN set -eux; \
     cd /app; \
     bundle config set --local frozen false; \
-    bundle update --conservative rack oauth2 image_processing; \
+    bundle update --conservative rack oauth2 image_processing websocket-driver; \
     bundle config unset --local frozen; \
     bundle clean --force; \
     grep -qE '^    rack \(3\.2\.(9|[1-9][0-9])' Gemfile.lock; \
     grep -qE '^    image_processing \(2\.' Gemfile.lock; \
+    grep -qE '^    websocket-driver \(0\.(9\.([2-9]|[1-9][0-9])|[1-9][0-9]*\.)' Gemfile.lock; \
     rm -rf /gems/ruby/*/gems/web-push-*/spec /gems/ruby/*/cache /root/.bundle /root/.cache
 
 # Page de mise en service fermée sans le jeton de la console (middleware Rack).
