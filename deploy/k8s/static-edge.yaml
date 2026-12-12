@@ -1,5 +1,5 @@
 # static-edge : sert les sites statiques depuis le cluster (serveur 2), derrière
-# Traefik. Voir deploy/README.txt, section 4 bis.
+# Traefik. Voir deploy/README.txt, section 7 ter.
 #
 # - Table des sites : par l'API en HTTPS (clé de cluster, comme le watcher),
 #   aucun accès à Postgres.
@@ -10,7 +10,7 @@
 #   plateforme (étiquette betorun.io/edge-domain).
 #
 # Remplacer avant d'appliquer : REMPLACER-DOMAINE (ex. betorun.app) et
-# REMPLACER-SHA (tag de l'image publiée par la CI).
+# REMPLACER-SHA (tag de l'image publiée par build-push.sh edge, bundle de prod).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -45,6 +45,9 @@ spec:
         app: static-edge
     spec:
       automountServiceAccountToken: false
+      # Registre privé (Artifact Registry) : secret créé à l'installation du namespace.
+      imagePullSecrets:
+        - name: betorun-gar
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -61,7 +64,7 @@ spec:
               app: static-edge
       containers:
         - name: static-edge
-          image: thekrauss/static-edge:REMPLACER-SHA
+          image: europe-west9-docker.pkg.dev/betorun/betorun/static-edge:REMPLACER-SHA
           ports:
             - name: http
               containerPort: 8090
