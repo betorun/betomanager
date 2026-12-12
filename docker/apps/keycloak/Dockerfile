@@ -18,11 +18,13 @@ ARG GUAVA_VERSION=33.7.2-jre
 FROM maven:3.9-eclipse-temurin-21 AS setup
 WORKDIR /src
 COPY setup/pom.xml .
-RUN mvn -q -B dependency:resolve dependency:resolve-plugins
+# Plugin par son nom complet : le raccourci « dependency: » passe par les
+# métadonnées des groupes de plugins, déjà vues introuvables en CI.
+RUN mvn -q -B org.apache.maven.plugins:maven-dependency-plugin:3.8.1:resolve org.apache.maven.plugins:maven-dependency-plugin:3.8.1:resolve-plugins
 COPY setup/src src
 RUN mvn -q -B package
 ARG GUAVA_VERSION
-RUN mvn -q -B dependency:copy -Dartifact=com.google.guava:guava:${GUAVA_VERSION} -DoutputDirectory=/out
+RUN mvn -q -B org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy -Dartifact=com.google.guava:guava:${GUAVA_VERSION} -DoutputDirectory=/out
 
 FROM quay.io/keycloak/keycloak:${KEYCLOAK_TAG} AS official
 
