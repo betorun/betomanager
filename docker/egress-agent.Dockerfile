@@ -12,7 +12,8 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/egress-agent ./cmd/egress-agent
 
 FROM alpine:3.23.7
-RUN apk add --no-cache iproute2
+# apk upgrade : correctifs Alpine (busybox, openssl) publiés après l'image de base.
+RUN apk upgrade --no-cache && apk add --no-cache iproute2
 COPY --from=build /out/egress-agent /egress-agent
 # root dans le conteneur, mais seulement la capacité NET_ADMIN (DaemonSet).
 ENTRYPOINT ["/egress-agent"]
