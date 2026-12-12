@@ -19,12 +19,14 @@ FROM maven:3.9-eclipse-temurin-21 AS setup
 WORKDIR /src
 COPY setup/pom.xml .
 # Plugin par son nom complet : le raccourci « dependency: » passe par les
-# métadonnées des groupes de plugins, déjà vues introuvables en CI.
-RUN mvn -q -B org.apache.maven.plugins:maven-dependency-plugin:3.8.1:resolve org.apache.maven.plugins:maven-dependency-plugin:3.8.1:resolve-plugins
+# métadonnées des groupes de plugins. Téléchargements réessayés : Maven
+# Central a déjà coupé des transferts depuis la CI.
+ENV MVN_RETRY="-Daether.transport.http.retryHandler.count=5 -Daether.connector.http.connectionMaxTtl=25"
+RUN for i in 1 2 3; do mvn -q -B $MVN_RETRY org.apache.maven.plugins:maven-dependency-plugin:3.8.1:resolve org.apache.maven.plugins:maven-dependency-plugin:3.8.1:resolve-plugins && exit 0; sleep 15; done; exit 1
 COPY setup/src src
 RUN mvn -q -B package
 ARG GUAVA_VERSION
-RUN mvn -q -B org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy -Dartifact=com.google.guava:guava:${GUAVA_VERSION} -DoutputDirectory=/out
+RUN for i in 1 2 3; do mvn -q -B $MVN_RETRY org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy -Dartifact=com.google.guava:guava:${GUAVA_VERSION} -DoutputDirectory=/out && exit 0; sleep 15; done; exit 1
 
 FROM quay.io/keycloak/keycloak:${KEYCLOAK_TAG} AS official
 
