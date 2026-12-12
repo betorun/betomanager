@@ -35,7 +35,8 @@ func (f *fakeAdmin) RenameNode(ctx context.Context, in *bisonetv2.RenameNodeRequ
 		return nil, f.err
 	}
 	return &bisonetv2.NodeDetail{NodeId: in.GetNodeId(), Hostname: "ip-10-0-0-5", GivenName: in.GetName(),
-		Ipv4Inbound: bisonetv2.Ipv4Inbound_IPV4_INBOUND_BLOCKED, Ipv4BlockedBy: "tailscale"}, nil
+		Ipv4Inbound: bisonetv2.Ipv4Inbound_IPV4_INBOUND_BLOCKED, Ipv4BlockedBy: "tailscale",
+		Ipv4RouteConflicts: 2, Ipv4ConflictVia: "wt0"}, nil
 }
 
 func (f *fakeAdmin) ListNodes(ctx context.Context, in *bisonetv2.ListNodesRequest, _ ...grpc.CallOption) (*bisonetv2.ListNodesResponse, error) {
@@ -168,6 +169,8 @@ func TestRenameNode(t *testing.T) {
 	assert.Equal(t, "ip-10-0-0-5", n.Hostname, "le nom de machine reste visible")
 	assert.Equal(t, "blocked", n.IPv4Inbound, "ADR 0011 : IPv4 entrante relayée")
 	assert.Equal(t, "tailscale", n.IPv4BlockedBy)
+	assert.Equal(t, uint32(2), n.IPv4RouteConflicts, "ADR 0011 : routes en conflit relayées")
+	assert.Equal(t, "wt0", n.IPv4ConflictVia)
 
 	// Nom pris : le message de Bisonet (dans la langue de la personne) passe tel quel.
 	adm.err = status.Error(codes.AlreadyExists, "Un autre appareil de l'organisation porte déjà ce nom")
