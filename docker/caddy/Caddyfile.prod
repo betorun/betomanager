@@ -181,3 +181,9 @@ www.{$LANDING_HOST} {
 		respond 403
 	}
 }
+
+# Sites propres à ce serveur, hors dépôt (ex. visio d'un client hébergé à
+# part) : un fichier *.caddy par site dans /opt/betorun/caddy-local/ sur
+# l'hôte (docker-compose.prod.yaml, CADDY_LOCAL_DIR). Dossier vide ou absent :
+# rien n'est chargé. Après un ajout : compose.sh restart caddy.
+import /etc/caddy/local/*.caddy

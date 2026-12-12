@@ -1,6 +1,6 @@
 # ADR 0027 — Ports publics TCP et UDP des conteneurs
 
-Statut : accepté (2026-12-05). Lot 1 fait (API, essai k3d) ; lot 2 fait sauf le guide (console, CLI, MCP) ; lots 3 et 4 à venir.
+Statut : accepté (2026-12-05). Lots 1 à 4 faits : en prod depuis le 2026-12-05, TCP et UDP prouvés depuis l'extérieur.
 
 ## Contexte
 
@@ -176,7 +176,7 @@ plafonds 5 par conteneur et 10 par projet.
 | 1 | API : migration `public_ports`, allocation, validation, chart (Service NodePort, NetworkPolicy, containerPort), routes et permissions, interrupteur, journal, Copilot, tests du chart et du service. Essai k3d : TCP et UDP joints depuis l'hôte, IP source vue par le conteneur, port gardé après redéploiement, refus après retrait. |
 | 2 | Console (section Ports publics), CLI, MCP, guide. |
 | 3 | Back-office : liste, coupure, plafond. Alerte « plage presque pleine ». |
-| 4 | Prod : relevé du pare-feu depuis l'extérieur (§ 3), ouverture de la plage par le propriétaire, interrupteur, preuve TCP et UDP depuis l'extérieur. |
+| 4 | Prod : relevé du pare-feu depuis l'extérieur (§ 3), ouverture de la plage par le propriétaire, interrupteur, preuve TCP et UDP depuis l'extérieur. Fait (2026-12-05). |
 
 ## Lot 1 — réalisé (2026-12-05)
 
@@ -255,3 +255,36 @@ plafonds 5 par conteneur et 10 par projet.
   n'accepte plus que ClusterIP.
 - Opérateur : `list_platform_public_ports`, `get_organization_public_ports`
   (lectures), `cut_public_port` (carte sensible).
+
+## Lot 4 — prod (2026-12-05)
+
+- Migration 104 appliquée (sauvegarde `daily/20261205T165120Z` juste avant,
+  restore-verify réussi sur elle). Interrupteur `PUBLIC_PORTS_ENABLED=true`
+  dans le coffre, lu par l'API, le back-office et le worker
+  (betorun-prod-bundle #20, compose #201).
+- **Pare-feu (§ 3), relevé tranché** : avec Cilium en remplacement de
+  kube-proxy, le trafic NodePort est traité avant iptables, donc **avant
+  ufw**. Le TCP 31000-32767 répond depuis Internet sans aucune règle ufw
+  (seul `30000:32767/udp` y figure). Aucune règle ajoutée. Conséquence :
+  ufw ne protège aucun NodePort du serveur du cluster ; tout Service
+  NodePort ou LoadBalancer y est joignable d'Internet. Garde-fous : l'API
+  n'accepte plus que ClusterIP côté client (lot 3), les ports publics
+  passent par l'autorisation, le plafond et la NetworkPolicy. À faire :
+  relevé périodique des Services NodePort/LoadBalancer du cluster, et pare-feu
+  d'hôte de Cilium ou règle de bord si un port hors plage doit être fermé.
+- **Preuve depuis l'extérieur** (organisation de test, projet
+  `essai-ports`, conteneur `worker` busybox, depuis un poste hors du
+  serveur) :
+  - TCP `ports.apps.bisocloud.com:32124` → `tcp-ok` ;
+    UDP `ports.apps.bisocloud.com:32180` → `udp-ok` ;
+  - coupure du TCP depuis le back-office (motif) : le port ne répond plus,
+    l'UDP du même conteneur reste ; occupation « 1 publié, 1 en
+    quarantaine » ;
+  - redémarrage du conteneur : port UDP 32180 inchangé et joignable, TCP
+    coupé non revenu.
+- Remarque : en prod, la coupure n'a pas demandé de code MFA, les modes
+  d'IAM de l'exploitant étant en avertissement (`operator_mfa_missing`
+  noté au journal) jusqu'au passage en mode bloquant.
+- Note pour les essais : le `nc -u -l` de busybox reste attaché au premier
+  client UDP ; un second client ne reçoit rien tant que le conteneur n'a
+  pas redémarré (limite de l'outil, pas de la plateforme).
