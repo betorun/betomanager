@@ -174,9 +174,16 @@ message NodeUpdate {
   uint64 applied_netmap_version = 5;
   uint64 sequence = 6; // croissant par flux, anti-rejeu
   // IPv4 entrante de l'appareil (ADR 0011) ; UNSPECIFIED : agent qui ne
-  // la vérifie pas. ipv4_blocked_by : « tailscale », « firewall » ou vide.
+  // la vérifie pas. ipv4_blocked_by : « tailscale », « firewall »,
+  // « route » ou vide.
   Ipv4Inbound ipv4_inbound = 7;
   string ipv4_blocked_by = 8;
+  // Pairs dont l'adresse IPv4 Bisonet part par une autre interface que
+  // celle de Bisonet (route d'un autre réseau, ADR 0011 complément) :
+  // identifiants, 512 au plus. ipv4_conflict_via : interface en cause
+  // (affichage). Vides : aucun conflit, ou agent qui ne vérifie pas.
+  repeated string ipv4_route_conflicts = 9;
+  string ipv4_conflict_via = 10;
 }
 
 message NetmapUpdate {
@@ -221,7 +228,8 @@ message PeerInfo {
   // autogroup:internet en destination). Les routes par défaut ne sont pas
   // dans allowed_ips : l'agent ne les donne qu'au nœud de sortie choisi.
   bool exit_node = 12;
-  // L'IPv4 entrante de ce pair est bloquée (ADR 0011) : le joindre par son
+  // L'IPv4 entrante de ce pair est bloquée, ou l'IPv4 entre ce pair et
+  // l'appareil part dans un autre réseau (ADR 0011) : le joindre par son
   // IPv6 (le résolveur ne donne pas son adresse IPv4).
   bool ipv4_unreachable = 13;
 }
@@ -416,6 +424,10 @@ message NodeDetail {
   // IPv4 entrante de l'appareil telle qu'il la signale (ADR 0011).
   Ipv4Inbound ipv4_inbound = 20;
   string ipv4_blocked_by = 21;
+  // Pairs vers lesquels l'IPv4 de l'appareil part dans un autre réseau
+  // (ADR 0011 complément), et l'interface en cause.
+  uint32 ipv4_route_conflicts = 22;
+  string ipv4_conflict_via = 23;
 }
 
 message ApproveNodeRequest {

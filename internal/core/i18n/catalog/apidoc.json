@@ -3748,6 +3748,14 @@
   "en": "Inbound IPv4 to the device (Bisonet ADR 0011); unspecified: agent that does not check it"
  },
  {
+  "fr": "Nombre d'appareils vers lesquels l'IPv4 part par un autre réseau privé (joints en IPv6)",
+  "en": "Number of devices whose IPv4 traffic leaves through another private network (reached over IPv6)"
+ },
+ {
+  "fr": "Interface de l'autre réseau en cause (ex. wt0), vide sinon",
+  "en": "Interface of the other network involved (e.g. wt0), empty otherwise"
+ },
+ {
   "fr": "Ce qui bloque l'IPv4 entrante, vide sinon",
   "en": "What blocks inbound IPv4, empty otherwise"
  },

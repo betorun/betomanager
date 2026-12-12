@@ -1071,11 +1071,18 @@ type NodeUpdate struct {
 	AppliedNetmapVersion uint64                 `protobuf:"varint,5,opt,name=applied_netmap_version,json=appliedNetmapVersion,proto3" json:"applied_netmap_version,omitempty"`
 	Sequence             uint64                 `protobuf:"varint,6,opt,name=sequence,proto3" json:"sequence,omitempty"` // croissant par flux, anti-rejeu
 	// IPv4 entrante de l'appareil (ADR 0011) ; UNSPECIFIED : agent qui ne
-	// la vérifie pas. ipv4_blocked_by : « tailscale », « firewall » ou vide.
+	// la vérifie pas. ipv4_blocked_by : « tailscale », « firewall »,
+	// « route » ou vide.
 	Ipv4Inbound   Ipv4Inbound `protobuf:"varint,7,opt,name=ipv4_inbound,json=ipv4Inbound,proto3,enum=bisonet.v2.Ipv4Inbound" json:"ipv4_inbound,omitempty"`
 	Ipv4BlockedBy string      `protobuf:"bytes,8,opt,name=ipv4_blocked_by,json=ipv4BlockedBy,proto3" json:"ipv4_blocked_by,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Pairs dont l'adresse IPv4 Bisonet part par une autre interface que
+	// celle de Bisonet (route d'un autre réseau, ADR 0011 complément) :
+	// identifiants, 512 au plus. ipv4_conflict_via : interface en cause
+	// (affichage). Vides : aucun conflit, ou agent qui ne vérifie pas.
+	Ipv4RouteConflicts []string `protobuf:"bytes,9,rep,name=ipv4_route_conflicts,json=ipv4RouteConflicts,proto3" json:"ipv4_route_conflicts,omitempty"`
+	Ipv4ConflictVia    string   `protobuf:"bytes,10,opt,name=ipv4_conflict_via,json=ipv4ConflictVia,proto3" json:"ipv4_conflict_via,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *NodeUpdate) Reset() {
@@ -1160,6 +1167,20 @@ func (x *NodeUpdate) GetIpv4Inbound() Ipv4Inbound {
 func (x *NodeUpdate) GetIpv4BlockedBy() string {
 	if x != nil {
 		return x.Ipv4BlockedBy
+	}
+	return ""
+}
+
+func (x *NodeUpdate) GetIpv4RouteConflicts() []string {
+	if x != nil {
+		return x.Ipv4RouteConflicts
+	}
+	return nil
+}
+
+func (x *NodeUpdate) GetIpv4ConflictVia() string {
+	if x != nil {
+		return x.Ipv4ConflictVia
 	}
 	return ""
 }
@@ -1324,7 +1345,8 @@ type PeerInfo struct {
 	// autogroup:internet en destination). Les routes par défaut ne sont pas
 	// dans allowed_ips : l'agent ne les donne qu'au nœud de sortie choisi.
 	ExitNode bool `protobuf:"varint,12,opt,name=exit_node,json=exitNode,proto3" json:"exit_node,omitempty"`
-	// L'IPv4 entrante de ce pair est bloquée (ADR 0011) : le joindre par son
+	// L'IPv4 entrante de ce pair est bloquée, ou l'IPv4 entre ce pair et
+	// l'appareil part dans un autre réseau (ADR 0011) : le joindre par son
 	// IPv6 (le résolveur ne donne pas son adresse IPv4).
 	Ipv4Unreachable bool `protobuf:"varint,13,opt,name=ipv4_unreachable,json=ipv4Unreachable,proto3" json:"ipv4_unreachable,omitempty"`
 	unknownFields   protoimpl.UnknownFields
@@ -2542,8 +2564,12 @@ type NodeDetail struct {
 	// IPv4 entrante de l'appareil telle qu'il la signale (ADR 0011).
 	Ipv4Inbound   Ipv4Inbound `protobuf:"varint,20,opt,name=ipv4_inbound,json=ipv4Inbound,proto3,enum=bisonet.v2.Ipv4Inbound" json:"ipv4_inbound,omitempty"`
 	Ipv4BlockedBy string      `protobuf:"bytes,21,opt,name=ipv4_blocked_by,json=ipv4BlockedBy,proto3" json:"ipv4_blocked_by,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Pairs vers lesquels l'IPv4 de l'appareil part dans un autre réseau
+	// (ADR 0011 complément), et l'interface en cause.
+	Ipv4RouteConflicts uint32 `protobuf:"varint,22,opt,name=ipv4_route_conflicts,json=ipv4RouteConflicts,proto3" json:"ipv4_route_conflicts,omitempty"`
+	Ipv4ConflictVia    string `protobuf:"bytes,23,opt,name=ipv4_conflict_via,json=ipv4ConflictVia,proto3" json:"ipv4_conflict_via,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *NodeDetail) Reset() {
@@ -2719,6 +2745,20 @@ func (x *NodeDetail) GetIpv4Inbound() Ipv4Inbound {
 func (x *NodeDetail) GetIpv4BlockedBy() string {
 	if x != nil {
 		return x.Ipv4BlockedBy
+	}
+	return ""
+}
+
+func (x *NodeDetail) GetIpv4RouteConflicts() uint32 {
+	if x != nil {
+		return x.Ipv4RouteConflicts
+	}
+	return 0
+}
+
+func (x *NodeDetail) GetIpv4ConflictVia() string {
+	if x != nil {
+		return x.Ipv4ConflictVia
 	}
 	return ""
 }
@@ -7800,7 +7840,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x06status\x18\x05 \x01(\x0e2\x16.bisonet.v2.NodeStatusR\x06status\x12@\n" +
 	"\x0ekey_expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\fkeyExpiresAt\x12+\n" +
 	"\x11certificate_chain\x18\a \x01(\fR\x10certificateChain\x12)\n" +
-	"\x10control_endpoint\x18\b \x01(\tR\x0fcontrolEndpoint\"\xc7\x03\n" +
+	"\x10control_endpoint\x18\b \x01(\tR\x0fcontrolEndpoint\"\xa5\x04\n" +
 	"\n" +
 	"NodeUpdate\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1c\n" +
@@ -7810,7 +7850,10 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x16applied_netmap_version\x18\x05 \x01(\x04R\x14appliedNetmapVersion\x12\x1a\n" +
 	"\bsequence\x18\x06 \x01(\x04R\bsequence\x12:\n" +
 	"\fipv4_inbound\x18\a \x01(\x0e2\x17.bisonet.v2.Ipv4InboundR\vipv4Inbound\x12&\n" +
-	"\x0fipv4_blocked_by\x18\b \x01(\tR\ripv4BlockedBy\x1aC\n" +
+	"\x0fipv4_blocked_by\x18\b \x01(\tR\ripv4BlockedBy\x120\n" +
+	"\x14ipv4_route_conflicts\x18\t \x03(\tR\x12ipv4RouteConflicts\x12*\n" +
+	"\x11ipv4_conflict_via\x18\n" +
+	" \x01(\tR\x0fipv4ConflictVia\x1aC\n" +
 	"\x15RelayLatenciesMsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\xb8\x04\n" +
@@ -7937,7 +7980,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x05nodes\x18\x01 \x03(\v2\x16.bisonet.v2.NodeDetailR\x05nodes\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +
 	"\n" +
-	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\xdc\x06\n" +
+	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\xba\a\n" +
 	"\n" +
 	"NodeDetail\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
@@ -7963,7 +8006,9 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\n" +
 	"given_name\x18\x13 \x01(\tR\tgivenName\x12:\n" +
 	"\fipv4_inbound\x18\x14 \x01(\x0e2\x17.bisonet.v2.Ipv4InboundR\vipv4Inbound\x12&\n" +
-	"\x0fipv4_blocked_by\x18\x15 \x01(\tR\ripv4BlockedBy\"b\n" +
+	"\x0fipv4_blocked_by\x18\x15 \x01(\tR\ripv4BlockedBy\x120\n" +
+	"\x14ipv4_route_conflicts\x18\x16 \x01(\rR\x12ipv4RouteConflicts\x12*\n" +
+	"\x11ipv4_conflict_via\x18\x17 \x01(\tR\x0fipv4ConflictVia\"b\n" +
 	"\x12ApproveNodeRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x16\n" +

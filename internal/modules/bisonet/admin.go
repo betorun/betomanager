@@ -89,26 +89,28 @@ func parseOrg(s string) (uuid.UUID, error) {
 
 // Node : machine du réseau.
 type Node struct {
-	ID                string     `json:"id"`
-	Hostname          string     `json:"hostname"`
-	GivenName         string     `json:"given_name" description:"Nom donné par un administrateur ; vide : l'appareil porte son nom de machine"`
-	OS                string     `json:"os"`
-	AgentVersion      string     `json:"agent_version"`
-	IPv4              string     `json:"ipv4"`
-	IPv6              string     `json:"ipv6"`
-	Status            string     `json:"status" enum:"pending,approved,revoked,quarantined,unknown"`
-	Ephemeral         bool       `json:"ephemeral"`
-	Tags              []string   `json:"tags"`
-	Endpoints         []string   `json:"endpoints"`
-	AdvertisedRoutes  []string   `json:"advertised_routes"`
-	ApprovedRoutes    []string   `json:"approved_routes"`
-	ExitNode          bool       `json:"exit_node" description:"Nœud de sortie approuvé (0.0.0.0/0 et ::/0 approuvées)"`
-	RelayRegion       string     `json:"relay_region"`
-	KeyExpiresAt      *time.Time `json:"key_expires_at"`
-	KeyExpiryDisabled bool       `json:"key_expiry_disabled"`
-	LastSeenAt        *time.Time `json:"last_seen_at"`
-	IPv4Inbound       string     `json:"ipv4_inbound" enum:"ok,blocked,unknown,unspecified" description:"IPv4 entrante vers l'appareil (ADR 0011 de Bisonet) ; unspecified : agent qui ne la vérifie pas"`
-	IPv4BlockedBy     string     `json:"ipv4_blocked_by" enum:"tailscale,firewall," description:"Ce qui bloque l'IPv4 entrante, vide sinon"`
+	ID                 string     `json:"id"`
+	Hostname           string     `json:"hostname"`
+	GivenName          string     `json:"given_name" description:"Nom donné par un administrateur ; vide : l'appareil porte son nom de machine"`
+	OS                 string     `json:"os"`
+	AgentVersion       string     `json:"agent_version"`
+	IPv4               string     `json:"ipv4"`
+	IPv6               string     `json:"ipv6"`
+	Status             string     `json:"status" enum:"pending,approved,revoked,quarantined,unknown"`
+	Ephemeral          bool       `json:"ephemeral"`
+	Tags               []string   `json:"tags"`
+	Endpoints          []string   `json:"endpoints"`
+	AdvertisedRoutes   []string   `json:"advertised_routes"`
+	ApprovedRoutes     []string   `json:"approved_routes"`
+	ExitNode           bool       `json:"exit_node" description:"Nœud de sortie approuvé (0.0.0.0/0 et ::/0 approuvées)"`
+	RelayRegion        string     `json:"relay_region"`
+	KeyExpiresAt       *time.Time `json:"key_expires_at"`
+	KeyExpiryDisabled  bool       `json:"key_expiry_disabled"`
+	LastSeenAt         *time.Time `json:"last_seen_at"`
+	IPv4Inbound        string     `json:"ipv4_inbound" enum:"ok,blocked,unknown,unspecified" description:"IPv4 entrante vers l'appareil (ADR 0011 de Bisonet) ; unspecified : agent qui ne la vérifie pas"`
+	IPv4BlockedBy      string     `json:"ipv4_blocked_by" enum:"tailscale,firewall,route," description:"Ce qui bloque l'IPv4 entrante, vide sinon"`
+	IPv4RouteConflicts uint32     `json:"ipv4_route_conflicts" description:"Nombre d'appareils vers lesquels l'IPv4 part par un autre réseau privé (joints en IPv6)"`
+	IPv4ConflictVia    string     `json:"ipv4_conflict_via" description:"Interface de l'autre réseau en cause (ex. wt0), vide sinon"`
 }
 
 // ListNodesInput : filtres de la liste.
@@ -293,6 +295,7 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		RelayRegion: n.GetPreferredRelayRegion(), KeyExpiresAt: optTime(n.GetKeyExpiresAt()),
 		KeyExpiryDisabled: n.GetKeyExpiryDisabled(), LastSeenAt: optTime(n.GetLastSeenAt()),
 		IPv4Inbound: ipv4InboundNames[n.GetIpv4Inbound()], IPv4BlockedBy: n.GetIpv4BlockedBy(),
+		IPv4RouteConflicts: n.GetIpv4RouteConflicts(), IPv4ConflictVia: n.GetIpv4ConflictVia(),
 	}
 }
 
