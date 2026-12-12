@@ -15,7 +15,7 @@
 ARG GRAFANA_TAG=13.3.2
 ARG GRAFANA_COMMIT=b8e90ef2a99c8629339e7233a7a813456d87c075
 
-FROM golang:1.27.5-alpine3.24 AS server
+FROM golang:1.27.4-alpine3.23 AS server
 ARG GRAFANA_TAG
 ARG GRAFANA_COMMIT
 RUN apk add --no-cache git
@@ -30,7 +30,7 @@ RUN git apply /tmp/openfga-logger.patch \
         -o /out/grafana ./pkg/cmd/grafana \
     && go clean -cache -modcache
 
-FROM golang:1.27.5-alpine3.24 AS setup
+FROM golang:1.27.4-alpine3.23 AS setup
 WORKDIR /src
 COPY setup/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/bisorun-grafana .
