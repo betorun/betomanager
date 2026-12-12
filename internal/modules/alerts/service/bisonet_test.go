@@ -106,7 +106,9 @@ func TestBisonetKeyExpiry(t *testing.T) {
 	assert.NotContains(t, m.sent[0].Text, "sudo bisonet up", "bisonet up seul ne renouvelle pas la clé")
 	assert.Equal(t, "La clé de « vps-6e953931 » a expiré", m.sent[2].Subject)
 	assert.Contains(t, m.sent[2].Text, "a expiré le 19/12/2026 à 13:45 UTC")
-	assert.Contains(t, m.sent[2].Text, "sudo bisonet up --force-reauth", "réinscription : le seul geste côté machine")
+	assert.Contains(t, m.sent[2].Text, "sudo bisonet up --force-reauth --auth-key-file", "reconnexion : le geste côté machine")
+	assert.Contains(t, m.sent[2].Text, "reste le même appareil")
+	assert.NotContains(t, m.sent[2].Text, "nouvel appareil", "ADR 0012 de Bisonet : l'appareil est repris, pas recréé")
 	assert.Contains(t, m.sent[2].Text, "https://bisonet.com/app")
 
 	n.BisonetKeyExpired(i18n.With(context.Background(), i18n.EN), uuid.New(), uuid.New(), "srv", at)

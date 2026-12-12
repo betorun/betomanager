@@ -758,8 +758,13 @@ type EnrollRequest struct {
 	// (P-256 ou Ed25519) : preuve de possession. node_public_key (WireGuard)
 	// ne sait pas signer ; le certificat rendu lie les deux clés (ADR 0002 §5).
 	CertificateRequest []byte `protobuf:"bytes,11,opt,name=certificate_request,json=certificateRequest,proto3" json:"certificate_request,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Réauthentifier cet appareil au lieu d'en inscrire un nouveau (ADR 0012) :
+	// même identifiant, mêmes adresses, nom, routes ; nouvelle clé WireGuard,
+	// échéance repartie. certificate_request doit être signée par une clé TLS
+	// déjà certifiée pour ce nœud. Vide : nouvelle inscription.
+	NodeId        string `protobuf:"bytes,12,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EnrollRequest) Reset() {
@@ -878,6 +883,13 @@ func (x *EnrollRequest) GetCertificateRequest() []byte {
 		return x.CertificateRequest
 	}
 	return nil
+}
+
+func (x *EnrollRequest) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
 }
 
 type isEnrollRequest_Auth interface {
@@ -7653,7 +7665,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x18\n" +
 	"\aversion\x18\x05 \x01(\x04R\aversion\x12\x16\n" +
 	"\x06digest\x18\x06 \x01(\fR\x06digest\x12-\n" +
-	"\x12signer_certificate\x18\a \x01(\fR\x11signerCertificate\"\x9b\x03\n" +
+	"\x12signer_certificate\x18\a \x01(\fR\x11signerCertificate\"\xb4\x03\n" +
 	"\rEnrollRequest\x12\x1a\n" +
 	"\bhostname\x18\x01 \x01(\tR\bhostname\x12\x0e\n" +
 	"\x02os\x18\x02 \x01(\tR\x02os\x12#\n" +
@@ -7668,7 +7680,8 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"os_version\x18\t \x01(\tR\tosVersion\x12%\n" +
 	"\x0erequested_tags\x18\n" +
 	" \x03(\tR\rrequestedTags\x12/\n" +
-	"\x13certificate_request\x18\v \x01(\fR\x12certificateRequestB\x06\n" +
+	"\x13certificate_request\x18\v \x01(\fR\x12certificateRequest\x12\x17\n" +
+	"\anode_id\x18\f \x01(\tR\x06nodeIdB\x06\n" +
 	"\x04auth\"\xd6\x02\n" +
 	"\x0eEnrollResponse\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +

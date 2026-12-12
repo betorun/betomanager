@@ -139,6 +139,11 @@ message EnrollRequest {
   // (P-256 ou Ed25519) : preuve de possession. node_public_key (WireGuard)
   // ne sait pas signer ; le certificat rendu lie les deux clés (ADR 0002 §5).
   bytes certificate_request = 11;
+  // Réauthentifier cet appareil au lieu d'en inscrire un nouveau (ADR 0012) :
+  // même identifiant, mêmes adresses, nom, routes ; nouvelle clé WireGuard,
+  // échéance repartie. certificate_request doit être signée par une clé TLS
+  // déjà certifiée pour ce nœud. Vide : nouvelle inscription.
+  string node_id = 12;
 }
 
 message EnrollResponse {

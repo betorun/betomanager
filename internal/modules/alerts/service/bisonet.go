@@ -297,10 +297,10 @@ var bisonetKeyExpiringCopies = pair(
 
 var bisonetKeyExpiredCopies = pair(
 	alertCopy{"La clé de « {{.Name}} » a expiré", "Un appareil est coupé du réseau",
-		"La clé de l'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » a expiré le {{.Date}} : il ne joint plus les autres appareils. Un propriétaire ou un éditeur peut lever l'échéance depuis la liste des appareils. Sinon, réinscrivez l'appareil (sudo bisonet up --force-reauth) : il apparaîtra comme un nouvel appareil, avec de nouvelles adresses ; retirez alors l'ancien.",
+		"La clé de l'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » a expiré le {{.Date}} : il ne joint plus les autres appareils. Un propriétaire ou un éditeur peut lever l'échéance depuis la liste des appareils. Sinon, reconnectez-le avec une clé d'inscription de l'organisation (sudo bisonet up --force-reauth --auth-key-file <clé>) ou par une connexion de la personne qui l'a inscrit : il reste le même appareil, avec les mêmes adresses.",
 		"Voir les appareils"},
 	alertCopy{"The key of \"{{.Name}}\" expired", "A device was cut off from the network",
-		"The key of the device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" expired on {{.Date}}: it no longer reaches the other devices. An owner or editor can disable key expiry from the device list. Otherwise, enroll the device again (sudo bisonet up --force-reauth): it will appear as a new device, with new addresses; then remove the old one.",
+		"The key of the device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" expired on {{.Date}}: it no longer reaches the other devices. An owner or editor can disable key expiry from the device list. Otherwise, reconnect it with an enrollment key of the organization (sudo bisonet up --force-reauth --auth-key-file <key>) or through a login by the person who enrolled it: it stays the same device, with the same addresses.",
 		"View devices"},
 )
 
