@@ -1,6 +1,6 @@
 # Roadmap produit Bisorun
 
-Mise à jour : 2026-12-02. Ce document dit où va le produit ; les décisions
+Mise à jour : 2026-12-12. Ce document dit où va le produit ; les décisions
 détaillées sont dans les ADR (`docs/adr/`).
 
 **Cap** : l'hébergeur des développeurs et des entreprises en Afrique, pour
@@ -11,8 +11,17 @@ XAF et XOF (jamais « FCFA »), support en français.
 
 - **Conteneurs** : déploiement d'une image ou depuis GitHub (redéploiement à
   chaque push), web, worker et cron, sur `<nom>-<projet>.apps.bisocloud.com`.
-- **Sites statiques**, **bases PostgreSQL**, **services** (Redis via Valkey,
-  MariaDB, Meilisearch ; MySQL et NATS sur dev), **stockage objet S3**, **registres d'images privés**.
+- **Ports publics TCP et UDP** des conteneurs (ADR 0027, prouvés depuis
+  l'extérieur le 2026-12-05).
+- **Sites statiques** servis depuis le cluster (static-edge, `*.sites.bisocloud.com`,
+  publié le 2026-12-12), **bases PostgreSQL**, **stockage objet S3**,
+  **registres d'images privés**.
+- **Services** (ADR 0026) : Redis via Valkey, MariaDB, Meilisearch, MySQL
+  (9.7 et 8.4), NATS.
+- **Applications en un clic** (ADR 0023) : WordPress, Dolibarr, Odoo,
+  Chatwoot, Keycloak, Uptime Kuma, Grafana, VictoriaMetrics. Une application =
+  un conteneur et sa base branchée automatiquement, https, mise en service
+  protégée par un jeton de la console.
 - **Domaines** apportés par le client (preuve TXT).
 - **Projets** : plusieurs par organisation (3 par défaut).
 - **IAM** : rôles, groupes, comptes de service, clés API, fédération OIDC
@@ -20,8 +29,12 @@ XAF et XOF (jamais « FCFA »), support en français.
 - **Copilot** client, **CLI** v1.0.0 (`curl -fsSL https://get.bisocloud.com | sh`),
   **MCP** pour Claude Code et les autres agents.
 - **Documentation** sur docs.bisocloud.com.
-- **Exploitation** : back-office, accès d'assistance, sauvegardes chiffrées
-  hors site, alertes Telegram.
+- **Exploitation** : back-office (joignable par Tailscale seulement), accès
+  d'assistance, sauvegardes chiffrées hors site, alertes Telegram. Contrôles
+  IAM de l'exploitant : double authentification et élévation **bloquantes**
+  depuis le 2026-12-09 ; approbation par un second membre et revue des accès
+  en « avertir » (équipe d'une personne ; revue à passer en « bloquer » avant
+  le 2027-03-02).
 
 ## 2. Codé, pas encore ouvert
 
@@ -31,6 +44,7 @@ XAF et XOF (jamais « FCFA »), support en français.
 | VPS et réseau privé VPC (ADR 0019) | codé, coupé en prod (`COMPUTE_ENABLED=false`) | facturation active, clés OVH |
 | Opérateur IA d'exploitation et node-agent (ADR 0016) | lots 1 à 3b sur `dev` | décision : pas en V1 |
 | App mobile du back-office (ADR 0020) | maquettes validées, lot 1 en local | essai de bout en bout, push, dépôt |
+| Bisonet, réseau privé maillé (dépôt `betorun/bisonet`) | contrôle, relais, agent Linux, console sur son propre domaine, e-mails ; branché à betorunapi sur `dev` | paquet de l'agent publié, clé de signature de prod, hébergement de mesh.bisocloud.com, documentation |
 
 **Prochaine étape : la facturation.** Elle conditionne tout ce qui suit
 (VPS, applications, messagerie, revente de domaines).
@@ -42,22 +56,8 @@ mesurent la demande avant de construire.
 
 - **Courtiers de messages** : RabbitMQ et Apache Kafka (ADR 0026 ; NATS est
   ouvert).
-- **Applications prêtes à l'emploi** :
-  - **WordPress** (avec WooCommerce) : sites vitrines et boutiques, la demande
-    n°1 des PME ;
-  - **Odoo Community** (LGPL) : ERP complet, ventes, stock, compta, RH ;
-  - **Dolibarr** (GPL) : ERP et CRM léger, très répandu en Afrique
-    francophone ;
-  - **Chatwoot** (MIT pour le cœur) : support client multicanal, dont
-    WhatsApp.
-  - **Keycloak** (Apache 2.0) : authentification et SSO pour les
-    applications du client (OIDC, SAML, double authentification).
 
 SMS et WhatsApp ne sont plus annoncés (2026-12-04, décision du propriétaire) : les webhooks suffisent pour brancher le fournisseur de son choix (voir section 4).
-
-Une application = un conteneur et sa base branchée automatiquement, https,
-sauvegarde nocturne, bouton « Mettre à jour ». WordPress sert de pilote, les
-autres suivent le même modèle.
 
 **Modèle économique** : ressources consommées (facturation à l'usage),
 formules packagées à prix fixe mensuel, ventes additionnelles (domaine,
@@ -100,10 +100,14 @@ télécom pays par pays, protection des données, politiques de Meta.
   Metabase, Ghost, Moodle (Uptime Kuma, Grafana et VictoriaMetrics : faits, ADR 0023). À vérifier avant : n8n (licence
   Sustainable Use) et Directus (licence BSL).
 
-## 6. Restes de la mise en production
+## 6. Infrastructure
 
-- Rotation des certificats k3s, publication de static-edge, organisation de
-  test en prod.
-- Ménage de l'ancien cluster de dev et du tunnel SSH inverse du poste.
-- Contrôles IAM de l'exploitant : passer d'« avertir » à « bloquer » vers le
-  2026-12-09.
+- Restes de la mise en production : faits le 2026-12-12 (static-edge publié,
+  bloc visio d'un client hébergé à part sorti du dépôt vers
+  `/opt/betorun/caddy-local/`, ancien tunnel du poste et clés temporaires
+  supprimés).
+- **Réinstallation du cluster de prod** (serveur 2) une fois les
+  fonctionnalités terminées : repartir de zéro, ce qui remplace la rotation de
+  l'autorité de certificats k3s et le ménage des projets d'essai. Purger les
+  projets en base, pas seulement dans le cluster. La préprod SykEdu y sera
+  réinstallée ensuite ; d'ici là, développement en local.
