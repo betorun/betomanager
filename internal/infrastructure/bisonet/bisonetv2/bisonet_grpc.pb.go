@@ -660,6 +660,7 @@ const (
 	AdminService_ApproveNode_FullMethodName        = "/bisonet.v2.AdminService/ApproveNode"
 	AdminService_UpdateNodeTags_FullMethodName     = "/bisonet.v2.AdminService/UpdateNodeTags"
 	AdminService_SetNodeExpiry_FullMethodName      = "/bisonet.v2.AdminService/SetNodeExpiry"
+	AdminService_RenameNode_FullMethodName         = "/bisonet.v2.AdminService/RenameNode"
 	AdminService_DeleteNode_FullMethodName         = "/bisonet.v2.AdminService/DeleteNode"
 	AdminService_CreatePreAuthKey_FullMethodName   = "/bisonet.v2.AdminService/CreatePreAuthKey"
 	AdminService_ListPreAuthKeys_FullMethodName    = "/bisonet.v2.AdminService/ListPreAuthKeys"
@@ -685,6 +686,7 @@ type AdminServiceClient interface {
 	ApproveNode(ctx context.Context, in *ApproveNodeRequest, opts ...grpc.CallOption) (*NodeDetail, error)
 	UpdateNodeTags(ctx context.Context, in *UpdateTagsRequest, opts ...grpc.CallOption) (*NodeDetail, error)
 	SetNodeExpiry(ctx context.Context, in *ExpiryRequest, opts ...grpc.CallOption) (*NodeDetail, error)
+	RenameNode(ctx context.Context, in *RenameNodeRequest, opts ...grpc.CallOption) (*NodeDetail, error)
 	DeleteNode(ctx context.Context, in *NodeID, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	CreatePreAuthKey(ctx context.Context, in *PreAuthKeySpec, opts ...grpc.CallOption) (*PreAuthKey, error)
 	ListPreAuthKeys(ctx context.Context, in *ListPreAuthKeysRequest, opts ...grpc.CallOption) (*ListPreAuthKeysResponse, error)
@@ -750,6 +752,16 @@ func (c *adminServiceClient) SetNodeExpiry(ctx context.Context, in *ExpiryReques
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(NodeDetail)
 	err := c.cc.Invoke(ctx, AdminService_SetNodeExpiry_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) RenameNode(ctx context.Context, in *RenameNodeRequest, opts ...grpc.CallOption) (*NodeDetail, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NodeDetail)
+	err := c.cc.Invoke(ctx, AdminService_RenameNode_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -869,6 +881,7 @@ type AdminServiceServer interface {
 	ApproveNode(context.Context, *ApproveNodeRequest) (*NodeDetail, error)
 	UpdateNodeTags(context.Context, *UpdateTagsRequest) (*NodeDetail, error)
 	SetNodeExpiry(context.Context, *ExpiryRequest) (*NodeDetail, error)
+	RenameNode(context.Context, *RenameNodeRequest) (*NodeDetail, error)
 	DeleteNode(context.Context, *NodeID) (*emptypb.Empty, error)
 	CreatePreAuthKey(context.Context, *PreAuthKeySpec) (*PreAuthKey, error)
 	ListPreAuthKeys(context.Context, *ListPreAuthKeysRequest) (*ListPreAuthKeysResponse, error)
@@ -904,6 +917,9 @@ func (UnimplementedAdminServiceServer) UpdateNodeTags(context.Context, *UpdateTa
 }
 func (UnimplementedAdminServiceServer) SetNodeExpiry(context.Context, *ExpiryRequest) (*NodeDetail, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetNodeExpiry not implemented")
+}
+func (UnimplementedAdminServiceServer) RenameNode(context.Context, *RenameNodeRequest) (*NodeDetail, error) {
+	return nil, status.Error(codes.Unimplemented, "method RenameNode not implemented")
 }
 func (UnimplementedAdminServiceServer) DeleteNode(context.Context, *NodeID) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteNode not implemented")
@@ -1042,6 +1058,24 @@ func _AdminService_SetNodeExpiry_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AdminServiceServer).SetNodeExpiry(ctx, req.(*ExpiryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_RenameNode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenameNodeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).RenameNode(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_RenameNode_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).RenameNode(ctx, req.(*RenameNodeRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1252,6 +1286,10 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetNodeExpiry",
 			Handler:    _AdminService_SetNodeExpiry_Handler,
+		},
+		{
+			MethodName: "RenameNode",
+			Handler:    _AdminService_RenameNode_Handler,
 		},
 		{
 			MethodName: "DeleteNode",

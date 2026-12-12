@@ -26,6 +26,15 @@ type fakeAdmin struct {
 	list    *bisonetv2.ListNodesRequest
 	err     error
 	deleted *bisonetv2.NodeID
+	renamed *bisonetv2.RenameNodeRequest
+}
+
+func (f *fakeAdmin) RenameNode(ctx context.Context, in *bisonetv2.RenameNodeRequest, _ ...grpc.CallOption) (*bisonetv2.NodeDetail, error) {
+	f.renamed = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &bisonetv2.NodeDetail{NodeId: in.GetNodeId(), Hostname: "ip-10-0-0-5", GivenName: in.GetName()}, nil
 }
 
 func (f *fakeAdmin) ListNodes(ctx context.Context, in *bisonetv2.ListNodesRequest, _ ...grpc.CallOption) (*bisonetv2.ListNodesResponse, error) {
@@ -142,6 +151,26 @@ func TestDeleteNodeScopedToTheOrganization(t *testing.T) {
 	require.NoError(t, h.DeleteNode(ctx(person(uuid.New())), &NodePath{OrganizationPath{org.String()}, "n1"}))
 	assert.Equal(t, org.String(), adm.deleted.GetTenantId())
 	assert.Equal(t, "n1", adm.deleted.GetNodeId())
+}
+
+func TestRenameNode(t *testing.T) {
+	adm := &fakeAdmin{}
+	h := &AdminController{Admin: adm, IAM: &fakeIAM{}}
+	org := uuid.New()
+	n, err := h.RenameNode(ctx(person(uuid.New())), &RenameInput{NodePath: NodePath{OrganizationPath{org.String()}, "n1"}, Name: " db-paris "})
+	require.NoError(t, err)
+	assert.Equal(t, org.String(), adm.renamed.GetTenantId(), "renommage limité à l'organisation")
+	assert.Equal(t, "db-paris", adm.renamed.GetName(), "espaces retirés")
+	assert.Equal(t, "db-paris", n.GivenName)
+	assert.Equal(t, "ip-10-0-0-5", n.Hostname, "le nom de machine reste visible")
+
+	// Nom pris : le message de Bisonet (dans la langue de la personne) passe tel quel.
+	adm.err = status.Error(codes.AlreadyExists, "Un autre appareil de l'organisation porte déjà ce nom")
+	_, err = h.RenameNode(ctx(person(uuid.New())), &RenameInput{NodePath: NodePath{OrganizationPath{org.String()}, "n1"}, Name: "db"})
+	require.True(t, betoerrors.Is(err, betoerrors.CodeConflict), "%v", err)
+	var be *betoerrors.Error
+	require.ErrorAs(t, err, &be)
+	assert.Equal(t, "Un autre appareil de l'organisation porte déjà ce nom", be.Message)
 }
 
 func TestGRPCErrors(t *testing.T) {

@@ -3736,6 +3736,18 @@
   "en": "Disable or set the key expiry of a machine"
  },
  {
+  "fr": "Renommer un appareil (nom MagicDNS) ; nom vide : retour au nom de machine",
+  "en": "Rename a device (MagicDNS name); empty name: back to its machine name"
+ },
+ {
+  "fr": "Nom DNS (minuscules, chiffres, tirets) ; vide : retour au nom de machine",
+  "en": "DNS name (lowercase letters, digits, hyphens); empty: back to the machine name"
+ },
+ {
+  "fr": "Nom donné par un administrateur ; vide : l'appareil porte son nom de machine",
+  "en": "Name given by an administrator; empty: the device uses its machine name"
+ },
+ {
   "fr": "Appareils approuvés dès l'inscription",
   "en": "Devices approved at enrollment"
  },

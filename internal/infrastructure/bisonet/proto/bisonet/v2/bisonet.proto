@@ -332,6 +332,7 @@ service AdminService {
   rpc ApproveNode(ApproveNodeRequest) returns (NodeDetail);
   rpc UpdateNodeTags(UpdateTagsRequest) returns (NodeDetail);
   rpc SetNodeExpiry(ExpiryRequest) returns (NodeDetail);
+  rpc RenameNode(RenameNodeRequest) returns (NodeDetail);
   rpc DeleteNode(NodeID) returns (google.protobuf.Empty);
   rpc CreatePreAuthKey(PreAuthKeySpec) returns (PreAuthKey);
   rpc ListPreAuthKeys(ListPreAuthKeysRequest) returns (ListPreAuthKeysResponse);
@@ -385,6 +386,9 @@ message NodeDetail {
   // approved_routes : celles qu'un administrateur a approuvées (ADR 0009).
   // Un nœud de sortie y figure par 0.0.0.0/0 et ::/0 (ADR 0010).
   repeated string advertised_routes = 18;
+  // Nom donné par un administrateur (RenameNode, ADR 0008) : il remplace
+  // hostname dans MagicDNS. Vide : l'appareil porte son nom de machine.
+  string given_name = 19;
 }
 
 message ApproveNodeRequest {
@@ -409,6 +413,16 @@ message UpdateTagsRequest {
   string tenant_id = 1;
   string node_id = 2;
   repeated string tags = 3;
+}
+
+// Renommer un appareil (ADR 0008). name : étiquette DNS (minuscules,
+// chiffres, tirets, 63 caractères au plus), unique dans l'organisation
+// parmi les appareils non révoqués ; vide = retour au nom de machine.
+message RenameNodeRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  string name = 3;
+  string reason = 4;
 }
 
 message ExpiryRequest {

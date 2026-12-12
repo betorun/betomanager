@@ -288,19 +288,19 @@ const (
 
 var bisonetKeyExpiringCopies = pair(
 	alertCopy{"La clé de « {{.Name}} » expire le {{.Date}}", "La clé d'un appareil va expirer",
-		"La clé de l'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » expire le {{.Date}}. À ce moment, il ne joindra plus les autres appareils. Pour un serveur, levez l'échéance depuis la liste des appareils ; sinon, reconnectez l'appareil avant cette date (sudo bisonet up).",
+		"La clé de l'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » expire le {{.Date}}. À ce moment, il ne joindra plus les autres appareils. Pour l'éviter, un propriétaire ou un éditeur peut lever l'échéance depuis la liste des appareils (conseillé pour un serveur).",
 		"Voir les appareils"},
 	alertCopy{"The key of \"{{.Name}}\" expires on {{.Date}}", "A device key is about to expire",
-		"The key of the device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" expires on {{.Date}}. From then on, it will no longer reach the other devices. For a server, disable key expiry from the device list; otherwise, reconnect the device before that date (sudo bisonet up).",
+		"The key of the device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" expires on {{.Date}}. From then on, it will no longer reach the other devices. To avoid this, an owner or editor can disable key expiry from the device list (recommended for a server).",
 		"View devices"},
 )
 
 var bisonetKeyExpiredCopies = pair(
 	alertCopy{"La clé de « {{.Name}} » a expiré", "Un appareil est coupé du réseau",
-		"La clé de l'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » a expiré le {{.Date}} : il ne joint plus les autres appareils. Levez l'échéance depuis la liste des appareils, ou reconnectez l'appareil (sudo bisonet up).",
+		"La clé de l'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » a expiré le {{.Date}} : il ne joint plus les autres appareils. Un propriétaire ou un éditeur peut lever l'échéance depuis la liste des appareils. Sinon, réinscrivez l'appareil (sudo bisonet up --force-reauth) : il apparaîtra comme un nouvel appareil, avec de nouvelles adresses ; retirez alors l'ancien.",
 		"Voir les appareils"},
 	alertCopy{"The key of \"{{.Name}}\" expired", "A device was cut off from the network",
-		"The key of the device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" expired on {{.Date}}: it no longer reaches the other devices. Disable key expiry from the device list, or reconnect the device (sudo bisonet up).",
+		"The key of the device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" expired on {{.Date}}: it no longer reaches the other devices. An owner or editor can disable key expiry from the device list. Otherwise, enroll the device again (sudo bisonet up --force-reauth): it will appear as a new device, with new addresses; then remove the old one.",
 		"View devices"},
 )
 

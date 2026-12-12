@@ -102,9 +102,11 @@ func TestBisonetKeyExpiry(t *testing.T) {
 	n.BisonetKeyExpired(context.Background(), org, node, "vps-6e953931", at)
 	require.Len(t, m.sent, 4, "un avis « expire » et un « a expiré » par personne ; le doublon est écarté")
 	assert.Equal(t, "La clé de « vps-6e953931 » expire le 19/12/2026 à 13:45 UTC", m.sent[0].Subject)
-	assert.Contains(t, m.sent[0].Text, "sudo bisonet up")
+	assert.Contains(t, m.sent[0].Text, "lever l'échéance")
+	assert.NotContains(t, m.sent[0].Text, "sudo bisonet up", "bisonet up seul ne renouvelle pas la clé")
 	assert.Equal(t, "La clé de « vps-6e953931 » a expiré", m.sent[2].Subject)
 	assert.Contains(t, m.sent[2].Text, "a expiré le 19/12/2026 à 13:45 UTC")
+	assert.Contains(t, m.sent[2].Text, "sudo bisonet up --force-reauth", "réinscription : le seul geste côté machine")
 	assert.Contains(t, m.sent[2].Text, "https://bisonet.com/app")
 
 	n.BisonetKeyExpired(i18n.With(context.Background(), i18n.EN), uuid.New(), uuid.New(), "srv", at)

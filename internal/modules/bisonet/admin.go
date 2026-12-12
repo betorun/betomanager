@@ -91,6 +91,7 @@ func parseOrg(s string) (uuid.UUID, error) {
 type Node struct {
 	ID                string     `json:"id"`
 	Hostname          string     `json:"hostname"`
+	GivenName         string     `json:"given_name" description:"Nom donné par un administrateur ; vide : l'appareil porte son nom de machine"`
 	OS                string     `json:"os"`
 	AgentVersion      string     `json:"agent_version"`
 	IPv4              string     `json:"ipv4"`
@@ -213,6 +214,22 @@ func (h *AdminController) SetExpiry(c *gin.Context, in *ExpiryInput) (*Node, err
 	})
 }
 
+// RenameInput : nom donné à une machine (ADR 0008 de Bisonet).
+type RenameInput struct {
+	NodePath
+	Name   string `json:"name" validate:"max=63" description:"Nom DNS (minuscules, chiffres, tirets) ; vide : retour au nom de machine"`
+	Reason string `json:"reason" validate:"max=500"`
+}
+
+// RenameNode : donner un nom à une machine ; il remplace son nom de machine
+// dans MagicDNS. Bisonet vérifie la forme et l'unicité dans l'organisation.
+func (h *AdminController) RenameNode(c *gin.Context, in *RenameInput) (*Node, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
+		return nodeResult(h.Admin.RenameNode(ctx, &bisonetv2.RenameNodeRequest{TenantId: org, NodeId: in.NodeID,
+			Name: strings.TrimSpace(in.Name), Reason: in.Reason}))
+	})
+}
+
 // RoutesInput : routes approuvées d'une machine.
 type RoutesInput struct {
 	NodePath
@@ -267,7 +284,7 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		}
 	}
 	return Node{
-		ID: n.GetNodeId(), Hostname: n.GetHostname(), OS: n.GetOs(), AgentVersion: n.GetAgentVersion(),
+		ID: n.GetNodeId(), Hostname: n.GetHostname(), GivenName: n.GetGivenName(), OS: n.GetOs(), AgentVersion: n.GetAgentVersion(),
 		IPv4: n.GetVirtualIpv4(), IPv6: n.GetVirtualIpv6(), Status: statusName(n.GetStatus()),
 		Ephemeral: n.GetEphemeral(), Tags: orEmpty(n.GetTags()), Endpoints: orEmpty(n.GetEndpoints()),
 		AdvertisedRoutes: orEmpty(n.GetAdvertisedRoutes()), ApprovedRoutes: approved, ExitNode: exit,

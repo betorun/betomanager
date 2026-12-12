@@ -52,7 +52,7 @@ navigateur vers le control.
 | Route | Permission (sur l'organisation) | Rôle par défaut |
 |---|---|---|
 | `GET nodes`, `GET nodes/{node}` | `bisonet.nodes.list` | lecteur |
-| `POST nodes/{node}/approve`, `PUT …/tags`, `PUT …/expiry`, `PUT …/routes`, `DELETE …/routes?prefix=`, `DELETE nodes/{node}` | `bisonet.nodes.manage` | éditeur |
+| `POST nodes/{node}/approve`, `PUT …/tags`, `PUT …/expiry`, `PUT …/name`, `PUT …/routes`, `DELETE …/routes?prefix=`, `DELETE nodes/{node}` | `bisonet.nodes.manage` | éditeur |
 | `GET keys` (sans secret) | `bisonet.keys.list` | lecteur |
 | `POST keys` (secret montré une fois), `DELETE keys/{key}` | `bisonet.keys.manage` | éditeur |
 | `GET acl`, `GET dns` | `bisonet.policy.get` | lecteur |
