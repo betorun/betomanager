@@ -317,6 +317,7 @@ var copilotDecisions = map[string]copilotDecision{
 	"POST /organizations/:id/bisonet/nodes/:node/approve":  outOfCopilot(outBisonet),
 	"PUT /organizations/:id/bisonet/nodes/:node/tags":      outOfCopilot(outBisonet),
 	"PUT /organizations/:id/bisonet/nodes/:node/expiry":    outOfCopilot(outBisonet),
+	"PUT /organizations/:id/bisonet/nodes/:node/name":      outOfCopilot(outBisonet),
 	"PUT /organizations/:id/bisonet/nodes/:node/routes":    outOfCopilot(outBisonet),
 	"DELETE /organizations/:id/bisonet/nodes/:node/routes": outOfCopilot(outBisonet),
 	"DELETE /organizations/:id/bisonet/nodes/:node":        outOfCopilot(outBisonet),

@@ -25,6 +25,15 @@ enum NodeStatus {
   NODE_STATUS_QUARANTINED = 4; // V2
 }
 
+// IPv4 entrante vers l'adresse Bisonet d'un appareil (ADR 0011) : une
+// règle de pare-feu (Tailscale : chaîne ts-input) peut la jeter.
+enum Ipv4Inbound {
+  IPV4_INBOUND_UNSPECIFIED = 0;
+  IPV4_INBOUND_OK = 1;
+  IPV4_INBOUND_BLOCKED = 2;
+  IPV4_INBOUND_UNKNOWN = 3; // pare-feu illisible
+}
+
 enum PostureTrustState {
   POSTURE_TRUST_STATE_UNSPECIFIED = 0;
   POSTURE_TRUST_STATE_UNKNOWN = 1;
@@ -139,6 +148,11 @@ message EnrollRequest {
   // (P-256 ou Ed25519) : preuve de possession. node_public_key (WireGuard)
   // ne sait pas signer ; le certificat rendu lie les deux clés (ADR 0002 §5).
   bytes certificate_request = 11;
+  // Réauthentifier cet appareil au lieu d'en inscrire un nouveau (ADR 0012) :
+  // même identifiant, mêmes adresses, nom, routes ; nouvelle clé WireGuard,
+  // échéance repartie. certificate_request doit être signée par une clé TLS
+  // déjà certifiée pour ce nœud. Vide : nouvelle inscription.
+  string node_id = 12;
 }
 
 message EnrollResponse {
@@ -159,6 +173,10 @@ message NodeUpdate {
   repeated string advertised_routes = 4;
   uint64 applied_netmap_version = 5;
   uint64 sequence = 6; // croissant par flux, anti-rejeu
+  // IPv4 entrante de l'appareil (ADR 0011) ; UNSPECIFIED : agent qui ne
+  // la vérifie pas. ipv4_blocked_by : « tailscale », « firewall » ou vide.
+  Ipv4Inbound ipv4_inbound = 7;
+  string ipv4_blocked_by = 8;
 }
 
 message NetmapUpdate {
@@ -179,6 +197,9 @@ message NetmapUpdate {
   // Nom DNS complet du nœud qui reçoit la carte (MagicDNS), vide si
   // MagicDNS est coupé.
   string self_dns_name = 11;
+  // L'IPv4 entrante du nœud qui reçoit la carte est bloquée (ADR 0011) :
+  // son résolveur ne donne que l'IPv6 de ses pairs.
+  bool self_ipv4_unreachable = 12;
 }
 
 message PeerInfo {
@@ -200,6 +221,9 @@ message PeerInfo {
   // autogroup:internet en destination). Les routes par défaut ne sont pas
   // dans allowed_ips : l'agent ne les donne qu'au nœud de sortie choisi.
   bool exit_node = 12;
+  // L'IPv4 entrante de ce pair est bloquée (ADR 0011) : le joindre par son
+  // IPv6 (le résolveur ne donne pas son adresse IPv4).
+  bool ipv4_unreachable = 13;
 }
 
 message RenewRequest {
@@ -332,6 +356,7 @@ service AdminService {
   rpc ApproveNode(ApproveNodeRequest) returns (NodeDetail);
   rpc UpdateNodeTags(UpdateTagsRequest) returns (NodeDetail);
   rpc SetNodeExpiry(ExpiryRequest) returns (NodeDetail);
+  rpc RenameNode(RenameNodeRequest) returns (NodeDetail);
   rpc DeleteNode(NodeID) returns (google.protobuf.Empty);
   rpc CreatePreAuthKey(PreAuthKeySpec) returns (PreAuthKey);
   rpc ListPreAuthKeys(ListPreAuthKeysRequest) returns (ListPreAuthKeysResponse);
@@ -385,6 +410,12 @@ message NodeDetail {
   // approved_routes : celles qu'un administrateur a approuvées (ADR 0009).
   // Un nœud de sortie y figure par 0.0.0.0/0 et ::/0 (ADR 0010).
   repeated string advertised_routes = 18;
+  // Nom donné par un administrateur (RenameNode, ADR 0008) : il remplace
+  // hostname dans MagicDNS. Vide : l'appareil porte son nom de machine.
+  string given_name = 19;
+  // IPv4 entrante de l'appareil telle qu'il la signale (ADR 0011).
+  Ipv4Inbound ipv4_inbound = 20;
+  string ipv4_blocked_by = 21;
 }
 
 message ApproveNodeRequest {
@@ -409,6 +440,16 @@ message UpdateTagsRequest {
   string tenant_id = 1;
   string node_id = 2;
   repeated string tags = 3;
+}
+
+// Renommer un appareil (ADR 0008). name : étiquette DNS (minuscules,
+// chiffres, tirets, 63 caractères au plus), unique dans l'organisation
+// parmi les appareils non révoqués ; vide = retour au nom de machine.
+message RenameNodeRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  string name = 3;
+  string reason = 4;
 }
 
 message ExpiryRequest {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -17,6 +18,9 @@ type alertCall struct {
 	hostname string
 	by       uuid.UUID
 	version  int64
+	routes   []string
+	exit     bool
+	expires  time.Time
 }
 
 type fakeAlerts struct{ calls []alertCall }
@@ -29,6 +33,17 @@ func (f *fakeAlerts) BisonetNodeEnrolled(_ context.Context, org, _ uuid.UUID, ho
 }
 func (f *fakeAlerts) BisonetPolicyUpdated(_ context.Context, org uuid.UUID, version int64, by uuid.UUID) {
 	f.calls = append(f.calls, alertCall{kind: "policy", org: org, version: version, by: by})
+}
+
+func (f *fakeAlerts) BisonetRoutesPending(_ context.Context, org, _ uuid.UUID, hostname string, routes []string, exit bool) {
+	f.calls = append(f.calls, alertCall{kind: "routes", org: org, hostname: hostname, routes: routes, exit: exit})
+}
+
+func (f *fakeAlerts) BisonetKeyExpiring(_ context.Context, org, _ uuid.UUID, hostname string, expires time.Time) {
+	f.calls = append(f.calls, alertCall{kind: "expiring", org: org, hostname: hostname, expires: expires})
+}
+func (f *fakeAlerts) BisonetKeyExpired(_ context.Context, org, _ uuid.UUID, hostname string, expires time.Time) {
+	f.calls = append(f.calls, alertCall{kind: "expired", org: org, hostname: hostname, expires: expires})
 }
 
 func event(typ string, org uuid.UUID, payload string) domain.Event {
@@ -63,4 +78,41 @@ func TestAlertHandlersIgnoreUnreadable(t *testing.T) {
 	assert.NoError(t, h[EventACLPolicyUpdated].Handle(ctx, event(EventACLPolicyUpdated, uuid.New(), `pas du json`)))
 	assert.Empty(t, f.calls)
 	assert.Equal(t, uuid.Nil, personOf("service:bisocloud"))
+}
+
+// RoutesAdvertised tel que Bisonet le publie (commit fd134b4) : un e-mail
+// seulement pour ce qui attend une approbation.
+func TestRoutesAdvertisedAlertsOnlyWhatWaits(t *testing.T) {
+	f := &fakeAlerts{}
+	h := AlertHandlers(f)[EventRoutesAdvertised]
+	org := uuid.New()
+	ctx := context.Background()
+
+	_ = h.Handle(ctx, event(EventRoutesAdvertised, org, `{"hostname":"vps-ea37327f","routes":["10.99.0.0/24"],"exit_node":true,"pending_routes":["10.99.0.0/24"],"exit_node_pending":false}`))
+	_ = h.Handle(ctx, event(EventRoutesAdvertised, org, `{"hostname":"sortie","routes":[],"exit_node":true,"pending_routes":[],"exit_node_pending":true}`))
+	_ = h.Handle(ctx, event(EventRoutesAdvertised, org, `{"hostname":"deja","routes":["10.0.0.0/8"],"exit_node":false,"pending_routes":[],"exit_node_pending":false}`))
+	_ = h.Handle(ctx, event(EventRoutesAdvertised, org, `pas du json`))
+
+	assert.Equal(t, []alertCall{
+		{kind: "routes", org: org, hostname: "vps-ea37327f", routes: []string{"10.99.0.0/24"}},
+		{kind: "routes", org: org, hostname: "sortie", routes: []string{}, exit: true},
+	}, f.calls, "routes déjà approuvées ou charge illisible : rien")
+}
+
+// NodeKeyExpiring / NodeKeyExpired tels que Bisonet les publie (commit 3a51351).
+func TestKeyExpiryAlerts(t *testing.T) {
+	f := &fakeAlerts{}
+	h := AlertHandlers(f)
+	org := uuid.New()
+	ctx := context.Background()
+	at := time.Date(2026, 12, 19, 13, 45, 0, 0, time.UTC)
+
+	_ = h[EventNodeKeyExpiring].Handle(ctx, event(EventNodeKeyExpiring, org, `{"hostname":"vps-6e953931","expires_at":"2026-12-19T13:45:00Z"}`))
+	_ = h[EventNodeKeyExpired].Handle(ctx, event(EventNodeKeyExpired, org, `{"hostname":"vps-6e953931","expires_at":"2026-12-19T13:45:00Z"}`))
+	_ = h[EventNodeKeyExpired].Handle(ctx, event(EventNodeKeyExpired, org, `{"hostname":"sans-date"}`))
+
+	assert.Equal(t, []alertCall{
+		{kind: "expiring", org: org, hostname: "vps-6e953931", expires: at},
+		{kind: "expired", org: org, hostname: "vps-6e953931", expires: at},
+	}, f.calls, "sans échéance lisible : rien")
 }

@@ -3736,6 +3736,26 @@
   "en": "Disable or set the key expiry of a machine"
  },
  {
+  "fr": "Renommer un appareil (nom MagicDNS) ; nom vide : retour au nom de machine",
+  "en": "Rename a device (MagicDNS name); empty name: back to its machine name"
+ },
+ {
+  "fr": "Nom DNS (minuscules, chiffres, tirets) ; vide : retour au nom de machine",
+  "en": "DNS name (lowercase letters, digits, hyphens); empty: back to the machine name"
+ },
+ {
+  "fr": "IPv4 entrante vers l'appareil (ADR 0011 de Bisonet) ; unspecified : agent qui ne la vérifie pas",
+  "en": "Inbound IPv4 to the device (Bisonet ADR 0011); unspecified: agent that does not check it"
+ },
+ {
+  "fr": "Ce qui bloque l'IPv4 entrante, vide sinon",
+  "en": "What blocks inbound IPv4, empty otherwise"
+ },
+ {
+  "fr": "Nom donné par un administrateur ; vide : l'appareil porte son nom de machine",
+  "en": "Name given by an administrator; empty: the device uses its machine name"
+ },
+ {
   "fr": "Appareils approuvés dès l'inscription",
   "en": "Devices approved at enrollment"
  },

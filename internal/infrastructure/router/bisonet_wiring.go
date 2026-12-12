@@ -151,6 +151,8 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.UpdateTags, http.StatusOK))
 	grp.AddRoute("/nodes/:node/expiry", http.MethodPut, "Lever ou fixer l'échéance de la clé d'un appareil",
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.SetExpiry, http.StatusOK))
+	grp.AddRoute("/nodes/:node/name", http.MethodPut, "Renommer un appareil (nom MagicDNS) ; nom vide : retour au nom de machine",
+		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.RenameNode, http.StatusOK))
 	grp.AddRoute("/nodes/:node/routes", http.MethodPut, "Approuver des sous-réseaux annoncés par un appareil, ou en faire un nœud de sortie",
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.ApproveRoutes, http.StatusOK))
 	grp.AddRoute("/nodes/:node/routes", http.MethodDelete, "Retirer l'approbation d'une route ou du nœud de sortie",

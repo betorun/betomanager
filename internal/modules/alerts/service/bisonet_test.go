@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -66,4 +67,51 @@ func TestBisonetAlertsMutedAndWithoutMeshURL(t *testing.T) {
 	n.MeshURL = ""
 	n.BisonetNodePending(context.Background(), uuid.New(), uuid.New(), "srv")
 	assert.Len(t, m.sent, 1, "sans console Bisonet : pas de lien, pas d'envoi")
+}
+
+func TestBisonetRoutesPending(t *testing.T) {
+	n, m, _ := newBisonetNotifier()
+	org, node := uuid.New(), uuid.New()
+	n.BisonetRoutesPending(context.Background(), org, node, "routeur", []string{"10.99.0.0/24", "192.168.1.7/24", "n'importe quoi"}, true)
+	n.BisonetRoutesPending(context.Background(), org, node, "routeur", []string{"10.99.0.0/24"}, false)
+	require.Len(t, m.sent, 2, "un e-mail par personne, une fois par heure et par appareil")
+	assert.Equal(t, "« routeur » propose des routes à approuver", m.sent[0].Subject)
+	assert.Contains(t, m.sent[0].Text, "de rendre joignables les réseaux 10.99.0.0/24, 192.168.1.0/24, et de servir de nœud de sortie")
+	assert.NotContains(t, m.sent[0].Text, "n'importe quoi", "seulement des préfixes IP lisibles")
+	assert.Contains(t, m.sent[0].Text, "https://bisonet.com/app")
+	assert.Equal(t, "Bisonet", m.sent[0].FromName)
+
+	n.BisonetRoutesPending(context.Background(), org, uuid.New(), "rien", []string{"pas une route"}, false)
+	assert.Len(t, m.sent, 2, "rien d'approuvable : pas d'e-mail")
+}
+
+func TestBisonetRoutesTextEnglishAndLong(t *testing.T) {
+	many := []string{"10.0.1.0/24", "10.0.2.0/24", "10.0.3.0/24", "10.0.4.0/24", "10.0.5.0/24", "10.0.6.0/24", "10.0.7.0/24"}
+	assert.Equal(t, "to make the networks 10.0.1.0/24, 10.0.2.0/24, 10.0.3.0/24, 10.0.4.0/24, 10.0.5.0/24 and 2 more reachable",
+		routesText(i18n.EN, many, false))
+	assert.Equal(t, "de rendre joignables le réseau 10.0.1.0/24", routesText(i18n.FR, many[:1], false))
+	assert.Equal(t, "de servir de nœud de sortie (le trafic Internet des autres appareils pourrait passer par lui)", routesText(i18n.FR, nil, true))
+}
+
+func TestBisonetKeyExpiry(t *testing.T) {
+	n, m, _ := newBisonetNotifier()
+	org, node := uuid.New(), uuid.New()
+	at := time.Date(2026, 12, 19, 13, 45, 0, 0, time.UTC)
+	n.BisonetKeyExpiring(context.Background(), org, node, "vps-6e953931", at)
+	n.BisonetKeyExpiring(context.Background(), org, node, "vps-6e953931", at)
+	n.BisonetKeyExpired(context.Background(), org, node, "vps-6e953931", at)
+	require.Len(t, m.sent, 4, "un avis « expire » et un « a expiré » par personne ; le doublon est écarté")
+	assert.Equal(t, "La clé de « vps-6e953931 » expire le 19/12/2026 à 13:45 UTC", m.sent[0].Subject)
+	assert.Contains(t, m.sent[0].Text, "lever l'échéance")
+	assert.NotContains(t, m.sent[0].Text, "sudo bisonet up", "bisonet up seul ne renouvelle pas la clé")
+	assert.Equal(t, "La clé de « vps-6e953931 » a expiré", m.sent[2].Subject)
+	assert.Contains(t, m.sent[2].Text, "a expiré le 19/12/2026 à 13:45 UTC")
+	assert.Contains(t, m.sent[2].Text, "sudo bisonet up --force-reauth --auth-key-file", "reconnexion : le geste côté machine")
+	assert.Contains(t, m.sent[2].Text, "reste le même appareil")
+	assert.NotContains(t, m.sent[2].Text, "nouvel appareil", "ADR 0012 de Bisonet : l'appareil est repris, pas recréé")
+	assert.Contains(t, m.sent[2].Text, "https://bisonet.com/app")
+
+	n.BisonetKeyExpired(i18n.With(context.Background(), i18n.EN), uuid.New(), uuid.New(), "srv", at)
+	assert.Equal(t, `The key of "srv" expired`, m.sent[4].Subject)
+	assert.Contains(t, m.sent[4].Text, "expired on Dec 19, 2026 at 13:45 UTC")
 }
