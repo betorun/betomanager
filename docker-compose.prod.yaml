@@ -758,6 +758,8 @@ services:
       CONSOLE_INTERNAL_IP: 172.30.0.11
     volumes:
       - ./docker/caddy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      # Sites propres au serveur, hors git (voir la fin de Caddyfile.prod).
+      - ${CADDY_LOCAL_DIR:-/opt/betorun/caddy-local}:/etc/caddy/local:ro
       - caddy-data:/data
       - caddy-config:/config
     healthcheck:
