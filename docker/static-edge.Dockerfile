@@ -12,7 +12,8 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/static-edge ./cmd/static-edge
 
 FROM alpine:3.23.7
-RUN apk add --no-cache ca-certificates \
+# apk upgrade : correctifs Alpine (busybox, openssl) publiés après l'image de base.
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates \
     && addgroup -S -g 10001 app \
     && adduser -S -D -H -u 10001 -G app app
 COPY --from=build /out/static-edge /static-edge

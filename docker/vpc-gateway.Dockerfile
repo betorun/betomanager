@@ -12,7 +12,8 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/vpc-gateway ./cmd/vpc-gateway
 
 FROM alpine:3.23.7
-RUN apk add --no-cache iproute2 wireguard-tools-wg iptables
+# apk upgrade : correctifs Alpine (busybox, openssl) publiés après l'image de base.
+RUN apk upgrade --no-cache && apk add --no-cache iproute2 wireguard-tools-wg iptables
 COPY --from=build /out/vpc-gateway /vpc-gateway
 # root dans le conteneur, mais seulement la capacité NET_ADMIN (espace
 # réseau du pod).
