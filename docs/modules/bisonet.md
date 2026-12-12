@@ -120,6 +120,7 @@ généré dans `internal/infrastructure/bisonet/bisonetv2` :
 | `bisonet.cert_file`, `bisonet.key_file` | `KUBEMANAGER_BISONET_CERT_FILE`, `…_KEY_FILE` | certificat client de Bisocloud |
 | `bisonet.event_types` | `KUBEMANAGER_BISONET_EVENT_TYPES` | filtre, séparé par des virgules ; vide : tous |
 | `bisonet.insecure` | `KUBEMANAGER_BISONET_INSECURE` | en clair, développement seulement ; refusé en production |
+| `bisonet.plans.<offre>.relay_bytes_per_second`, `…relay_burst_bytes`, `…relay_tenant_bytes_per_second` | — (fichier de configuration) | débit relayé de chaque offre (`free`, `standard`, `premium`), en octets ; absente ou 0 : débit par défaut du relais |
 
 ### Certificat de service
 
@@ -187,3 +188,12 @@ contrat n'est relayée : quarantaine, posture, partages entre
 organisations, plan du tenant (V2 ou réservés à la plateforme). Les comptes de
 service et clés d'organisation ne peuvent pas administrer le réseau (pas de
 personne à inscrire au journal de Bisonet).
+
+Offre du réseau (ADR 0013 de Bisonet) : `service.Plans.Apply` pose l'offre
+d'une organisation (`GetTenantPlan`, puis `UpdateTenantPlan` qui remplace
+l'offre entière ; seuls l'offre et son débit relayé changent). Trois offres,
+`free`, `standard` et `premium` (décision du 2026-12-12) ; leurs valeurs
+seront fixées à la fin, quand toutes les fonctionnalités seront faites :
+aucune n'est en dur, elles viennent de `bisonet.plans`. Pas encore appelé :
+Bisocloud n'a pas encore d'offre Bisonet à souscrire ; à brancher à
+l'activation du réseau d'une organisation et à chaque changement d'offre.

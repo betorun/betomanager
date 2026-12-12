@@ -555,6 +555,15 @@ message TenantPlan {
   bool crypto_lock_enabled = 9;
   int32 max_shares = 10;
   int64 bandwidth_quota_bytes = 11;
+  // Débit relayé par session (ADR 0013), en octets par seconde, et rafale
+  // en octets. 0 : la valeur par défaut du relais ; rafale 0 : deux
+  // secondes de débit.
+  int64 relay_bytes_per_second = 12;
+  int64 relay_burst_bytes = 13;
+  // Plafond de toutes les sessions de l'organisation sur un même relais,
+  // en octets par seconde (ADR 0013). 0 : quatre fois le débit par
+  // session.
+  int64 relay_tenant_bytes_per_second = 14;
 }
 
 message AuditFilter {
@@ -668,12 +677,26 @@ message RelayHeartbeat {
   google.protobuf.Timestamp timestamp = 5;
   double memory_load_pct = 6;
   double packet_loss_pct = 7;
+  // Organisations qui ont au moins une session sur ce relais (ADR 0013),
+  // 1000 au plus.
+  repeated string active_tenants = 8;
 }
 
 message RelayDirective {
   RelayHealthState target_state = 1;
   repeated string revoked_relay_ids = 2;
   int32 next_heartbeat_seconds = 3;
+  // Débit relayé de celles des active_tenants dont l'offre en fixe un
+  // (ADR 0013) ; les autres gardent la valeur par défaut du relais.
+  map<string, RelayTenantLimit> tenant_limits = 4;
+}
+
+// Débit relayé par session d'une organisation (ADR 0013).
+message RelayTenantLimit {
+  int64 bytes_per_second = 1; // 0 : valeur par défaut du relais
+  int64 burst_bytes = 2;
+  // Plafond de toutes les sessions de l'organisation sur ce relais.
+  int64 tenant_bytes_per_second = 3;
 }
 
 message ListRelaysRequest {

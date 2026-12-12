@@ -88,6 +88,19 @@ type BisonetConfig struct {
 	EventTypes string `mapstructure:"event_types"`
 	// Insecure : connexion en clair, développement seulement (refusé en production).
 	Insecure bool `mapstructure:"insecure"`
+	// Plans : débit relayé de chaque offre Bisonet (free, standard, premium ;
+	// ADR 0013 de Bisonet). Valeurs fixées par l'exploitant, jamais en dur ;
+	// une offre absente ou à zéro garde le débit par défaut du relais.
+	Plans map[string]BisonetPlan `mapstructure:"plans"`
+}
+
+// BisonetPlan : débit relayé d'une offre, en octets (0 : valeur par défaut du
+// relais). Bisonet vérifie les bornes (0 ou au moins 64 Kio/s, plafond du
+// control ; plafond de l'organisation pas sous le débit par session).
+type BisonetPlan struct {
+	RelayBytesPerSecond       int64 `mapstructure:"relay_bytes_per_second"`
+	RelayBurstBytes           int64 `mapstructure:"relay_burst_bytes"`
+	RelayTenantBytesPerSecond int64 `mapstructure:"relay_tenant_bytes_per_second"`
 }
 
 // Enabled : un control Bisonet est configuré.
