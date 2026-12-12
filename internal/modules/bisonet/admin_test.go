@@ -34,7 +34,8 @@ func (f *fakeAdmin) RenameNode(ctx context.Context, in *bisonetv2.RenameNodeRequ
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &bisonetv2.NodeDetail{NodeId: in.GetNodeId(), Hostname: "ip-10-0-0-5", GivenName: in.GetName()}, nil
+	return &bisonetv2.NodeDetail{NodeId: in.GetNodeId(), Hostname: "ip-10-0-0-5", GivenName: in.GetName(),
+		Ipv4Inbound: bisonetv2.Ipv4Inbound_IPV4_INBOUND_BLOCKED, Ipv4BlockedBy: "tailscale"}, nil
 }
 
 func (f *fakeAdmin) ListNodes(ctx context.Context, in *bisonetv2.ListNodesRequest, _ ...grpc.CallOption) (*bisonetv2.ListNodesResponse, error) {
@@ -93,6 +94,8 @@ func TestListNodesForThePerson(t *testing.T) {
 	assert.Equal(t, "approved", n.Status)
 	assert.True(t, n.ExitNode, "0.0.0.0/0 approuvée : nœud de sortie")
 	assert.Equal(t, []string{}, n.Tags, "listes vides plutôt que null")
+	assert.Equal(t, "unspecified", n.IPv4Inbound, "ancien agent : rien à afficher")
+	assert.Equal(t, "", n.IPv4BlockedBy)
 	assert.Nil(t, n.KeyExpiresAt)
 	require.NotNil(t, n.LastSeenAt)
 
@@ -163,6 +166,8 @@ func TestRenameNode(t *testing.T) {
 	assert.Equal(t, "db-paris", adm.renamed.GetName(), "espaces retirés")
 	assert.Equal(t, "db-paris", n.GivenName)
 	assert.Equal(t, "ip-10-0-0-5", n.Hostname, "le nom de machine reste visible")
+	assert.Equal(t, "blocked", n.IPv4Inbound, "ADR 0011 : IPv4 entrante relayée")
+	assert.Equal(t, "tailscale", n.IPv4BlockedBy)
 
 	// Nom pris : le message de Bisonet (dans la langue de la personne) passe tel quel.
 	adm.err = status.Error(codes.AlreadyExists, "Un autre appareil de l'organisation porte déjà ce nom")

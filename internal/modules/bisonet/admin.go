@@ -107,6 +107,8 @@ type Node struct {
 	KeyExpiresAt      *time.Time `json:"key_expires_at"`
 	KeyExpiryDisabled bool       `json:"key_expiry_disabled"`
 	LastSeenAt        *time.Time `json:"last_seen_at"`
+	IPv4Inbound       string     `json:"ipv4_inbound" enum:"ok,blocked,unknown,unspecified" description:"IPv4 entrante vers l'appareil (ADR 0011 de Bisonet) ; unspecified : agent qui ne la vérifie pas"`
+	IPv4BlockedBy     string     `json:"ipv4_blocked_by" enum:"tailscale,firewall," description:"Ce qui bloque l'IPv4 entrante, vide sinon"`
 }
 
 // ListNodesInput : filtres de la liste.
@@ -290,7 +292,17 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		AdvertisedRoutes: orEmpty(n.GetAdvertisedRoutes()), ApprovedRoutes: approved, ExitNode: exit,
 		RelayRegion: n.GetPreferredRelayRegion(), KeyExpiresAt: optTime(n.GetKeyExpiresAt()),
 		KeyExpiryDisabled: n.GetKeyExpiryDisabled(), LastSeenAt: optTime(n.GetLastSeenAt()),
+		IPv4Inbound: ipv4InboundNames[n.GetIpv4Inbound()], IPv4BlockedBy: n.GetIpv4BlockedBy(),
 	}
+}
+
+// Valeur absente de la table (enum plus récent que cette copie du contrat) :
+// "", que la console traite comme unspecified.
+var ipv4InboundNames = map[bisonetv2.Ipv4Inbound]string{
+	bisonetv2.Ipv4Inbound_IPV4_INBOUND_UNSPECIFIED: "unspecified",
+	bisonetv2.Ipv4Inbound_IPV4_INBOUND_OK:          "ok",
+	bisonetv2.Ipv4Inbound_IPV4_INBOUND_BLOCKED:     "blocked",
+	bisonetv2.Ipv4Inbound_IPV4_INBOUND_UNKNOWN:     "unknown",
 }
 
 var statusNames = map[bisonetv2.NodeStatus]string{
