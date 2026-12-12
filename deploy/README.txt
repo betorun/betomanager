@@ -411,7 +411,8 @@ b) Secrets de static-edge. Une SECONDE clé « fichier de clé » pour le même
       --from-file=secret-key=<fichier contenant S3_EDGE_SECRET_KEY>
     rm <fichiers>
 
-c) Déploiement (domaine et tag de l'image publiée par la CI) :
+c) Déploiement (domaine et tag de l'image publiée par build-push.sh edge ; secret
+   betorun-gar du registre déjà présent dans le namespace) :
 
     sed -e 's/REMPLACER-DOMAINE/<domaine>/g' -e 's/REMPLACER-SHA/<sha>/' \
       static-edge.yaml | sudo kubectl apply -f -
@@ -426,10 +427,11 @@ d) Domaines des clients : à chaque domaine vérifié, le worker crée dans
 
     sudo kubectl -n betorun-edge get ingress -l betorun.io/edge-domain=true
 
-Mise à jour de l'image : la CI la publie mais ne la déploie pas (le serveur 2 n'est
-pas joint par la CI) :
+Mise à jour de l'image : release.sh --edge <sha> (bundle de prod) la passe en prod
+mais ne la déploie pas (le serveur 2 n'est pas joint) ; il affiche la commande :
 
-    sudo kubectl -n betorun-edge set image deploy/static-edge static-edge=thekrauss/static-edge:<sha>
+    sudo kubectl -n betorun-edge set image deploy/static-edge \
+      static-edge=europe-west9-docker.pkg.dev/betorun/betorun/static-edge@<digest>
 
 
 7 QUATER. CILIUM ET IP DE SORTIE DÉDIÉES (ADR 0014)
