@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -17,6 +18,9 @@ type Alerts interface {
 	BisonetNodePending(ctx context.Context, org, node uuid.UUID, hostname string)
 	BisonetNodeEnrolled(ctx context.Context, org, node uuid.UUID, hostname string, by uuid.UUID)
 	BisonetPolicyUpdated(ctx context.Context, org uuid.UUID, version int64, by uuid.UUID)
+	BisonetRoutesPending(ctx context.Context, org, node uuid.UUID, hostname string, routes []string, exitNode bool)
+	BisonetKeyExpiring(ctx context.Context, org, node uuid.UUID, hostname string, expires time.Time)
+	BisonetKeyExpired(ctx context.Context, org, node uuid.UUID, hostname string, expires time.Time)
 }
 
 // Types d'événements publiés par Bisonet (eventbus de Bisonet).
@@ -24,12 +28,47 @@ const (
 	EventNodeEnrolled        = "NodeEnrolled"
 	EventNodePendingApproval = "NodePendingApproval"
 	EventACLPolicyUpdated    = "ACLPolicyUpdated"
+	// EventRoutesAdvertised : l'ensemble des routes annoncées par un appareil
+	// a changé (ADR 0009 de Bisonet), pas à chaque reconnexion.
+	EventRoutesAdvertised = "RoutesAdvertised"
+	// EventNodeKeyExpiring / EventNodeKeyExpired : échéance de la clé d'un
+	// appareil approuvé, une fois chacun par échéance (ADR 0007 de Bisonet).
+	EventNodeKeyExpiring = "NodeKeyExpiring"
+	EventNodeKeyExpired  = "NodeKeyExpired"
 )
 
 type nodePayload struct {
 	Hostname   string `json:"hostname"`
 	Status     string `json:"status"`
 	EnrolledBy string `json:"enrolled_by"`
+}
+
+// routesPayload : routes annoncées (sans 0.0.0.0/0 ni ::/0) et ce qui
+// attend encore une approbation ; listes vides, jamais null.
+type routesPayload struct {
+	Hostname        string   `json:"hostname"`
+	Routes          []string `json:"routes"`
+	ExitNode        bool     `json:"exit_node"`
+	PendingRoutes   []string `json:"pending_routes"`
+	ExitNodePending bool     `json:"exit_node_pending"`
+}
+
+type keyPayload struct {
+	Hostname  string    `json:"hostname"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// keyHandler : avis d'échéance de clé ; sans date lisible, rien.
+func keyHandler(send func(ctx context.Context, org, node uuid.UUID, hostname string, expires time.Time)) Handler {
+	return HandlerFunc(func(ctx context.Context, ev domain.Event) error {
+		var p keyPayload
+		org, node := ev.Organization(), parseID(ev.NodeID)
+		if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil || p.ExpiresAt.IsZero() {
+			return nil
+		}
+		send(ctx, org, node, p.Hostname, p.ExpiresAt)
+		return nil
+	})
 }
 
 type policyPayload struct {
@@ -81,6 +120,22 @@ func AlertHandlers(a Alerts) map[string]Handler {
 			a.BisonetNodeEnrolled(ctx, org, node, p.Hostname, by)
 			return nil
 		}),
+		EventRoutesAdvertised: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
+			var p routesPayload
+			org, node := ev.Organization(), parseID(ev.NodeID)
+			if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil {
+				return nil
+			}
+			// Seulement ce qui attend une approbation : des routes déjà
+			// approuvées ou retirées ne demandent rien à personne.
+			if len(p.PendingRoutes) == 0 && !p.ExitNodePending {
+				return nil
+			}
+			a.BisonetRoutesPending(ctx, org, node, p.Hostname, p.PendingRoutes, p.ExitNodePending)
+			return nil
+		}),
+		EventNodeKeyExpiring: keyHandler(a.BisonetKeyExpiring),
+		EventNodeKeyExpired:  keyHandler(a.BisonetKeyExpired),
 		EventACLPolicyUpdated: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
 			var p policyPayload
 			org := ev.Organization()

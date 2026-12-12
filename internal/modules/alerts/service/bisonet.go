@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -28,11 +29,19 @@ const (
 	KindBisonetEnrolled = "bisonet.node_enrolled"
 	// KindBisonetPolicy : règles d'accès modifiées, une alerte par période.
 	KindBisonetPolicy = "bisonet.acl_updated"
+	// KindBisonetRoutes : routes ou nœud de sortie proposés par un appareil,
+	// en attente d'approbation (RoutesAdvertised).
+	KindBisonetRoutes = "bisonet.routes_pending"
 
 	BisonetPendingEvery  = 24 * time.Hour
 	BisonetEnrolledEvery = 30 * 24 * time.Hour
 	// BisonetPolicyEvery : plusieurs enregistrements d'affilée, un seul e-mail.
 	BisonetPolicyEvery = 10 * time.Minute
+	// BisonetRoutesEvery : un appareil qui change souvent ses annonces, un
+	// e-mail par heure au plus.
+	BisonetRoutesEvery = time.Hour
+	// bisonetRoutesShown : routes citées dans l'e-mail, le reste en nombre.
+	bisonetRoutesShown = 5
 
 	pageBisonetDevices = "/app"
 	pageBisonetAccess  = "/app/access"
@@ -72,6 +81,15 @@ var bisonetPolicyCopies = pair(
 		"View access rules"},
 )
 
+var bisonetRoutesCopies = pair(
+	alertCopy{"« {{.Name}} » propose des routes à approuver", "Des routes attendent votre approbation",
+		"L'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » propose {{.Routes}}. Aucun trafic ne passe par lui tant qu'un propriétaire ou un éditeur ne l'a pas approuvé. Si vous ne l'attendiez pas, ne l'approuvez pas.",
+		"Voir les appareils"},
+	alertCopy{"\"{{.Name}}\" offers routes to approve", "Routes are waiting for your approval",
+		"The device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" offers {{.Routes}}. No traffic goes through it until an owner or editor approves it. If you did not expect this, do not approve it.",
+		"View devices"},
+)
+
 var someoneInTheOrg = map[i18n.Locale]string{i18n.FR: "un membre de l'organisation", i18n.EN: "a member of the organization"}
 
 // BisonetNodePending : appareil inscrit mais en attente d'approbation.
@@ -93,8 +111,9 @@ func (n *Notifier) BisonetNodeEnrolled(ctx context.Context, org, node uuid.UUID,
 		return
 	}
 	n.run(ctx, func(ctx context.Context) {
+		who := n.personLabel(ctx, by)
 		n.deliverBisonet(ctx, org, node, KindBisonetEnrolled, BisonetEnrolledEvery, bisonetEnrolledCopies, hostname, pageBisonetDevices,
-			map[string]string{"By": n.personLabel(ctx, by)})
+			func(lang i18n.Locale) map[string]string { return map[string]string{"By": byOrSomeone(who, lang)} })
 	})
 }
 
@@ -104,9 +123,92 @@ func (n *Notifier) BisonetPolicyUpdated(ctx context.Context, org uuid.UUID, vers
 		return
 	}
 	n.run(ctx, func(ctx context.Context) {
+		who := n.personLabel(ctx, by)
 		n.deliverBisonet(ctx, org, org, KindBisonetPolicy, BisonetPolicyEvery, bisonetPolicyCopies, "", pageBisonetAccess,
-			map[string]string{"By": n.personLabel(ctx, by), "Version": strconv.FormatInt(version, 10)})
+			func(lang i18n.Locale) map[string]string {
+				return map[string]string{"By": byOrSomeone(who, lang), "Version": strconv.FormatInt(version, 10)}
+			})
 	})
+}
+
+// BisonetRoutesPending : un appareil propose des sous-réseaux ou de servir
+// de nœud de sortie, en attente d'approbation. Rien à envoyer si rien
+// n'attend (routes déjà approuvées, ou annonces retirées).
+func (n *Notifier) BisonetRoutesPending(ctx context.Context, org, node uuid.UUID, hostname string, routes []string, exitNode bool) {
+	if n == nil {
+		return
+	}
+	routes = validPrefixes(routes)
+	if len(routes) == 0 && !exitNode {
+		return
+	}
+	n.run(ctx, func(ctx context.Context) {
+		n.deliverBisonet(ctx, org, node, KindBisonetRoutes, BisonetRoutesEvery, bisonetRoutesCopies, hostname, pageBisonetDevices,
+			func(lang i18n.Locale) map[string]string {
+				return map[string]string{"Routes": routesText(lang, routes, exitNode)}
+			})
+	})
+}
+
+// validPrefixes : seulement des préfixes IP lisibles, écrits sous leur forme
+// canonique (le texte vient de l'agent du client).
+func validPrefixes(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, r := range in {
+		if p, err := netip.ParsePrefix(strings.TrimSpace(r)); err == nil {
+			out = append(out, p.Masked().String())
+		}
+	}
+	return out
+}
+
+// routesText : « de rendre joignables les réseaux A et B, et de servir de
+// nœud de sortie », dans la langue du destinataire.
+func routesText(lang i18n.Locale, routes []string, exitNode bool) string {
+	shown, more := routes, 0
+	if len(shown) > bisonetRoutesShown {
+		shown, more = routes[:bisonetRoutesShown], len(routes)-bisonetRoutesShown
+	}
+	list := strings.Join(shown, ", ")
+	var parts []string
+	if lang == i18n.EN {
+		if len(routes) > 0 {
+			nets := "the network " + list
+			if len(routes) > 1 {
+				nets = "the networks " + list
+			}
+			if more > 0 {
+				nets += " and " + strconv.Itoa(more) + " more"
+			}
+			parts = append(parts, "to make "+nets+" reachable")
+		}
+		if exitNode {
+			parts = append(parts, "to act as an exit node (the Internet traffic of other devices could go through it)")
+		}
+		return strings.Join(parts, ", and ")
+	}
+	if len(routes) > 0 {
+		nets := "le réseau " + list
+		if len(routes) > 1 {
+			nets = "les réseaux " + list
+		}
+		if more > 0 {
+			nets += " et " + strconv.Itoa(more) + " autres"
+		}
+		parts = append(parts, "de rendre joignables "+nets)
+	}
+	if exitNode {
+		parts = append(parts, "de servir de nœud de sortie (le trafic Internet des autres appareils pourrait passer par lui)")
+	}
+	return strings.Join(parts, ", et ")
+}
+
+// byOrSomeone : l'adresse de la personne, sinon « un membre de l'organisation ».
+func byOrSomeone(by string, lang i18n.Locale) string {
+	if by == "" {
+		return someoneInTheOrg[lang]
+	}
+	return by
 }
 
 // personLabel : adresse de la personne, sinon « un membre de l'organisation »
@@ -123,7 +225,7 @@ func (n *Notifier) personLabel(ctx context.Context, user uuid.UUID) string {
 }
 
 func (n *Notifier) deliverBisonet(ctx context.Context, org, subject uuid.UUID, kind string, every time.Duration,
-	copies map[i18n.Locale]alertCopy, name, page string, vars map[string]string) {
+	copies map[i18n.Locale]alertCopy, name, page string, vars func(i18n.Locale) map[string]string) {
 	if n.Mail == nil || n.Store == nil || n.MeshURL == "" {
 		return
 	}
@@ -152,12 +254,14 @@ func (n *Notifier) deliverBisonet(ctx context.Context, org, subject uuid.UUID, k
 	for _, r := range recipients {
 		localized := make(map[i18n.Locale]alertCopy, len(copies))
 		for lang, c := range copies {
-			by := vars["By"]
-			if by == "" {
-				by = someoneInTheOrg[lang]
+			if vars != nil {
+				var pairs []string
+				for k, v := range vars(lang) {
+					pairs = append(pairs, "{{."+k+"}}", v)
+				}
+				r := strings.NewReplacer(pairs...)
+				c.Subject, c.Body = r.Replace(c.Subject), r.Replace(c.Body)
 			}
-			rep := strings.NewReplacer("{{.By}}", by, "{{.Version}}", vars["Version"])
-			c.Subject, c.Body = rep.Replace(c.Subject), rep.Replace(c.Body)
 			localized[lang] = c
 		}
 		unsub, oneClick := n.unsubscribeLinks(r.ID, domain.CategoryBisonet)
@@ -170,4 +274,62 @@ func (n *Notifier) deliverBisonet(ctx context.Context, org, subject uuid.UUID, k
 			n.log().Warnw("bisonet alert email failed", "kind", kind, "subject", subject, zap.Error(err))
 		}
 	}
+}
+
+// Échéance de la clé d'un appareil (NodeKeyExpiring, NodeKeyExpired de
+// Bisonet) : passé ce moment, l'appareil n'a plus de pairs.
+const (
+	KindBisonetKeyExpiring = "bisonet.key_expiring"
+	KindBisonetKeyExpired  = "bisonet.key_expired"
+	// BisonetKeyEvery : Bisonet ne publie qu'une fois par échéance ; ceci
+	// garde d'un doublon rapproché.
+	BisonetKeyEvery = 24 * time.Hour
+)
+
+var bisonetKeyExpiringCopies = pair(
+	alertCopy{"La clé de « {{.Name}} » expire le {{.Date}}", "La clé d'un appareil va expirer",
+		"La clé de l'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » expire le {{.Date}}. À ce moment, il ne joindra plus les autres appareils. Pour un serveur, levez l'échéance depuis la liste des appareils ; sinon, reconnectez l'appareil avant cette date (sudo bisonet up).",
+		"Voir les appareils"},
+	alertCopy{"The key of \"{{.Name}}\" expires on {{.Date}}", "A device key is about to expire",
+		"The key of the device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" expires on {{.Date}}. From then on, it will no longer reach the other devices. For a server, disable key expiry from the device list; otherwise, reconnect the device before that date (sudo bisonet up).",
+		"View devices"},
+)
+
+var bisonetKeyExpiredCopies = pair(
+	alertCopy{"La clé de « {{.Name}} » a expiré", "Un appareil est coupé du réseau",
+		"La clé de l'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » a expiré le {{.Date}} : il ne joint plus les autres appareils. Levez l'échéance depuis la liste des appareils, ou reconnectez l'appareil (sudo bisonet up).",
+		"Voir les appareils"},
+	alertCopy{"The key of \"{{.Name}}\" expired", "A device was cut off from the network",
+		"The key of the device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" expired on {{.Date}}: it no longer reaches the other devices. Disable key expiry from the device list, or reconnect the device (sudo bisonet up).",
+		"View devices"},
+)
+
+// BisonetKeyExpiring : la clé de l'appareil expire bientôt (7 jours par défaut).
+func (n *Notifier) BisonetKeyExpiring(ctx context.Context, org, node uuid.UUID, hostname string, expires time.Time) {
+	n.bisonetKey(ctx, org, node, hostname, expires, KindBisonetKeyExpiring, bisonetKeyExpiringCopies)
+}
+
+// BisonetKeyExpired : la clé de l'appareil a expiré.
+func (n *Notifier) BisonetKeyExpired(ctx context.Context, org, node uuid.UUID, hostname string, expires time.Time) {
+	n.bisonetKey(ctx, org, node, hostname, expires, KindBisonetKeyExpired, bisonetKeyExpiredCopies)
+}
+
+func (n *Notifier) bisonetKey(ctx context.Context, org, node uuid.UUID, hostname string, expires time.Time, kind string,
+	copies map[i18n.Locale]alertCopy) {
+	if n == nil || expires.IsZero() {
+		return
+	}
+	n.run(ctx, func(ctx context.Context) {
+		n.deliverBisonet(ctx, org, node, kind, BisonetKeyEvery, copies, hostname, pageBisonetDevices,
+			func(lang i18n.Locale) map[string]string { return map[string]string{"Date": keyDate(lang, expires)} })
+	})
+}
+
+// keyDate : « 19/12/2026 à 13:45 UTC » ou « Dec 19, 2026 at 13:45 UTC »
+// (même forme que les alertes de clés d'API, avec l'heure).
+func keyDate(lang i18n.Locale, t time.Time) string {
+	if lang == i18n.EN {
+		return t.UTC().Format("Jan 2, 2006 at 15:04") + " UTC"
+	}
+	return t.UTC().Format("02/01/2006 à 15:04") + " UTC"
 }

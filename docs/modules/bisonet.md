@@ -170,14 +170,19 @@ Le client (`internal/infrastructure/bisonet`) joint à chaque appel :
 
 ## Reste à faire
 
-Trois types ont un `Handler` (`internal/modules/bisonet/service/alerts.go`)
+Six types ont un `Handler` (`internal/modules/bisonet/service/alerts.go`)
 qui passe la main au module `alerts` : `NodePendingApproval` (appareil en
 attente), `NodeEnrolled` (appareil approuvé à l'inscription par une personne)
-et `ACLPolicyUpdated` (règles d'accès). E-mails signés « Bisonet », catégorie
+et `ACLPolicyUpdated` (règles d'accès), puis `RoutesAdvertised` (routes de
+sous-réseau ou nœud de sortie proposés : e-mail seulement si
+`pending_routes` n'est pas vide ou `exit_node_pending` est vrai, au plus un
+par appareil et par heure), `NodeKeyExpiring` et `NodeKeyExpired`
+(échéance de la clé d'un appareil : 7 jours avant, puis à l'échéance ; date
+en UTC dans l'e-mail ; jusqu'à 1 h de retard, Bisonet les publie par son
+passage périodique). E-mails signés « Bisonet », catégorie
 de préférences `bisonet`, liens vers l'application `mesh` de
 `frontend_apps` (sans elle, rien n'est branché). Les autres types restent
-`ignored`. Pas encore d'e-mail pour une clé qui expire ni pour une route à
-approuver (Bisonet ne publie pas ces événements). Aucune route du reste du
+`ignored`. Aucune route du reste du
 contrat n'est relayée : quarantaine, posture, partages entre
 organisations, plan du tenant (V2 ou réservés à la plateforme). Les comptes de
 service et clés d'organisation ne peuvent pas administrer le réseau (pas de
