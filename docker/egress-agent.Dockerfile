@@ -1,6 +1,6 @@
 # egress-agent : monte les IP de sortie dédiées sur le nœud passerelle
 # (voir cmd/egress-agent). Alpine + iproute2 (commande ip).
-FROM golang:1.27.4-alpine3.23 AS build
+FROM golang:1.27.5-alpine3.24 AS build
 ARG GOMAXPROCS=
 ARG GOMEMLIMIT=
 ARG GOFLAGS=

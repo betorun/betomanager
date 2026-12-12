@@ -1,6 +1,6 @@
 # vpc-gateway : passerelle du réseau privé d'un projet (voir cmd/vpc-gateway).
 # Alpine + iproute2, wireguard-tools et iptables.
-FROM golang:1.27.4-alpine3.23 AS build
+FROM golang:1.27.5-alpine3.24 AS build
 ARG GOMAXPROCS=
 ARG GOMEMLIMIT=
 ARG GOFLAGS=
