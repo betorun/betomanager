@@ -1,9 +1,11 @@
 package router
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/loopfz/gadgeto/tonic"
@@ -12,6 +14,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/thekrauss/kubemanager/internal/core/configs"
+	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
 )
 
@@ -51,4 +54,46 @@ func TestAccess_MissingAccessPanicsAtStartup(t *testing.T) {
 	g := &RouteGroup{Path: "/zz-missing"}
 	g.AddRoute("/x", http.MethodGet, "x", Access{}, func(c *gin.Context) {})
 	assert.Panics(t, func() { registerGroup(f.Group(g.Path, "", ""), g, g.Path, false) })
+}
+
+type denyAll struct{}
+
+func (denyAll) Check(context.Context, iam.Principal, iam.Permission, iam.ResourceName) (iam.Decision, error) {
+	return iam.Decision{}, nil
+}
+
+// Garde composée (RefuseDelegated puis un autre contrôle) : un refus du
+// second contrôle empêche le handler de s'exécuter. RefuseDelegated
+// appelait c.Next() : le handler passait avant la permission (PersonPerm)
+// ou le second facteur (PersonWithRecentMFA).
+func TestAccess_ComposedGuardStopsHandler(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	mw := security.NewMiddlewareManager(&configs.GlobalConfig{}, nil, zap.NewNop().Sugar(), nil, nil, nil, nil, nil, nil)
+	mw.SetMFA(security.MFAConfig{ACRValues: []string{"gold"}})
+	mw.SetAuthorizer(denyAll{})
+	g := guards{mw: mw}
+	org := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+
+	for name, tc := range map[string]struct {
+		access Access
+		want   int
+	}{
+		"permission refusée":   {g.PersonPerm(iam.BisonetNodesManage, security.OrganizationParam("id")), http.StatusForbidden},
+		"second facteur exigé": {g.PersonWithRecentMFA(), http.StatusUnauthorized},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ran := false
+			engine := gin.New()
+			engine.POST("/:id", func(c *gin.Context) {
+				// Session d'une personne, connectée il y a une heure, sans second facteur.
+				c.Set("authMethod", "bearer")
+				c.Set("iamPrincipal", "user:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+				c.Set("authTime", time.Now().Add(-time.Hour).Unix())
+			}, tc.access.guard, func(c *gin.Context) { ran = true; c.Status(http.StatusOK) })
+			rec := httptest.NewRecorder()
+			engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/"+org, nil))
+			assert.Equal(t, tc.want, rec.Code)
+			assert.False(t, ran, "le handler ne doit pas s'exécuter après un refus")
+		})
+	}
 }
