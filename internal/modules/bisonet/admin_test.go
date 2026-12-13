@@ -36,7 +36,8 @@ func (f *fakeAdmin) RenameNode(ctx context.Context, in *bisonetv2.RenameNodeRequ
 	}
 	return &bisonetv2.NodeDetail{NodeId: in.GetNodeId(), Hostname: "ip-10-0-0-5", GivenName: in.GetName(),
 		Ipv4Inbound: bisonetv2.Ipv4Inbound_IPV4_INBOUND_BLOCKED, Ipv4BlockedBy: "tailscale",
-		Ipv4RouteConflicts: 2, Ipv4ConflictVia: "wt0"}, nil
+		Ipv4RouteConflicts: 2, Ipv4ConflictVia: "wt0",
+		RouteApprovedBy: map[string]string{"10.0.0.0/24": "policy:autoApprovers", "0.0.0.0/0": "user:2b1c0d6e-1111-4c2d-9e3f-000000000001 via bisocloud"}}, nil
 }
 
 func (f *fakeAdmin) ListNodes(ctx context.Context, in *bisonetv2.ListNodesRequest, _ ...grpc.CallOption) (*bisonetv2.ListNodesResponse, error) {
@@ -171,6 +172,8 @@ func TestRenameNode(t *testing.T) {
 	assert.Equal(t, "tailscale", n.IPv4BlockedBy)
 	assert.Equal(t, uint32(2), n.IPv4RouteConflicts, "ADR 0011 : routes en conflit relayées")
 	assert.Equal(t, "wt0", n.IPv4ConflictVia)
+	assert.Equal(t, map[string]string{"10.0.0.0/24": "rules", "0.0.0.0/0": "user:2b1c0d6e-1111-4c2d-9e3f-000000000001"}, n.RouteApprovedBy,
+		"ADR 0009 : approbation par les règles ou par une personne, sans le service")
 
 	// Nom pris : le message de Bisonet (dans la langue de la personne) passe tel quel.
 	adm.err = status.Error(codes.AlreadyExists, "Un autre appareil de l'organisation porte déjà ce nom")
@@ -208,4 +211,100 @@ func TestGRPCErrors(t *testing.T) {
 			assert.NotContains(t, be.Message, "certificate")
 		}
 	}
+}
+
+type fakeNetwork struct {
+	bisonetv2.NetworkServiceClient
+	updated *bisonetv2.DNSConfig
+}
+
+func (f *fakeNetwork) UpdateDNSConfig(_ context.Context, in *bisonetv2.DNSConfig, _ ...grpc.CallOption) (*bisonetv2.DNSConfig, error) {
+	f.updated = in
+	return in, nil
+}
+
+func (f *fakeNetwork) GetDNSConfig(_ context.Context, in *bisonetv2.TenantRequest, _ ...grpc.CallOption) (*bisonetv2.DNSConfig, error) {
+	return &bisonetv2.DNSConfig{TenantId: in.GetTenantId(), MagicDnsEnabled: true, BaseDomain: "acme.bisonet"}, nil
+}
+
+func TestDNSSearchDomainsAndRoutes(t *testing.T) {
+	net := &fakeNetwork{}
+	h := &AdminController{Admin: &fakeAdmin{}, Network: net, IAM: &fakeIAM{}}
+	org := uuid.NewString()
+
+	// Lecture sans domaines ni routes : listes vides, jamais null pour la console.
+	got, err := h.GetDNS(ctx(person(uuid.New())), &OrganizationPath{org})
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, got.SearchDomains)
+	assert.Equal(t, []DNSRoute{}, got.Routes)
+
+	in := &DNSInput{OrganizationPath: OrganizationPath{org}, DNS: DNS{MagicDNS: true, BaseDomain: "acme.bisonet",
+		Nameservers: []string{"1.1.1.1"}, SearchDomains: []string{"corp.local"},
+		Routes: []DNSRoute{{Domain: "corp.local", Nameservers: []string{"10.0.0.53", "10.0.0.54"}}}}}
+	got, err = h.UpdateDNS(ctx(person(uuid.New())), in)
+	require.NoError(t, err)
+	assert.Equal(t, org, net.updated.GetTenantId())
+	assert.Equal(t, []string{"corp.local"}, net.updated.GetSearchDomains(), "domaines de recherche transmis")
+	require.Len(t, net.updated.GetRoutes(), 1)
+	assert.Equal(t, "corp.local", net.updated.GetRoutes()[0].GetDomain())
+	assert.Equal(t, []string{"10.0.0.53", "10.0.0.54"}, net.updated.GetRoutes()[0].GetNameservers())
+	assert.Equal(t, in.Routes, got.Routes, "routes relues")
+	assert.Equal(t, []string{"corp.local"}, got.SearchDomains)
+}
+
+type fakeRelayNetwork struct {
+	bisonetv2.NetworkServiceClient
+	approved, withdrawn *bisonetv2.NodeRelayRequest
+	err                 error
+}
+
+func (f *fakeRelayNetwork) ApproveRelay(_ context.Context, in *bisonetv2.NodeRelayRequest, _ ...grpc.CallOption) (*bisonetv2.NodeRelayRecord, error) {
+	f.approved = in
+	return &bisonetv2.NodeRelayRecord{}, f.err
+}
+
+func (f *fakeRelayNetwork) WithdrawRelay(_ context.Context, in *bisonetv2.NodeRelayRequest, _ ...grpc.CallOption) (*emptypb.Empty, error) {
+	f.withdrawn = in
+	return &emptypb.Empty{}, f.err
+}
+
+type fakeRelayAdmin struct {
+	fakeAdmin
+	relay *bisonetv2.NodeRelayRecord
+}
+
+func (f *fakeRelayAdmin) GetNode(_ context.Context, in *bisonetv2.NodeID, _ ...grpc.CallOption) (*bisonetv2.NodeDetail, error) {
+	return &bisonetv2.NodeDetail{NodeId: in.GetNodeId(), Relay: f.relay}, nil
+}
+
+func TestRelay(t *testing.T) {
+	net := &fakeRelayNetwork{}
+	adm := &fakeRelayAdmin{relay: &bisonetv2.NodeRelayRecord{PublicEndpoint: "203.0.113.7:443", UdpPort: 3478,
+		Advertised: true, Approved: true, ApprovedBy: "user:2b1c0d6e-1111-4c2d-9e3f-000000000001 via bisocloud"}}
+	h := &AdminController{Admin: adm, Network: net, IAM: &fakeIAM{}}
+	org := uuid.NewString()
+	path := NodePath{OrganizationPath{org}, "n1"}
+
+	n, err := h.ApproveRelay(ctx(person(uuid.New())), &RelayInput{NodePath: path, Reason: "bureau de Pointe-Noire"})
+	require.NoError(t, err)
+	assert.Equal(t, org, net.approved.GetTenantId(), "relais limité à l'organisation")
+	assert.Equal(t, "bureau de Pointe-Noire", net.approved.GetReason())
+	require.NotNil(t, n.Relay)
+	assert.Equal(t, NodeRelay{PublicEndpoint: "203.0.113.7:443", UDPPort: 3478, Advertised: true, Approved: true,
+		ApprovedBy: "user:2b1c0d6e-1111-4c2d-9e3f-000000000001", State: "active"}, *n.Relay)
+
+	// États : annoncé seul → pending ; approuvé seul → idle ; ni l'un ni l'autre → absent.
+	assert.Equal(t, "pending", relayOut(&bisonetv2.NodeRelayRecord{Advertised: true}).State)
+	assert.Equal(t, "idle", relayOut(&bisonetv2.NodeRelayRecord{Approved: true, ApprovedBy: "policy:autoApprovers"}).State)
+	assert.Equal(t, "rules", relayOut(&bisonetv2.NodeRelayRecord{Approved: true, ApprovedBy: "policy:autoApprovers"}).ApprovedBy)
+	assert.Nil(t, relayOut(&bisonetv2.NodeRelayRecord{}))
+
+	_, err = h.WithdrawRelay(ctx(person(uuid.New())), &RelayWithdrawInput{NodePath: path})
+	require.NoError(t, err)
+	assert.Equal(t, "n1", net.withdrawn.GetNodeId())
+
+	// Plafond de 16 relais : le message de Bisonet passe tel quel (422).
+	net.err = status.Error(codes.ResourceExhausted, "16 relais au plus par organisation")
+	_, err = h.ApproveRelay(ctx(person(uuid.New())), &RelayInput{NodePath: path})
+	require.True(t, betoerrors.Is(err, betoerrors.CodeUnprocessable), "%v", err)
 }

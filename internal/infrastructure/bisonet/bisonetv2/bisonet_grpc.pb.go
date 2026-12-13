@@ -24,6 +24,7 @@ const (
 	AgentService_StreamNetmap_FullMethodName        = "/bisonet.v2.AgentService/StreamNetmap"
 	AgentService_RenewNodeKey_FullMethodName        = "/bisonet.v2.AgentService/RenewNodeKey"
 	AgentService_AdvertiseRoutes_FullMethodName     = "/bisonet.v2.AgentService/AdvertiseRoutes"
+	AgentService_AdvertiseRelay_FullMethodName      = "/bisonet.v2.AgentService/AdvertiseRelay"
 	AgentService_DeregisterNode_FullMethodName      = "/bisonet.v2.AgentService/DeregisterNode"
 	AgentService_ReportPathMetrics_FullMethodName   = "/bisonet.v2.AgentService/ReportPathMetrics"
 	AgentService_AcknowledgeConfig_FullMethodName   = "/bisonet.v2.AgentService/AcknowledgeConfig"
@@ -39,6 +40,8 @@ type AgentServiceClient interface {
 	StreamNetmap(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[NodeUpdate, NetmapUpdate], error)
 	RenewNodeKey(ctx context.Context, in *RenewRequest, opts ...grpc.CallOption) (*RenewResponse, error)
 	AdvertiseRoutes(ctx context.Context, in *RouteAdvertiseRequest, opts ...grpc.CallOption) (*RouteAdvertiseResponse, error)
+	// Relais hébergé par l'appareil (ADR 0015) : annonce ou retrait.
+	AdvertiseRelay(ctx context.Context, in *RelayAdvertiseRequest, opts ...grpc.CallOption) (*NodeRelayRecord, error)
 	DeregisterNode(ctx context.Context, in *DeregisterRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	ReportPathMetrics(ctx context.Context, in *PathMetrics, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	AcknowledgeConfig(ctx context.Context, in *ConfigAck, opts ...grpc.CallOption) (*emptypb.Empty, error)
@@ -97,6 +100,16 @@ func (c *agentServiceClient) AdvertiseRoutes(ctx context.Context, in *RouteAdver
 	return out, nil
 }
 
+func (c *agentServiceClient) AdvertiseRelay(ctx context.Context, in *RelayAdvertiseRequest, opts ...grpc.CallOption) (*NodeRelayRecord, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NodeRelayRecord)
+	err := c.cc.Invoke(ctx, AgentService_AdvertiseRelay_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentServiceClient) DeregisterNode(ctx context.Context, in *DeregisterRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
@@ -146,6 +159,8 @@ type AgentServiceServer interface {
 	StreamNetmap(grpc.BidiStreamingServer[NodeUpdate, NetmapUpdate]) error
 	RenewNodeKey(context.Context, *RenewRequest) (*RenewResponse, error)
 	AdvertiseRoutes(context.Context, *RouteAdvertiseRequest) (*RouteAdvertiseResponse, error)
+	// Relais hébergé par l'appareil (ADR 0015) : annonce ou retrait.
+	AdvertiseRelay(context.Context, *RelayAdvertiseRequest) (*NodeRelayRecord, error)
 	DeregisterNode(context.Context, *DeregisterRequest) (*emptypb.Empty, error)
 	ReportPathMetrics(context.Context, *PathMetrics) (*emptypb.Empty, error)
 	AcknowledgeConfig(context.Context, *ConfigAck) (*emptypb.Empty, error)
@@ -172,6 +187,9 @@ func (UnimplementedAgentServiceServer) RenewNodeKey(context.Context, *RenewReque
 }
 func (UnimplementedAgentServiceServer) AdvertiseRoutes(context.Context, *RouteAdvertiseRequest) (*RouteAdvertiseResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method AdvertiseRoutes not implemented")
+}
+func (UnimplementedAgentServiceServer) AdvertiseRelay(context.Context, *RelayAdvertiseRequest) (*NodeRelayRecord, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdvertiseRelay not implemented")
 }
 func (UnimplementedAgentServiceServer) DeregisterNode(context.Context, *DeregisterRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeregisterNode not implemented")
@@ -267,6 +285,24 @@ func _AgentService_AdvertiseRoutes_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_AdvertiseRelay_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RelayAdvertiseRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).AdvertiseRelay(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_AdvertiseRelay_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).AdvertiseRelay(ctx, req.(*RelayAdvertiseRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AgentService_DeregisterNode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeregisterRequest)
 	if err := dec(in); err != nil {
@@ -357,6 +393,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AdvertiseRoutes",
 			Handler:    _AgentService_AdvertiseRoutes_Handler,
+		},
+		{
+			MethodName: "AdvertiseRelay",
+			Handler:    _AgentService_AdvertiseRelay_Handler,
 		},
 		{
 			MethodName: "DeregisterNode",
@@ -2851,6 +2891,8 @@ const (
 	NetworkService_ReleaseOverlayIP_FullMethodName  = "/bisonet.v2.NetworkService/ReleaseOverlayIP"
 	NetworkService_ApproveRoute_FullMethodName      = "/bisonet.v2.NetworkService/ApproveRoute"
 	NetworkService_WithdrawRoute_FullMethodName     = "/bisonet.v2.NetworkService/WithdrawRoute"
+	NetworkService_ApproveRelay_FullMethodName      = "/bisonet.v2.NetworkService/ApproveRelay"
+	NetworkService_WithdrawRelay_FullMethodName     = "/bisonet.v2.NetworkService/WithdrawRelay"
 	NetworkService_GetDNSConfig_FullMethodName      = "/bisonet.v2.NetworkService/GetDNSConfig"
 	NetworkService_UpdateDNSConfig_FullMethodName   = "/bisonet.v2.NetworkService/UpdateDNSConfig"
 )
@@ -2866,6 +2908,10 @@ type NetworkServiceClient interface {
 	ReleaseOverlayIP(ctx context.Context, in *ReleaseIPRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	ApproveRoute(ctx context.Context, in *ApproveRoutesRequest, opts ...grpc.CallOption) (*RouteRecord, error)
 	WithdrawRoute(ctx context.Context, in *WithdrawRouteRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Relais d'un appareil (ADR 0015) : approbation ou retrait, réservés aux
+	// administrateurs.
+	ApproveRelay(ctx context.Context, in *NodeRelayRequest, opts ...grpc.CallOption) (*NodeRelayRecord, error)
+	WithdrawRelay(ctx context.Context, in *NodeRelayRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	GetDNSConfig(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*DNSConfig, error)
 	UpdateDNSConfig(ctx context.Context, in *DNSConfig, opts ...grpc.CallOption) (*DNSConfig, error)
 }
@@ -2918,6 +2964,26 @@ func (c *networkServiceClient) WithdrawRoute(ctx context.Context, in *WithdrawRo
 	return out, nil
 }
 
+func (c *networkServiceClient) ApproveRelay(ctx context.Context, in *NodeRelayRequest, opts ...grpc.CallOption) (*NodeRelayRecord, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NodeRelayRecord)
+	err := c.cc.Invoke(ctx, NetworkService_ApproveRelay_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *networkServiceClient) WithdrawRelay(ctx context.Context, in *NodeRelayRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, NetworkService_WithdrawRelay_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *networkServiceClient) GetDNSConfig(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*DNSConfig, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DNSConfig)
@@ -2949,6 +3015,10 @@ type NetworkServiceServer interface {
 	ReleaseOverlayIP(context.Context, *ReleaseIPRequest) (*emptypb.Empty, error)
 	ApproveRoute(context.Context, *ApproveRoutesRequest) (*RouteRecord, error)
 	WithdrawRoute(context.Context, *WithdrawRouteRequest) (*emptypb.Empty, error)
+	// Relais d'un appareil (ADR 0015) : approbation ou retrait, réservés aux
+	// administrateurs.
+	ApproveRelay(context.Context, *NodeRelayRequest) (*NodeRelayRecord, error)
+	WithdrawRelay(context.Context, *NodeRelayRequest) (*emptypb.Empty, error)
 	GetDNSConfig(context.Context, *TenantRequest) (*DNSConfig, error)
 	UpdateDNSConfig(context.Context, *DNSConfig) (*DNSConfig, error)
 	mustEmbedUnimplementedNetworkServiceServer()
@@ -2972,6 +3042,12 @@ func (UnimplementedNetworkServiceServer) ApproveRoute(context.Context, *ApproveR
 }
 func (UnimplementedNetworkServiceServer) WithdrawRoute(context.Context, *WithdrawRouteRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method WithdrawRoute not implemented")
+}
+func (UnimplementedNetworkServiceServer) ApproveRelay(context.Context, *NodeRelayRequest) (*NodeRelayRecord, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApproveRelay not implemented")
+}
+func (UnimplementedNetworkServiceServer) WithdrawRelay(context.Context, *NodeRelayRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method WithdrawRelay not implemented")
 }
 func (UnimplementedNetworkServiceServer) GetDNSConfig(context.Context, *TenantRequest) (*DNSConfig, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetDNSConfig not implemented")
@@ -3072,6 +3148,42 @@ func _NetworkService_WithdrawRoute_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NetworkService_ApproveRelay_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NodeRelayRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NetworkServiceServer).ApproveRelay(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NetworkService_ApproveRelay_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NetworkServiceServer).ApproveRelay(ctx, req.(*NodeRelayRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NetworkService_WithdrawRelay_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NodeRelayRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NetworkServiceServer).WithdrawRelay(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NetworkService_WithdrawRelay_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NetworkServiceServer).WithdrawRelay(ctx, req.(*NodeRelayRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _NetworkService_GetDNSConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(TenantRequest)
 	if err := dec(in); err != nil {
@@ -3130,6 +3242,14 @@ var NetworkService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "WithdrawRoute",
 			Handler:    _NetworkService_WithdrawRoute_Handler,
+		},
+		{
+			MethodName: "ApproveRelay",
+			Handler:    _NetworkService_ApproveRelay_Handler,
+		},
+		{
+			MethodName: "WithdrawRelay",
+			Handler:    _NetworkService_WithdrawRelay_Handler,
 		},
 		{
 			MethodName: "GetDNSConfig",

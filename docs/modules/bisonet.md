@@ -52,7 +52,7 @@ navigateur vers le control.
 | Route | Permission (sur l'organisation) | Rôle par défaut |
 |---|---|---|
 | `GET nodes`, `GET nodes/{node}` | `bisonet.nodes.list` | lecteur |
-| `POST nodes/{node}/approve`, `PUT …/tags`, `PUT …/expiry`, `PUT …/name`, `PUT …/routes`, `DELETE …/routes?prefix=`, `DELETE nodes/{node}` | `bisonet.nodes.manage` | éditeur |
+| `POST nodes/{node}/approve`, `PUT …/tags`, `PUT …/expiry`, `PUT …/name`, `PUT …/routes`, `DELETE …/routes?prefix=`, `PUT …/relay`, `DELETE …/relay`, `DELETE nodes/{node}` | `bisonet.nodes.manage` | éditeur |
 | `GET keys` (sans secret) | `bisonet.keys.list` | lecteur |
 | `POST keys` (secret montré une fois), `DELETE keys/{key}` | `bisonet.keys.manage` | éditeur |
 | `GET acl`, `GET dns` | `bisonet.policy.get` | lecteur |
@@ -73,6 +73,21 @@ navigateur vers le control.
 - Erreurs du control : code gRPC traduit (`grpcerr.go`) ; le message est
   gardé quand il parle de la demande (déjà dans la langue de la requête),
   remplacé par un message générique sinon (indisponible, certificat refusé).
+- `PUT dns` remplace tout le réglage : la console renvoie tous les champs
+  lus, y compris `search_domains` (8 au plus, le domaine du réseau toujours
+  en tête sans y figurer) et `routes` (split DNS : 32 domaines au plus, 1 à
+  4 serveurs chacun, zones inverses permises). Un champ omis est effacé.
+  Un domaine de recherche sans serveur pour le résoudre est refusé par
+  Bisonet (400, message traduit).
+- `route_approved_by` d'un appareil : `rules` quand les règles d'accès
+  (`autoApprovers`) ont approuvé la route, `user:<id>` pour une personne ;
+  le service par lequel elle est passée (« via … ») est retiré.
+- `relay` d'un appareil (ADR 0015 de Bisonet, relais chez le client) :
+  adresse publique, port STUN, `state` = `pending` (annoncé, à approuver),
+  `active` (annoncé et approuvé) ou `idle` (approuvé, plus annoncé),
+  `approved_by` simplifié comme `route_approved_by`. Absent quand l'appareil
+  n'annonce rien et n'est pas approuvé. Plafond de 16 relais par
+  organisation : 422 avec le message de Bisonet.
 - Appel limité à 15 s ; connexion paresseuse (un control absent au démarrage
   ne bloque pas l'API).
 

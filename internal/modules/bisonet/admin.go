@@ -89,20 +89,26 @@ func parseOrg(s string) (uuid.UUID, error) {
 
 // Node : machine du réseau.
 type Node struct {
-	ID                 string     `json:"id"`
-	Hostname           string     `json:"hostname"`
-	GivenName          string     `json:"given_name" description:"Nom donné par un administrateur ; vide : l'appareil porte son nom de machine"`
-	OS                 string     `json:"os"`
-	AgentVersion       string     `json:"agent_version"`
-	IPv4               string     `json:"ipv4"`
-	IPv6               string     `json:"ipv6"`
-	Status             string     `json:"status" enum:"pending,approved,revoked,quarantined,unknown"`
-	Ephemeral          bool       `json:"ephemeral"`
-	Tags               []string   `json:"tags"`
-	Endpoints          []string   `json:"endpoints"`
-	AdvertisedRoutes   []string   `json:"advertised_routes"`
-	ApprovedRoutes     []string   `json:"approved_routes"`
-	ExitNode           bool       `json:"exit_node" description:"Nœud de sortie approuvé (0.0.0.0/0 et ::/0 approuvées)"`
+	ID               string   `json:"id"`
+	Hostname         string   `json:"hostname"`
+	GivenName        string   `json:"given_name" description:"Nom donné par un administrateur ; vide : l'appareil porte son nom de machine"`
+	OS               string   `json:"os"`
+	AgentVersion     string   `json:"agent_version"`
+	IPv4             string   `json:"ipv4"`
+	IPv6             string   `json:"ipv6"`
+	Status           string   `json:"status" enum:"pending,approved,revoked,quarantined,unknown"`
+	Ephemeral        bool     `json:"ephemeral"`
+	Tags             []string `json:"tags"`
+	Endpoints        []string `json:"endpoints"`
+	AdvertisedRoutes []string `json:"advertised_routes"`
+	ApprovedRoutes   []string `json:"approved_routes"`
+	ExitNode         bool     `json:"exit_node" description:"Nœud de sortie approuvé (0.0.0.0/0 et ::/0 approuvées)"`
+	// RouteApprovedBy : route approuvée → « rules » (autoApprovers des règles
+	// d'accès, ADR 0009 de Bisonet) ou « user:<uuid> » (une personne).
+	RouteApprovedBy map[string]string `json:"route_approved_by" description:"Qui a approuvé chaque route : rules (règles d'accès) ou user:<id>"`
+	// Relay : l'appareil sert de relais à l'organisation (ADR 0015 de Bisonet) ;
+	// absent s'il n'en annonce pas et n'est pas approuvé.
+	Relay              *NodeRelay `json:"relay,omitempty"`
 	RelayRegion        string     `json:"relay_region"`
 	KeyExpiresAt       *time.Time `json:"key_expires_at"`
 	KeyExpiryDisabled  bool       `json:"key_expiry_disabled"`
@@ -111,6 +117,16 @@ type Node struct {
 	IPv4BlockedBy      string     `json:"ipv4_blocked_by" enum:"tailscale,firewall,route," description:"Ce qui bloque l'IPv4 entrante, vide sinon"`
 	IPv4RouteConflicts uint32     `json:"ipv4_route_conflicts" description:"Nombre d'appareils vers lesquels l'IPv4 part par un autre réseau privé (joints en IPv6)"`
 	IPv4ConflictVia    string     `json:"ipv4_conflict_via" description:"Interface de l'autre réseau en cause (ex. wt0), vide sinon"`
+}
+
+// NodeRelay : relais tenu par un appareil de l'organisation (ADR 0015 de Bisonet).
+type NodeRelay struct {
+	PublicEndpoint string `json:"public_endpoint" description:"Adresse publique annoncée (hôte:port)"`
+	UDPPort        uint32 `json:"udp_port" description:"Port STUN (UDP)"`
+	Advertised     bool   `json:"advertised" description:"L'appareil propose d'être relais"`
+	Approved       bool   `json:"approved" description:"Un administrateur ou les règles d'accès l'ont accepté"`
+	ApprovedBy     string `json:"approved_by" description:"rules (règles d'accès), user:<id>, vide si non approuvé"`
+	State          string `json:"state" enum:"pending,active,idle" description:"pending : annoncé, à approuver ; active : annoncé et approuvé ; idle : approuvé, plus annoncé"`
 }
 
 // ListNodesInput : filtres de la liste.
@@ -253,6 +269,38 @@ func (h *AdminController) ApproveRoutes(c *gin.Context, in *RoutesInput) (*Node,
 	})
 }
 
+// RelayInput : relais d'un appareil à approuver.
+type RelayInput struct {
+	NodePath
+	Reason string `json:"reason" validate:"max=500"`
+}
+
+// RelayWithdrawInput : relais d'un appareil à retirer.
+type RelayWithdrawInput struct {
+	NodePath
+	Reason string `query:"reason" validate:"max=500"`
+}
+
+// ApproveRelay : accepter l'appareil comme relais de l'organisation (ADR 0015 de Bisonet).
+func (h *AdminController) ApproveRelay(c *gin.Context, in *RelayInput) (*Node, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
+		if _, err := h.Network.ApproveRelay(ctx, &bisonetv2.NodeRelayRequest{TenantId: org, NodeId: in.NodeID, Reason: in.Reason}); err != nil {
+			return nil, err
+		}
+		return nodeResult(h.Admin.GetNode(ctx, &bisonetv2.NodeID{TenantId: org, NodeId: in.NodeID}))
+	})
+}
+
+// WithdrawRelay : ne plus utiliser l'appareil comme relais.
+func (h *AdminController) WithdrawRelay(c *gin.Context, in *RelayWithdrawInput) (*Node, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
+		if _, err := h.Network.WithdrawRelay(ctx, &bisonetv2.NodeRelayRequest{TenantId: org, NodeId: in.NodeID, Reason: in.Reason}); err != nil {
+			return nil, err
+		}
+		return nodeResult(h.Admin.GetNode(ctx, &bisonetv2.NodeID{TenantId: org, NodeId: in.NodeID}))
+	})
+}
+
 // WithdrawInput : route à retirer.
 type WithdrawInput struct {
 	NodePath
@@ -296,7 +344,41 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		KeyExpiryDisabled: n.GetKeyExpiryDisabled(), LastSeenAt: optTime(n.GetLastSeenAt()),
 		IPv4Inbound: ipv4InboundNames[n.GetIpv4Inbound()], IPv4BlockedBy: n.GetIpv4BlockedBy(),
 		IPv4RouteConflicts: n.GetIpv4RouteConflicts(), IPv4ConflictVia: n.GetIpv4ConflictVia(),
+		RouteApprovedBy: approvers(n.GetRouteApprovedBy()),
+		Relay:           relayOut(n.GetRelay()),
 	}
+}
+
+func relayOut(r *bisonetv2.NodeRelayRecord) *NodeRelay {
+	if r == nil || (!r.GetAdvertised() && !r.GetApproved()) {
+		return nil
+	}
+	state := "idle"
+	switch {
+	case r.GetAdvertised() && r.GetApproved():
+		state = "active"
+	case r.GetAdvertised():
+		state = "pending"
+	}
+	return &NodeRelay{PublicEndpoint: r.GetPublicEndpoint(), UDPPort: r.GetUdpPort(), Advertised: r.GetAdvertised(),
+		Approved: r.GetApproved(), ApprovedBy: approvers(map[string]string{"": r.GetApprovedBy()})[""], State: state}
+}
+
+// approvers : « policy:autoApprovers » → « rules », « user:<uuid> via
+// <service> » → « user:<uuid> » ; le service ne regarde pas la console.
+func approvers(in map[string]string) map[string]string {
+	out := make(map[string]string, len(in))
+	for prefix, by := range in {
+		switch {
+		case by == "policy:autoApprovers":
+			out[prefix] = "rules"
+		case strings.HasPrefix(by, "user:"):
+			out[prefix], _, _ = strings.Cut(by, " ")
+		case by != "":
+			out[prefix] = by
+		}
+	}
+	return out
 }
 
 // Valeur absente de la table (enum plus récent que cette copie du contrat) :
@@ -500,6 +582,16 @@ type DNS struct {
 	BaseDomain    string            `json:"base_domain"`
 	Nameservers   []string          `json:"nameservers"`
 	StaticRecords map[string]string `json:"static_records"`
+	// SearchDomains : « nas » est essayé comme nas.<domaine> ; le domaine du
+	// réseau vient toujours en premier sans figurer dans la liste.
+	SearchDomains []string   `json:"search_domains" validate:"max=8" description:"Domaines de recherche (8 au plus)"`
+	Routes        []DNSRoute `json:"routes" validate:"max=32,dive" description:"Serveurs par domaine (split DNS, 32 au plus)"`
+}
+
+// DNSRoute : serveurs d'un domaine (split DNS).
+type DNSRoute struct {
+	Domain      string   `json:"domain" validate:"required" description:"Domaine, zone inverse permise (ex. 168.192.in-addr.arpa)"`
+	Nameservers []string `json:"nameservers" validate:"min=1,max=4" description:"Serveurs de ce domaine (1 à 4)"`
 }
 
 // DNSInput : nouveaux réglages DNS.
@@ -519,7 +611,8 @@ func (h *AdminController) GetDNS(c *gin.Context, in *OrganizationPath) (*DNS, er
 func (h *AdminController) UpdateDNS(c *gin.Context, in *DNSInput) (*DNS, error) {
 	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*DNS, error) {
 		return dnsResult(h.Network.UpdateDNSConfig(ctx, &bisonetv2.DNSConfig{TenantId: org, MagicDnsEnabled: in.MagicDNS,
-			BaseDomain: in.BaseDomain, Nameservers: in.Nameservers, StaticRecords: in.StaticRecords}))
+			BaseDomain: in.BaseDomain, Nameservers: in.Nameservers, StaticRecords: in.StaticRecords,
+			SearchDomains: in.SearchDomains, Routes: dnsRoutesIn(in.Routes)}))
 	})
 }
 
@@ -531,7 +624,20 @@ func dnsResult(d *bisonetv2.DNSConfig, err error) (*DNS, error) {
 	if rec == nil {
 		rec = map[string]string{}
 	}
-	return &DNS{MagicDNS: d.GetMagicDnsEnabled(), BaseDomain: d.GetBaseDomain(), Nameservers: orEmpty(d.GetNameservers()), StaticRecords: rec}, nil
+	routes := make([]DNSRoute, 0, len(d.GetRoutes()))
+	for _, r := range d.GetRoutes() {
+		routes = append(routes, DNSRoute{Domain: r.GetDomain(), Nameservers: orEmpty(r.GetNameservers())})
+	}
+	return &DNS{MagicDNS: d.GetMagicDnsEnabled(), BaseDomain: d.GetBaseDomain(), Nameservers: orEmpty(d.GetNameservers()),
+		StaticRecords: rec, SearchDomains: orEmpty(d.GetSearchDomains()), Routes: routes}, nil
+}
+
+func dnsRoutesIn(in []DNSRoute) []*bisonetv2.DNSRoute {
+	out := make([]*bisonetv2.DNSRoute, 0, len(in))
+	for _, r := range in {
+		out = append(out, &bisonetv2.DNSRoute{Domain: r.Domain, Nameservers: r.Nameservers})
+	}
+	return out
 }
 
 // ── Journal ──────────────────────────────────────────────────────────────

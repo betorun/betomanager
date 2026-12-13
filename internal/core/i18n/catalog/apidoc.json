@@ -3946,5 +3946,57 @@
  {
   "fr": "Vrai : l'appareil rejoint le réseau de l'organisation ; faux : la demande est refusée",
   "en": "True: the device joins the organization's network; false: the request is refused"
+ },
+ {
+  "fr": "Domaines de recherche (8 au plus)",
+  "en": "Search domains (8 at most)"
+ },
+ {
+  "fr": "Serveurs par domaine (split DNS, 32 au plus)",
+  "en": "Servers per domain (split DNS, 32 at most)"
+ },
+ {
+  "fr": "Domaine, zone inverse permise (ex. 168.192.in-addr.arpa)",
+  "en": "Domain, reverse zone allowed (e.g. 168.192.in-addr.arpa)"
+ },
+ {
+  "fr": "Serveurs de ce domaine (1 à 4)",
+  "en": "Servers for this domain (1 to 4)"
+ },
+ {
+  "fr": "Qui a approuvé chaque route : rules (règles d'accès) ou user:<id>",
+  "en": "Who approved each route: rules (access rules) or user:<id>"
+ },
+ {
+  "fr": "Accepter un appareil comme relais de l'organisation (il a annoncé son adresse publique)",
+  "en": "Accept a device as a relay of the organization (it advertised its public address)"
+ },
+ {
+  "fr": "Ne plus utiliser un appareil comme relais de l'organisation",
+  "en": "Stop using a device as a relay of the organization"
+ },
+ {
+  "fr": "Adresse publique annoncée (hôte:port)",
+  "en": "Advertised public address (host:port)"
+ },
+ {
+  "fr": "Port STUN (UDP)",
+  "en": "STUN port (UDP)"
+ },
+ {
+  "fr": "L'appareil propose d'être relais",
+  "en": "The device offers to be a relay"
+ },
+ {
+  "fr": "Un administrateur ou les règles d'accès l'ont accepté",
+  "en": "An administrator or the access rules accepted it"
+ },
+ {
+  "fr": "rules (règles d'accès), user:<id>, vide si non approuvé",
+  "en": "rules (access rules), user:<id>, empty if not approved"
+ },
+ {
+  "fr": "pending : annoncé, à approuver ; active : annoncé et approuvé ; idle : approuvé, plus annoncé",
+  "en": "pending: advertised, to approve; active: advertised and approved; idle: approved, no longer advertised"
  }
 ]

@@ -123,6 +123,8 @@ service AgentService {
   rpc StreamNetmap(stream NodeUpdate) returns (stream NetmapUpdate);
   rpc RenewNodeKey(RenewRequest) returns (RenewResponse);
   rpc AdvertiseRoutes(RouteAdvertiseRequest) returns (RouteAdvertiseResponse);
+  // Relais hébergé par l'appareil (ADR 0015) : annonce ou retrait.
+  rpc AdvertiseRelay(RelayAdvertiseRequest) returns (NodeRelayRecord);
   rpc DeregisterNode(DeregisterRequest) returns (google.protobuf.Empty);
   rpc ReportPathMetrics(PathMetrics) returns (google.protobuf.Empty);
   rpc AcknowledgeConfig(ConfigAck) returns (google.protobuf.Empty);
@@ -184,6 +186,10 @@ message NodeUpdate {
   // (affichage). Vides : aucun conflit, ou agent qui ne vérifie pas.
   repeated string ipv4_route_conflicts = 9;
   string ipv4_conflict_via = 10;
+  // Relais de rattachement choisi par l'agent (le plus proche, ADR 0006
+  // complément) : ses pairs passent par lui pour le joindre. Vide : agent
+  // qui ne choisit pas (premier relais de la carte par identifiant).
+  string home_relay_id = 11;
 }
 
 message NetmapUpdate {
@@ -207,6 +213,9 @@ message NetmapUpdate {
   // L'IPv4 entrante du nœud qui reçoit la carte est bloquée (ADR 0011) :
   // son résolveur ne donne que l'IPv6 de ses pairs.
   bool self_ipv4_unreachable = 12;
+  // Appareil qui sert de relais (ADR 0015) : appareils de son organisation
+  // qu'il peut relayer (approuvés, clé valide). Vide pour les autres.
+  repeated string relay_client_node_ids = 13;
 }
 
 message PeerInfo {
@@ -232,6 +241,13 @@ message PeerInfo {
   // l'appareil part dans un autre réseau (ADR 0011) : le joindre par son
   // IPv6 (le résolveur ne donne pas son adresse IPv4).
   bool ipv4_unreachable = 13;
+  // Relais de rattachement du pair (NodeUpdate.home_relay_id) : le joindre
+  // par ce relais. Vide : premier relais de la carte par identifiant.
+  string home_relay_id = 14;
+  // bisodrop (ADR 0016) : l'appareil peut envoyer des fichiers à ce pair
+  // (file_target), et en recevoir de lui (file_sender).
+  bool file_target = 15;
+  bool file_sender = 16;
 }
 
 message RenewRequest {
@@ -259,6 +275,28 @@ message RouteAdvertiseRequest {
 
 message RouteAdvertiseResponse {
   repeated RouteRecord routes = 1;
+}
+
+// RelayAdvertiseRequest : l'appareil authentifié propose de servir de
+// relais à son organisation (ADR 0015). public_endpoint : hôte:port TCP
+// joignable d'Internet (HTTPS du relais) ; vide : annonce retirée.
+// udp_port : STUN sur le même hôte (0 : pas de STUN).
+message RelayAdvertiseRequest {
+  string node_id = 1;
+  string public_endpoint = 2;
+  uint32 udp_port = 3;
+}
+
+// NodeRelayRecord : relais d'un appareil (ADR 0015). Il sert quand il est
+// annoncé ET approuvé. approved_by : comme RouteRecord.approved_by.
+message NodeRelayRecord {
+  string tenant_id = 1;
+  string node_id = 2;
+  string public_endpoint = 3;
+  uint32 udp_port = 4;
+  bool advertised = 5;
+  bool approved = 6;
+  string approved_by = 7;
 }
 
 // DeregisterRequest : le nœud authentifié quitte le réseau (bisonet logout).
@@ -428,6 +466,12 @@ message NodeDetail {
   // (ADR 0011 complément), et l'interface en cause.
   uint32 ipv4_route_conflicts = 22;
   string ipv4_conflict_via = 23;
+  // Route approuvée → qui l'a approuvée (RouteRecord.approved_by) ;
+  // « policy:autoApprovers » : par les règles d'accès, elle revient à la
+  // prochaine annonce si on la retire.
+  map<string, string> route_approved_by = 24;
+  // Relais hébergé par l'appareil (ADR 0015) ; absent : aucun.
+  NodeRelayRecord relay = 25;
 }
 
 message ApproveNodeRequest {
@@ -541,6 +585,19 @@ message DNSConfig {
   string base_domain = 3;
   repeated string nameservers = 4;
   map<string, string> static_records = 5;
+  // Domaines de recherche (ADR 0008, complément) : « nas » est essayé
+  // comme nas.<domaine>. Le domaine du réseau (MagicDNS) vient en premier
+  // sans y figurer.
+  repeated string search_domains = 6;
+  // Serveurs par domaine (split DNS) : les questions de ce domaine vont à
+  // ces serveurs plutôt qu'aux serveurs généraux.
+  repeated DNSRoute routes = 7;
+}
+
+// Serveurs d'un domaine (split DNS, ADR 0008, complément).
+message DNSRoute {
+  string domain = 1;
+  repeated string nameservers = 2;
 }
 
 message TenantPlan {
@@ -639,6 +696,13 @@ message RelayEndpoint {
   string hostname = 4;
   uint32 udp_port = 5;
   uint32 https_port = 6;
+  // Relais réservé à l'organisation qui reçoit la carte (ADR 0006,
+  // complément) : l'agent le préfère dès qu'il répond.
+  bool reserved = 7;
+  // Relais hébergé par cet appareil de l'organisation (ADR 0015) : il
+  // présente son certificat d'appareil, pas un certificat public.
+  // relay_id vaut alors node_id.
+  string node_id = 8;
 }
 
 message RelayNode {
@@ -680,6 +744,9 @@ message RelayHeartbeat {
   // Organisations qui ont au moins une session sur ce relais (ADR 0013),
   // 1000 au plus.
   repeated string active_tenants = 8;
+  // Révocations des certificats de nœud déjà connues du relais : date de
+  // revocations_as_of de la dernière directive ; 0 : aucune (démarrage).
+  int64 revocations_since_unix_ms = 9;
 }
 
 message RelayDirective {
@@ -689,6 +756,17 @@ message RelayDirective {
   // Débit relayé de celles des active_tenants dont l'offre en fixe un
   // (ADR 0013) ; les autres gardent la valeur par défaut du relais.
   map<string, RelayTenantLimit> tenant_limits = 4;
+  // Certificats de nœud révoqués depuis revocations_since_unix_ms et encore
+  // valides : le relais les refuse et coupe leurs sessions.
+  repeated RevokedNodeCertificate revoked_node_certificates = 5;
+  // À renvoyer dans le prochain battement (revocations_since_unix_ms).
+  int64 revocations_as_of_unix_ms = 6;
+}
+
+// Certificat de nœud révoqué, gardé par le relais jusqu'à sa fin.
+message RevokedNodeCertificate {
+  string serial = 1;          // hexadécimal
+  int64 not_after_unix = 2;
 }
 
 // Débit relayé par session d'une organisation (ADR 0013).
@@ -1044,6 +1122,10 @@ service NetworkService {
   rpc ReleaseOverlayIP(ReleaseIPRequest) returns (google.protobuf.Empty);
   rpc ApproveRoute(ApproveRoutesRequest) returns (RouteRecord);
   rpc WithdrawRoute(WithdrawRouteRequest) returns (google.protobuf.Empty);
+  // Relais d'un appareil (ADR 0015) : approbation ou retrait, réservés aux
+  // administrateurs.
+  rpc ApproveRelay(NodeRelayRequest) returns (NodeRelayRecord);
+  rpc WithdrawRelay(NodeRelayRequest) returns (google.protobuf.Empty);
   rpc GetDNSConfig(TenantRequest) returns (DNSConfig);
   rpc UpdateDNSConfig(DNSConfig) returns (DNSConfig);
 }
@@ -1076,6 +1158,10 @@ message RouteRecord {
   string prefix = 4;
   bool is_exit_node = 5;
   bool approved = 6;
+  // Qui l'a approuvée (ADR 0009) : « user:<uuid> via <service> » pour une
+  // personne, « policy:autoApprovers » pour les règles d'accès ; vide si
+  // elle ne l'est pas.
+  string approved_by = 7;
 }
 
 // WithdrawRouteRequest : approbation d'une route retirée ; 0.0.0.0/0 ou
@@ -1085,4 +1171,10 @@ message WithdrawRouteRequest {
   string node_id = 2;
   string prefix = 3;
   string reason = 4;
+}
+
+message NodeRelayRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  string reason = 3;
 }
