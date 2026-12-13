@@ -79,7 +79,8 @@ type BisonetConfig struct {
 	Endpoint string `mapstructure:"endpoint"`
 	// ServerName : nom attendu dans le certificat du control (défaut : l'hôte de Endpoint).
 	ServerName string `mapstructure:"server_name"`
-	// CAFile : AC qui signe le certificat du control.
+	// CAFile : AC qui signe le certificat du control ; vide : autorités du
+	// système (certificat public, Let's Encrypt en production).
 	CAFile string `mapstructure:"ca_file"`
 	// CertFile, KeyFile : certificat client de Bisocloud.
 	CertFile string `mapstructure:"cert_file"`

@@ -62,7 +62,8 @@ x-app-env: &app-env
   KUBEMANAGER_LOGGER_FORMAT: json
   KUBEMANAGER_SERVER_HTTP_PORT: "8080"
   KUBEMANAGER_SERVER_SHUTDOWN_TIMEOUT: 20s
-  KUBEMANAGER_SERVER_ALLOWED_ORIGINS: https://${CONSOLE_HOST:?}
+  # Console et interface Bisonet (MESH_HOST) : même image, deux origines.
+  KUBEMANAGER_SERVER_ALLOWED_ORIGINS: https://${CONSOLE_HOST:?},https://${MESH_HOST:?}
   KUBEMANAGER_SERVER_TRUSTED_PROXIES: 172.30.0.10,172.30.0.11
   KUBEMANAGER_FRONTEND_URL: https://${CONSOLE_HOST:?}
   # Liens des e-mails à l'équipe : back-office servi sur le réseau privé de
@@ -237,6 +238,7 @@ x-app-env: &app-env
   KUBEMANAGER_COMPUTE_ENABLED: ${COMPUTE_ENABLED:-false}
   KUBEMANAGER_COMPUTE_TASK_QUEUE: compute
 
+# Recopiée dans api et worker (plus le certificat Bisonet) : garder les listes alignées.
 x-app-volumes: &app-volumes
   - ${BETORUN_SECRETS_DIR:?}/registry/token.crt:/etc/betorun/registry/token.crt:ro
   - ${BETORUN_SECRETS_DIR:?}/registry/token.key:/etc/betorun/registry/token.key:ro
@@ -509,7 +511,19 @@ services:
       GOMEMLIMIT: 410MiB
       # Commandes réelles de VPS (faux : offres et prix seulement).
       KUBEMANAGER_COMPUTE_ORDERING_ENABLED: ${COMPUTE_ORDERING_ENABLED:-false}
-    volumes: *app-volumes
+      # Client du control Bisonet (ADR 0014 de Bisonet) : vide, désactivé.
+      # Certificat public (Let's Encrypt) : pas d'AC à fournir ; certificat
+      # client de Bisocloud dans <secrets>/bisonet (90 jours, renouvelé à la main).
+      KUBEMANAGER_BISONET_ENDPOINT: ${BISONET_ENDPOINT:-}
+      KUBEMANAGER_BISONET_CERT_FILE: /etc/betorun/bisonet/bisocloud.crt
+      KUBEMANAGER_BISONET_KEY_FILE: /etc/betorun/bisonet/bisocloud.key
+    # Volumes communs, plus le certificat client Bisonet (api et worker seulement).
+    volumes:
+      - ${BETORUN_SECRETS_DIR:?}/registry/token.crt:/etc/betorun/registry/token.crt:ro
+      - ${BETORUN_SECRETS_DIR:?}/registry/token.key:/etc/betorun/registry/token.key:ro
+      - ${BETORUN_SECRETS_DIR:?}/kubeconfig:/etc/betorun/kubeconfig:ro
+      - ${BETORUN_SECRETS_DIR:?}/github:/etc/betorun/github:ro
+      - ${BETORUN_SECRETS_DIR:?}/bisonet:/etc/betorun/bisonet:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/ready"]
       interval: 15s
@@ -547,7 +561,18 @@ services:
       KUBEMANAGER_TEMPORAL_STICKY_CACHE_SIZE: "256"
       KUBEMANAGER_TEMPORAL_WORKER_STOP_TIMEOUT: 30s
       GOMEMLIMIT: 614MiB
-    volumes: *app-volumes
+      # Client du control Bisonet (ADR 0014 de Bisonet) : vide, désactivé.
+      # Certificat public (Let's Encrypt) : pas d'AC à fournir ; certificat
+      # client de Bisocloud dans <secrets>/bisonet (90 jours, renouvelé à la main).
+      KUBEMANAGER_BISONET_ENDPOINT: ${BISONET_ENDPOINT:-}
+      KUBEMANAGER_BISONET_CERT_FILE: /etc/betorun/bisonet/bisocloud.crt
+      KUBEMANAGER_BISONET_KEY_FILE: /etc/betorun/bisonet/bisocloud.key
+    volumes:
+      - ${BETORUN_SECRETS_DIR:?}/registry/token.crt:/etc/betorun/registry/token.crt:ro
+      - ${BETORUN_SECRETS_DIR:?}/registry/token.key:/etc/betorun/registry/token.key:ro
+      - ${BETORUN_SECRETS_DIR:?}/kubeconfig:/etc/betorun/kubeconfig:ro
+      - ${BETORUN_SECRETS_DIR:?}/github:/etc/betorun/github:ro
+      - ${BETORUN_SECRETS_DIR:?}/bisonet:/etc/betorun/bisonet:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
       interval: 15s
@@ -701,6 +726,8 @@ services:
       LANDING_URL: https://${LANDING_HOST:?}
       # Site de documentation (kweb) : seul hôte où les pages de docs sont servies.
       DOCS_URL: https://${DOCS_HOST:?}
+      # Interface Bisonet (kweb lib/mesh/paths.ts) : servie sur son propre hôte.
+      MESH_URL: https://${MESH_HOST:?}
     # Le BFF appelle l'API par son nom public : via Caddy, sur le réseau interne.
     extra_hosts:
       - ${API_HOST:?}:172.30.0.10
@@ -750,6 +777,7 @@ services:
       DOCS_HOST: ${DOCS_HOST:?}
       GET_HOST: ${GET_HOST:?}
       CONSOLE_HOST: ${CONSOLE_HOST:?}
+      MESH_HOST: ${MESH_HOST:?}
       API_HOST: ${API_HOST:?}
       REGISTRY_HOST: ${REGISTRY_HOST:?}
       REALTIME_HOST: ${REALTIME_HOST:?}
