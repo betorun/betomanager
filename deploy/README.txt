@@ -82,6 +82,7 @@ Machine de construction de la console : Docker. Pas le serveur 1 : next build
   edge.<domaine>            A       <IP2>    cible CNAME des domaines de sites
   *.sites.<domaine>         A       <IP2>    sites statiques (static-edge, cluster)
   *.apps.<domaine>          A       <IP2>    conteneurs des clients (section 7 septies)
+  mesh.<domaine>            A       <IP1>    interface Bisonet (MESH_HOST, section 5 ter)
 
 Keycloak n'a aucun nom public, et n'en aura pas.
 
@@ -249,6 +250,36 @@ et dans .env.prod : GITHUB_APP_ID, GITHUB_APP_SLUG (nom dans l'URL de l'app),
 GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, GITHUB_APP_WEBHOOK_SECRET, et
 GITHUB_APP_PRIVATE_KEY_FILE=/etc/betorun/github/app.pem. Une configuration à moitié
 remplie empêche l'API de démarrer.
+
+
+5 TER. BISONET (RÉSEAU PRIVÉ)
+-----------------------------
+
+Le control Bisonet, sa base et le premier relais tournent sur un serveur à
+part (ADR 0014 de Bisonet, kit bisonet/deploy/prod) ; cette stack ne porte que
+l'interface web (MESH_HOST, même image que la console) et le client du
+control dans api et worker.
+
+  - .env.prod : MESH_HOST=mesh.<domaine> (obligatoire : origine autorisée de
+    l'API et site Caddy), FRONTEND_APPS={"mesh":{"base_url":"https://mesh.<domaine>","name":"Bisonet"}}
+    et BISONET_ENDPOINT=control.bisonet.<domaine>:8443 (vide : Bisonet
+    désactivé, l'interface affiche alors le réseau indisponible).
+  - Certificat client de Bisocloud (PKI de prod de Bisonet, 01-pki.sh) :
+
+        install -d -m 700 -o 10001 /opt/betorun/secrets/bisonet
+        install -m 644 -o 10001 bisocloud.crt /opt/betorun/secrets/bisonet/bisocloud.crt
+        install -m 600 -o 10001 bisocloud.key /opt/betorun/secrets/bisonet/bisocloud.key
+
+    Le certificat dure 90 jours : le renouveler à la main avant échéance
+    (bisonet/deploy/prod/README.md, section 6), puis compose.sh restart api worker.
+    Le control a un certificat public (Let's Encrypt) : aucune AC à fournir.
+  - Connexion Google, GitHub et SSO depuis mesh.<domaine> : déclarer chez
+    chaque fournisseur https://mesh.<domaine>/auth/callback/google,
+    https://mesh.<domaine>/auth/callback/github et
+    https://mesh.<domaine>/auth/sso/callback.
+  - Le control lit au démarrage l'émetteur et les clés publiques de l'API :
+    https://api.<domaine>/kmanager/v1/iam et
+    https://api.<domaine>/kmanager/v1/iam/.well-known/jwks.json (publics).
 
 
 6. ORDRE DE DÉMARRAGE

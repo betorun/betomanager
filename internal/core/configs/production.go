@@ -457,7 +457,11 @@ func (c *GlobalConfig) checkOptional(v *configCheck) {
 		if b.Insecure {
 			v.fail("bisonet.insecure", "connexion en clair refusée en production (mTLS obligatoire)")
 		}
-		v.file("bisonet.ca_file", b.CAFile)
+		// ca_file facultatif : vide, le certificat du control est vérifié par
+		// les autorités du système (Let's Encrypt, ADR 0014 de Bisonet).
+		if b.CAFile != "" {
+			v.file("bisonet.ca_file", b.CAFile)
+		}
 		v.file("bisonet.cert_file", b.CertFile)
 		v.file("bisonet.key_file", b.KeyFile)
 	}

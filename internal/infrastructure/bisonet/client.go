@@ -76,16 +76,21 @@ func transportCredentials(cfg configs.BisonetConfig, endpoint string) (credentia
 	if cfg.Insecure {
 		return insecure.NewCredentials(), nil
 	}
-	if cfg.CAFile == "" || cfg.CertFile == "" || cfg.KeyFile == "" {
-		return nil, errors.New("bisonet: ca_file, cert_file and key_file are required (mTLS)")
+	if cfg.CertFile == "" || cfg.KeyFile == "" {
+		return nil, errors.New("bisonet: cert_file and key_file are required (mTLS)")
 	}
-	ca, err := os.ReadFile(cfg.CAFile)
-	if err != nil {
-		return nil, fmt.Errorf("bisonet: read ca_file: %w", err)
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(ca) {
-		return nil, errors.New("bisonet: ca_file holds no PEM certificate")
+	// ca_file vide : certificat du control signé par une autorité publique
+	// (Let's Encrypt en production, ADR 0014 de Bisonet) : autorités du système.
+	var pool *x509.CertPool
+	if cfg.CAFile != "" {
+		ca, err := os.ReadFile(cfg.CAFile)
+		if err != nil {
+			return nil, fmt.Errorf("bisonet: read ca_file: %w", err)
+		}
+		pool = x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(ca) {
+			return nil, errors.New("bisonet: ca_file holds no PEM certificate")
+		}
 	}
 	cert, err := tls.LoadX509KeyPair(cfg.CertFile, cfg.KeyFile)
 	if err != nil {
