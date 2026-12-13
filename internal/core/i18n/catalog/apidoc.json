@@ -4130,5 +4130,61 @@
  {
   "fr": "permission IAM `%s` pour la personne elle-même, jamais un agent en son nom, ou `%s` pour un compte de service",
   "en": "IAM permission `%s` for the person themselves, never an agent on their behalf, or `%s` for a service account"
+ },
+ {
+  "fr": "Adresse publique de l'appareil (nom complet), vide s'il n'en a pas",
+  "en": "Public address of the device (full name), empty if it has none"
+ },
+ {
+  "fr": "État de l'adresse publique, vide sans adresse",
+  "en": "Status of the public address, empty without an address"
+ },
+ {
+  "fr": "user:<id> de l'administrateur qui l'a fermée",
+  "en": "user:<id> of the administrator who closed it"
+ },
+ {
+  "fr": "Octets relayés sur 30 jours",
+  "en": "Bytes relayed over 30 days"
+ },
+ {
+  "fr": "Connexions publiques raccordées sur 30 jours",
+  "en": "Public connections forwarded over 30 days"
+ },
+ {
+  "fr": "Nom public complet",
+  "en": "Full public name"
+ },
+ {
+  "fr": "active : servie ; plan : offre pleine ou sans adresse ; forbidden : la section funnel des règles ne le permet pas ; expired : clé de l'appareil échue ; disabled : fermée par l'appareil ; blocked : fermée par un administrateur ; suspended : suspendue par l'exploitation",
+  "en": "active: served; plan: plan full or without addresses; forbidden: the funnel section of the rules does not allow it; expired: the device's key has expired; disabled: closed by the device; blocked: closed by an administrator; suspended: suspended by operations"
+ },
+ {
+  "fr": "Motif donné par l'exploitation",
+  "en": "Reason given by operations"
+ },
+ {
+  "fr": "Détail par jour UTC sur 30 jours",
+  "en": "Breakdown per UTC day over 30 days"
+ },
+ {
+  "fr": "Adresses publiques que l'offre sert ; 0 : aucune (offre gratuite)",
+  "en": "Public addresses the plan serves; 0: none (free plan)"
+ },
+ {
+  "fr": "AAAA-MM-JJ",
+  "en": "YYYY-MM-DD"
+ },
+ {
+  "fr": "true : fermer et empêcher l'appareil de la rouvrir ; false : réautoriser",
+  "en": "true: close it and prevent the device from reopening it; false: allow it again"
+ },
+ {
+  "fr": "Adresses publiques des appareils : état, trafic des 30 derniers jours et plafond de l'offre",
+  "en": "Public addresses of the devices: status, traffic over the last 30 days and the plan's limit"
+ },
+ {
+  "fr": "Fermer l'adresse publique d'un appareil (il ne peut plus la rouvrir) ou la réautoriser",
+  "en": "Close a device's public address (it can no longer reopen it) or allow it again"
  }
 ]

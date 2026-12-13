@@ -194,6 +194,16 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 	grp.AddRoute("/services/:service/hosts/:node", http.MethodDelete, "Retirer une machine d'un service virtuel",
 		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.RemoveServiceHost, http.StatusOK))
 
+	// Exposition publique (ADR 0021 de Bisonet) : lecture pour tout membre ;
+	// fermer ou réautoriser une adresse, administrateurs du réseau (le
+	// control exige le rôle admin, déduit de bisonet.policy.update). La
+	// suspension par l'exploitation passe par le back-office.
+	grp.AddRoute("/public-exposures", http.MethodGet, "Adresses publiques des appareils : état, trafic des 30 derniers jours et plafond de l'offre",
+		g.Perm(iam.BisonetNodesList, org), tonic.Handler(h.ListPublicExposures, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "list_bisonet_public_exposures"})
+	grp.AddRoute("/public-exposures/:node", http.MethodPut, "Fermer l'adresse publique d'un appareil (il ne peut plus la rouvrir) ou la réautoriser",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.SetPublicExposureBlocked, http.StatusOK))
+
 	grp.AddRoute("/keys", http.MethodGet, "Clés d'inscription du réseau Bisonet, sans leur secret",
 		g.Perm(iam.BisonetKeysList, org), tonic.Handler(h.ListKeys, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "list_bisonet_keys"})

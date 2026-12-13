@@ -113,6 +113,18 @@ navigateur vers le control.
   64 services par organisation : 422, avec le message de Bisonet. Lecture par
   le Copilot (`list_bisonet_services`) ; les changements se font dans la
   console Bisonet.
+- Exposition publique (ADR 0021 de Bisonet) : un appareil sert un port web
+  sur internet (`bisonet expose 8080`), à `https://<machine>-<org>.<domaine
+  public>` ; TLS terminé sur l'appareil. Les appareils portent `public_name`
+  et `public_status` (lus aussi par l'opérateur Kubernetes).
+  `GET public-exposures` (membres, Copilot `list_bisonet_public_exposures`) :
+  état, trafic par jour sur 30 jours et `max_public_nodes` de l'offre (0 :
+  aucune). `PUT public-exposures/{node}` (`blocked`, `reason`) : un
+  administrateur ferme l'adresse, que l'appareil ne peut plus rouvrir, ou la
+  réautorise. Les comptes de service n'y ont pas accès. La suspension et la
+  recherche par l'exploitation (`SuspendPublicExposure`,
+  `SearchPublicExposures`) relèvent du back-office, sans personne agissante
+  (le control les refuse avec `x-bisonet-acting-user`) : lot à venir.
 - Opérateur Kubernetes (ADR 0028) : un compte de service avec
   `roles/bisonet.k8sOperator` (`bisonet.k8s.operate` + `bisonet.nodes.list`,
   sur l'organisation) peut créer et révoquer des clés, créer, modifier et

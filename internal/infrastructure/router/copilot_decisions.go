@@ -323,6 +323,7 @@ var copilotDecisions = map[string]copilotDecision{
 	"PUT /organizations/:id/bisonet/nodes/:node/relay":                outOfCopilot(outBisonet),
 	"DELETE /organizations/:id/bisonet/nodes/:node/relay":             outOfCopilot(outBisonet),
 	"DELETE /organizations/:id/bisonet/nodes/:node":                   outOfCopilot(outBisonet),
+	"PUT /organizations/:id/bisonet/public-exposures/:node":           outOfCopilot(outBisonet),
 	"POST /organizations/:id/bisonet/keys":                            outOfCopilot(outBisonet),
 	"DELETE /organizations/:id/bisonet/keys/:key":                     outOfCopilot(outBisonet),
 	"PUT /organizations/:id/bisonet/acl":                              outOfCopilot(outBisonet),

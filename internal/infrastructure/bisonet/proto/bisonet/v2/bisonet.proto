@@ -140,6 +140,12 @@ service AgentService {
   // Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
   // chaque changement et à chaque connexion.
   rpc ReportServiceHealth(ServiceHealthReport) returns (google.protobuf.Empty);
+  // Exposition publique (ADR 0021) : l'appareil demande ou retire son
+  // adresse publique ; le control dit si les règles et l'offre la
+  // permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
+  // certificat, servies par le DNS du domaine public (aucune : retirées).
+  rpc SetPublicExposure(PublicExposureRequest) returns (PublicExposureState);
+  rpc SetACMEChallenge(ACMEChallengeRequest) returns (google.protobuf.Empty);
   rpc DeregisterNode(DeregisterRequest) returns (google.protobuf.Empty);
   rpc ReportPathMetrics(PathMetrics) returns (google.protobuf.Empty);
   rpc AcknowledgeConfig(ConfigAck) returns (google.protobuf.Empty);
@@ -240,6 +246,34 @@ message NetmapUpdate {
   // Services virtuels que l'appareil peut joindre (MagicDNS : dns_name →
   // adresses ; la machine qui sert est un pair).
   repeated ServedService reachable_services = 16;
+  // Exposition publique (ADR 0021) : nom public de l'appareil qui reçoit
+  // la carte (machine-org.<domaine public>), rempli seulement s'il l'a
+  // demandée et que règles d'accès et offre la permettent encore. Vide :
+  // l'appareil cesse de servir son adresse publique.
+  string self_public_name = 17;
+}
+
+// PublicExposureRequest : l'appareil ouvre (enabled) ou ferme son adresse
+// publique.
+message PublicExposureRequest {
+  string node_id = 1;
+  bool enabled = 2;
+}
+
+// PublicExposureState : public_name : nom public (même fermé, pour
+// l'afficher) ; status : active, disabled, forbidden (règles d'accès),
+// plan (offre) ; detail : raison lisible.
+message PublicExposureState {
+  string public_name = 1;
+  string status = 2;
+  string detail = 3;
+}
+
+// ACMEChallengeRequest : valeurs TXT de _acme-challenge.<nom public>,
+// 4 au plus ; aucune : retirées.
+message ACMEChallengeRequest {
+  string node_id = 1;
+  repeated string values = 2;
 }
 
 // ServedService : service virtuel servi par l'appareil qui reçoit la carte.
@@ -651,9 +685,78 @@ service AdminService {
   rpc UpdateService(ServiceSpec) returns (VirtualService);
   rpc DeleteService(ServiceRef) returns (google.protobuf.Empty);
   rpc DecideServiceHost(ServiceHostDecision) returns (VirtualService);
+  // Exposition publique (ADR 0021, lot 3). ListPublicExposures : adresses
+  // publiques de l'organisation, avec 30 jours de statistiques ;
+  // SetPublicExposureBlocked : un administrateur ferme (ou rouvre) une
+  // adresse, que l'appareil ne peut plus rouvrir seul ; audité.
+  // SuspendPublicExposure et SearchPublicExposures : exploitation de
+  // Bisocloud (abus), toutes organisations ; une suspension ne se lève que
+  // par l'exploitation.
+  rpc ListPublicExposures(TenantRequest) returns (PublicExposureList);
+  rpc SetPublicExposureBlocked(PublicExposureBlockRequest) returns (PublicExposureRecord);
+  rpc SuspendPublicExposure(PublicExposureSuspendRequest) returns (PublicExposureRecord);
+  rpc SearchPublicExposures(PublicExposureSearch) returns (PublicExposureList);
 
   // V2
   rpc ConfigureAuditSink(AuditSinkConfig) returns (AuditSinkConfig);
+}
+
+// Adresse publique d'un appareil (ADR 0021). status : active, plan,
+// forbidden, expired, disabled (fermée par l'appareil), blocked (par un
+// administrateur), suspended (par l'exploitation).
+message PublicExposureRecord {
+  string tenant_id = 1;
+  string node_id = 2;
+  string hostname = 3;
+  string public_name = 4;
+  string status = 5;
+  // Dernière ouverture par l'appareil ; absente : fermée.
+  google.protobuf.Timestamp enabled_at = 6;
+  bool blocked = 7;
+  string blocked_by = 8;
+  string blocked_reason = 9;
+  google.protobuf.Timestamp blocked_at = 10;
+  bool suspended = 11;
+  string suspended_reason = 12;
+  google.protobuf.Timestamp suspended_at = 13;
+  // Connexions publiques et octets relayés sur les 30 derniers jours ;
+  // usage : détail par jour (ListPublicExposures seulement).
+  int64 connections_30d = 14;
+  int64 bytes_30d = 15;
+  repeated PublicUsageDay usage = 16;
+}
+
+message PublicUsageDay {
+  // Jour UTC, AAAA-MM-JJ.
+  string day = 1;
+  int64 connections = 2;
+  int64 bytes = 3;
+}
+
+message PublicExposureList {
+  repeated PublicExposureRecord exposures = 1;
+  // Adresses que l'offre sert (ListPublicExposures).
+  int32 max_public_nodes = 2;
+}
+
+message PublicExposureBlockRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  bool blocked = 3;
+  string reason = 4; // 500 caractères au plus
+}
+
+message PublicExposureSuspendRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  bool suspended = 3;
+  string reason = 4; // 500 caractères au plus, montré à l'organisation
+}
+
+// Nom public complet ou étiquette, ou début d'étiquette (3 caractères au
+// moins) ; 100 résultats au plus.
+message PublicExposureSearch {
+  string query = 1;
 }
 
 message ListNodesRequest {
@@ -711,6 +814,12 @@ message NodeDetail {
   map<string, string> route_approved_by = 24;
   // Relais hébergé par l'appareil (ADR 0015) ; absent : aucun.
   NodeRelayRecord relay = 25;
+  // Adresse publique (ADR 0021) ouverte par l'appareil ; vide : aucune.
+  // public_status : active (servie), plan (offre pleine ou sans adresse),
+  // forbidden (section funnel des règles), expired (clé échue) ; vide
+  // sans adresse.
+  string public_name = 26;
+  string public_status = 27;
 }
 
 message ApproveNodeRequest {
@@ -860,6 +969,20 @@ message TenantPlan {
   // en octets par seconde (ADR 0013). 0 : quatre fois le débit par
   // session.
   int64 relay_tenant_bytes_per_second = 14;
+  // Appareils qui peuvent avoir une adresse publique (ADR 0021) ; 0 :
+  // aucun (offre gratuite).
+  int32 max_public_nodes = 15;
+}
+
+// PublicNameRequest : nom public complet (machine-org.<domaine public>).
+message PublicNameRequest {
+  string name = 1;
+}
+
+// PublicNameTarget : appareil qui sert ce nom.
+message PublicNameTarget {
+  string node_id = 1;
+  string tenant_id = 2;
 }
 
 message AuditFilter {
@@ -923,6 +1046,10 @@ service RelayService {
   rpc GetRelayMap(RelayMapRequest) returns (RelayMap);
   rpc RevokeRelay(RelayID) returns (google.protobuf.Empty);
   rpc GetRelayMetrics(RelayMetricsRequest) returns (RelayMetrics);
+  // Exposition publique (ADR 0021) : appareil derrière un nom public lu
+  // dans le SNI d'une connexion entrante ; NotFound si le nom n'est pas
+  // ouvert.
+  rpc ResolvePublicName(PublicNameRequest) returns (PublicNameTarget);
 
   // V2
   rpc DrainRelay(DrainRelayRequest) returns (RelayNode);
@@ -986,6 +1113,16 @@ message RelayHeartbeat {
   // Révocations des certificats de nœud déjà connues du relais : date de
   // revocations_as_of de la dernière directive ; 0 : aucune (démarrage).
   int64 revocations_since_unix_ms = 9;
+  // Connexions publiques servies (ADR 0021) depuis le battement
+  // précédent, par appareil ; 1000 au plus.
+  repeated PublicUsage public_usage = 10;
+}
+
+message PublicUsage {
+  string tenant_id = 1;
+  string node_id = 2;
+  int64 connections = 3;
+  int64 bytes = 4;
 }
 
 message RelayDirective {

@@ -31,6 +31,8 @@ const (
 	AgentService_WaitSSHCheck_FullMethodName        = "/bisonet.v2.AgentService/WaitSSHCheck"
 	AgentService_AdvertiseServices_FullMethodName   = "/bisonet.v2.AgentService/AdvertiseServices"
 	AgentService_ReportServiceHealth_FullMethodName = "/bisonet.v2.AgentService/ReportServiceHealth"
+	AgentService_SetPublicExposure_FullMethodName   = "/bisonet.v2.AgentService/SetPublicExposure"
+	AgentService_SetACMEChallenge_FullMethodName    = "/bisonet.v2.AgentService/SetACMEChallenge"
 	AgentService_DeregisterNode_FullMethodName      = "/bisonet.v2.AgentService/DeregisterNode"
 	AgentService_ReportPathMetrics_FullMethodName   = "/bisonet.v2.AgentService/ReportPathMetrics"
 	AgentService_AcknowledgeConfig_FullMethodName   = "/bisonet.v2.AgentService/AcknowledgeConfig"
@@ -63,6 +65,12 @@ type AgentServiceClient interface {
 	// Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
 	// chaque changement et à chaque connexion.
 	ReportServiceHealth(ctx context.Context, in *ServiceHealthReport, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Exposition publique (ADR 0021) : l'appareil demande ou retire son
+	// adresse publique ; le control dit si les règles et l'offre la
+	// permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
+	// certificat, servies par le DNS du domaine public (aucune : retirées).
+	SetPublicExposure(ctx context.Context, in *PublicExposureRequest, opts ...grpc.CallOption) (*PublicExposureState, error)
+	SetACMEChallenge(ctx context.Context, in *ACMEChallengeRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	DeregisterNode(ctx context.Context, in *DeregisterRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	ReportPathMetrics(ctx context.Context, in *PathMetrics, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	AcknowledgeConfig(ctx context.Context, in *ConfigAck, opts ...grpc.CallOption) (*emptypb.Empty, error)
@@ -191,6 +199,26 @@ func (c *agentServiceClient) ReportServiceHealth(ctx context.Context, in *Servic
 	return out, nil
 }
 
+func (c *agentServiceClient) SetPublicExposure(ctx context.Context, in *PublicExposureRequest, opts ...grpc.CallOption) (*PublicExposureState, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublicExposureState)
+	err := c.cc.Invoke(ctx, AgentService_SetPublicExposure_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentServiceClient) SetACMEChallenge(ctx context.Context, in *ACMEChallengeRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, AgentService_SetACMEChallenge_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentServiceClient) DeregisterNode(ctx context.Context, in *DeregisterRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
@@ -257,6 +285,12 @@ type AgentServiceServer interface {
 	// Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
 	// chaque changement et à chaque connexion.
 	ReportServiceHealth(context.Context, *ServiceHealthReport) (*emptypb.Empty, error)
+	// Exposition publique (ADR 0021) : l'appareil demande ou retire son
+	// adresse publique ; le control dit si les règles et l'offre la
+	// permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
+	// certificat, servies par le DNS du domaine public (aucune : retirées).
+	SetPublicExposure(context.Context, *PublicExposureRequest) (*PublicExposureState, error)
+	SetACMEChallenge(context.Context, *ACMEChallengeRequest) (*emptypb.Empty, error)
 	DeregisterNode(context.Context, *DeregisterRequest) (*emptypb.Empty, error)
 	ReportPathMetrics(context.Context, *PathMetrics) (*emptypb.Empty, error)
 	AcknowledgeConfig(context.Context, *ConfigAck) (*emptypb.Empty, error)
@@ -304,6 +338,12 @@ func (UnimplementedAgentServiceServer) AdvertiseServices(context.Context, *Servi
 }
 func (UnimplementedAgentServiceServer) ReportServiceHealth(context.Context, *ServiceHealthReport) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportServiceHealth not implemented")
+}
+func (UnimplementedAgentServiceServer) SetPublicExposure(context.Context, *PublicExposureRequest) (*PublicExposureState, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPublicExposure not implemented")
+}
+func (UnimplementedAgentServiceServer) SetACMEChallenge(context.Context, *ACMEChallengeRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetACMEChallenge not implemented")
 }
 func (UnimplementedAgentServiceServer) DeregisterNode(context.Context, *DeregisterRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeregisterNode not implemented")
@@ -525,6 +565,42 @@ func _AgentService_ReportServiceHealth_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_SetPublicExposure_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PublicExposureRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).SetPublicExposure(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_SetPublicExposure_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).SetPublicExposure(ctx, req.(*PublicExposureRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentService_SetACMEChallenge_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ACMEChallengeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).SetACMEChallenge(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_SetACMEChallenge_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).SetACMEChallenge(ctx, req.(*ACMEChallengeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AgentService_DeregisterNode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeregisterRequest)
 	if err := dec(in); err != nil {
@@ -643,6 +719,14 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportServiceHealth",
 			Handler:    _AgentService_ReportServiceHealth_Handler,
+		},
+		{
+			MethodName: "SetPublicExposure",
+			Handler:    _AgentService_SetPublicExposure_Handler,
+		},
+		{
+			MethodName: "SetACMEChallenge",
+			Handler:    _AgentService_SetACMEChallenge_Handler,
 		},
 		{
 			MethodName: "DeregisterNode",
@@ -941,29 +1025,33 @@ var CloudSyncService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	AdminService_ListNodes_FullMethodName          = "/bisonet.v2.AdminService/ListNodes"
-	AdminService_GetNode_FullMethodName            = "/bisonet.v2.AdminService/GetNode"
-	AdminService_ApproveNode_FullMethodName        = "/bisonet.v2.AdminService/ApproveNode"
-	AdminService_UpdateNodeTags_FullMethodName     = "/bisonet.v2.AdminService/UpdateNodeTags"
-	AdminService_SetNodeExpiry_FullMethodName      = "/bisonet.v2.AdminService/SetNodeExpiry"
-	AdminService_RenameNode_FullMethodName         = "/bisonet.v2.AdminService/RenameNode"
-	AdminService_DeleteNode_FullMethodName         = "/bisonet.v2.AdminService/DeleteNode"
-	AdminService_CreatePreAuthKey_FullMethodName   = "/bisonet.v2.AdminService/CreatePreAuthKey"
-	AdminService_ListPreAuthKeys_FullMethodName    = "/bisonet.v2.AdminService/ListPreAuthKeys"
-	AdminService_RevokePreAuthKey_FullMethodName   = "/bisonet.v2.AdminService/RevokePreAuthKey"
-	AdminService_GetACLPolicy_FullMethodName       = "/bisonet.v2.AdminService/GetACLPolicy"
-	AdminService_UpdateACLPolicy_FullMethodName    = "/bisonet.v2.AdminService/UpdateACLPolicy"
-	AdminService_GetTenantPlan_FullMethodName      = "/bisonet.v2.AdminService/GetTenantPlan"
-	AdminService_UpdateTenantPlan_FullMethodName   = "/bisonet.v2.AdminService/UpdateTenantPlan"
-	AdminService_QueryAuditLogs_FullMethodName     = "/bisonet.v2.AdminService/QueryAuditLogs"
-	AdminService_GetSSHCheck_FullMethodName        = "/bisonet.v2.AdminService/GetSSHCheck"
-	AdminService_DecideSSHCheck_FullMethodName     = "/bisonet.v2.AdminService/DecideSSHCheck"
-	AdminService_ListServices_FullMethodName       = "/bisonet.v2.AdminService/ListServices"
-	AdminService_CreateService_FullMethodName      = "/bisonet.v2.AdminService/CreateService"
-	AdminService_UpdateService_FullMethodName      = "/bisonet.v2.AdminService/UpdateService"
-	AdminService_DeleteService_FullMethodName      = "/bisonet.v2.AdminService/DeleteService"
-	AdminService_DecideServiceHost_FullMethodName  = "/bisonet.v2.AdminService/DecideServiceHost"
-	AdminService_ConfigureAuditSink_FullMethodName = "/bisonet.v2.AdminService/ConfigureAuditSink"
+	AdminService_ListNodes_FullMethodName                = "/bisonet.v2.AdminService/ListNodes"
+	AdminService_GetNode_FullMethodName                  = "/bisonet.v2.AdminService/GetNode"
+	AdminService_ApproveNode_FullMethodName              = "/bisonet.v2.AdminService/ApproveNode"
+	AdminService_UpdateNodeTags_FullMethodName           = "/bisonet.v2.AdminService/UpdateNodeTags"
+	AdminService_SetNodeExpiry_FullMethodName            = "/bisonet.v2.AdminService/SetNodeExpiry"
+	AdminService_RenameNode_FullMethodName               = "/bisonet.v2.AdminService/RenameNode"
+	AdminService_DeleteNode_FullMethodName               = "/bisonet.v2.AdminService/DeleteNode"
+	AdminService_CreatePreAuthKey_FullMethodName         = "/bisonet.v2.AdminService/CreatePreAuthKey"
+	AdminService_ListPreAuthKeys_FullMethodName          = "/bisonet.v2.AdminService/ListPreAuthKeys"
+	AdminService_RevokePreAuthKey_FullMethodName         = "/bisonet.v2.AdminService/RevokePreAuthKey"
+	AdminService_GetACLPolicy_FullMethodName             = "/bisonet.v2.AdminService/GetACLPolicy"
+	AdminService_UpdateACLPolicy_FullMethodName          = "/bisonet.v2.AdminService/UpdateACLPolicy"
+	AdminService_GetTenantPlan_FullMethodName            = "/bisonet.v2.AdminService/GetTenantPlan"
+	AdminService_UpdateTenantPlan_FullMethodName         = "/bisonet.v2.AdminService/UpdateTenantPlan"
+	AdminService_QueryAuditLogs_FullMethodName           = "/bisonet.v2.AdminService/QueryAuditLogs"
+	AdminService_GetSSHCheck_FullMethodName              = "/bisonet.v2.AdminService/GetSSHCheck"
+	AdminService_DecideSSHCheck_FullMethodName           = "/bisonet.v2.AdminService/DecideSSHCheck"
+	AdminService_ListServices_FullMethodName             = "/bisonet.v2.AdminService/ListServices"
+	AdminService_CreateService_FullMethodName            = "/bisonet.v2.AdminService/CreateService"
+	AdminService_UpdateService_FullMethodName            = "/bisonet.v2.AdminService/UpdateService"
+	AdminService_DeleteService_FullMethodName            = "/bisonet.v2.AdminService/DeleteService"
+	AdminService_DecideServiceHost_FullMethodName        = "/bisonet.v2.AdminService/DecideServiceHost"
+	AdminService_ListPublicExposures_FullMethodName      = "/bisonet.v2.AdminService/ListPublicExposures"
+	AdminService_SetPublicExposureBlocked_FullMethodName = "/bisonet.v2.AdminService/SetPublicExposureBlocked"
+	AdminService_SuspendPublicExposure_FullMethodName    = "/bisonet.v2.AdminService/SuspendPublicExposure"
+	AdminService_SearchPublicExposures_FullMethodName    = "/bisonet.v2.AdminService/SearchPublicExposures"
+	AdminService_ConfigureAuditSink_FullMethodName       = "/bisonet.v2.AdminService/ConfigureAuditSink"
 )
 
 // AdminServiceClient is the client API for AdminService service.
@@ -1000,6 +1088,17 @@ type AdminServiceClient interface {
 	UpdateService(ctx context.Context, in *ServiceSpec, opts ...grpc.CallOption) (*VirtualService, error)
 	DeleteService(ctx context.Context, in *ServiceRef, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	DecideServiceHost(ctx context.Context, in *ServiceHostDecision, opts ...grpc.CallOption) (*VirtualService, error)
+	// Exposition publique (ADR 0021, lot 3). ListPublicExposures : adresses
+	// publiques de l'organisation, avec 30 jours de statistiques ;
+	// SetPublicExposureBlocked : un administrateur ferme (ou rouvre) une
+	// adresse, que l'appareil ne peut plus rouvrir seul ; audité.
+	// SuspendPublicExposure et SearchPublicExposures : exploitation de
+	// Bisocloud (abus), toutes organisations ; une suspension ne se lève que
+	// par l'exploitation.
+	ListPublicExposures(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*PublicExposureList, error)
+	SetPublicExposureBlocked(ctx context.Context, in *PublicExposureBlockRequest, opts ...grpc.CallOption) (*PublicExposureRecord, error)
+	SuspendPublicExposure(ctx context.Context, in *PublicExposureSuspendRequest, opts ...grpc.CallOption) (*PublicExposureRecord, error)
+	SearchPublicExposures(ctx context.Context, in *PublicExposureSearch, opts ...grpc.CallOption) (*PublicExposureList, error)
 	// V2
 	ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error)
 }
@@ -1232,6 +1331,46 @@ func (c *adminServiceClient) DecideServiceHost(ctx context.Context, in *ServiceH
 	return out, nil
 }
 
+func (c *adminServiceClient) ListPublicExposures(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*PublicExposureList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublicExposureList)
+	err := c.cc.Invoke(ctx, AdminService_ListPublicExposures_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) SetPublicExposureBlocked(ctx context.Context, in *PublicExposureBlockRequest, opts ...grpc.CallOption) (*PublicExposureRecord, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublicExposureRecord)
+	err := c.cc.Invoke(ctx, AdminService_SetPublicExposureBlocked_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) SuspendPublicExposure(ctx context.Context, in *PublicExposureSuspendRequest, opts ...grpc.CallOption) (*PublicExposureRecord, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublicExposureRecord)
+	err := c.cc.Invoke(ctx, AdminService_SuspendPublicExposure_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) SearchPublicExposures(ctx context.Context, in *PublicExposureSearch, opts ...grpc.CallOption) (*PublicExposureList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublicExposureList)
+	err := c.cc.Invoke(ctx, AdminService_SearchPublicExposures_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *adminServiceClient) ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AuditSinkConfig)
@@ -1276,6 +1415,17 @@ type AdminServiceServer interface {
 	UpdateService(context.Context, *ServiceSpec) (*VirtualService, error)
 	DeleteService(context.Context, *ServiceRef) (*emptypb.Empty, error)
 	DecideServiceHost(context.Context, *ServiceHostDecision) (*VirtualService, error)
+	// Exposition publique (ADR 0021, lot 3). ListPublicExposures : adresses
+	// publiques de l'organisation, avec 30 jours de statistiques ;
+	// SetPublicExposureBlocked : un administrateur ferme (ou rouvre) une
+	// adresse, que l'appareil ne peut plus rouvrir seul ; audité.
+	// SuspendPublicExposure et SearchPublicExposures : exploitation de
+	// Bisocloud (abus), toutes organisations ; une suspension ne se lève que
+	// par l'exploitation.
+	ListPublicExposures(context.Context, *TenantRequest) (*PublicExposureList, error)
+	SetPublicExposureBlocked(context.Context, *PublicExposureBlockRequest) (*PublicExposureRecord, error)
+	SuspendPublicExposure(context.Context, *PublicExposureSuspendRequest) (*PublicExposureRecord, error)
+	SearchPublicExposures(context.Context, *PublicExposureSearch) (*PublicExposureList, error)
 	// V2
 	ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error)
 	mustEmbedUnimplementedAdminServiceServer()
@@ -1353,6 +1503,18 @@ func (UnimplementedAdminServiceServer) DeleteService(context.Context, *ServiceRe
 }
 func (UnimplementedAdminServiceServer) DecideServiceHost(context.Context, *ServiceHostDecision) (*VirtualService, error) {
 	return nil, status.Error(codes.Unimplemented, "method DecideServiceHost not implemented")
+}
+func (UnimplementedAdminServiceServer) ListPublicExposures(context.Context, *TenantRequest) (*PublicExposureList, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPublicExposures not implemented")
+}
+func (UnimplementedAdminServiceServer) SetPublicExposureBlocked(context.Context, *PublicExposureBlockRequest) (*PublicExposureRecord, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPublicExposureBlocked not implemented")
+}
+func (UnimplementedAdminServiceServer) SuspendPublicExposure(context.Context, *PublicExposureSuspendRequest) (*PublicExposureRecord, error) {
+	return nil, status.Error(codes.Unimplemented, "method SuspendPublicExposure not implemented")
+}
+func (UnimplementedAdminServiceServer) SearchPublicExposures(context.Context, *PublicExposureSearch) (*PublicExposureList, error) {
+	return nil, status.Error(codes.Unimplemented, "method SearchPublicExposures not implemented")
 }
 func (UnimplementedAdminServiceServer) ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error) {
 	return nil, status.Error(codes.Unimplemented, "method ConfigureAuditSink not implemented")
@@ -1774,6 +1936,78 @@ func _AdminService_DecideServiceHost_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AdminService_ListPublicExposures_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).ListPublicExposures(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_ListPublicExposures_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).ListPublicExposures(ctx, req.(*TenantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_SetPublicExposureBlocked_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PublicExposureBlockRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).SetPublicExposureBlocked(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_SetPublicExposureBlocked_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).SetPublicExposureBlocked(ctx, req.(*PublicExposureBlockRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_SuspendPublicExposure_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PublicExposureSuspendRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).SuspendPublicExposure(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_SuspendPublicExposure_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).SuspendPublicExposure(ctx, req.(*PublicExposureSuspendRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_SearchPublicExposures_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PublicExposureSearch)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).SearchPublicExposures(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_SearchPublicExposures_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).SearchPublicExposures(ctx, req.(*PublicExposureSearch))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AdminService_ConfigureAuditSink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AuditSinkConfig)
 	if err := dec(in); err != nil {
@@ -1888,6 +2122,22 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _AdminService_DecideServiceHost_Handler,
 		},
 		{
+			MethodName: "ListPublicExposures",
+			Handler:    _AdminService_ListPublicExposures_Handler,
+		},
+		{
+			MethodName: "SetPublicExposureBlocked",
+			Handler:    _AdminService_SetPublicExposureBlocked_Handler,
+		},
+		{
+			MethodName: "SuspendPublicExposure",
+			Handler:    _AdminService_SuspendPublicExposure_Handler,
+		},
+		{
+			MethodName: "SearchPublicExposures",
+			Handler:    _AdminService_SearchPublicExposures_Handler,
+		},
+		{
 			MethodName: "ConfigureAuditSink",
 			Handler:    _AdminService_ConfigureAuditSink_Handler,
 		},
@@ -1897,13 +2147,14 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	RelayService_RegisterRelay_FullMethodName   = "/bisonet.v2.RelayService/RegisterRelay"
-	RelayService_HeartbeatRelay_FullMethodName  = "/bisonet.v2.RelayService/HeartbeatRelay"
-	RelayService_ListRelays_FullMethodName      = "/bisonet.v2.RelayService/ListRelays"
-	RelayService_GetRelayMap_FullMethodName     = "/bisonet.v2.RelayService/GetRelayMap"
-	RelayService_RevokeRelay_FullMethodName     = "/bisonet.v2.RelayService/RevokeRelay"
-	RelayService_GetRelayMetrics_FullMethodName = "/bisonet.v2.RelayService/GetRelayMetrics"
-	RelayService_DrainRelay_FullMethodName      = "/bisonet.v2.RelayService/DrainRelay"
+	RelayService_RegisterRelay_FullMethodName     = "/bisonet.v2.RelayService/RegisterRelay"
+	RelayService_HeartbeatRelay_FullMethodName    = "/bisonet.v2.RelayService/HeartbeatRelay"
+	RelayService_ListRelays_FullMethodName        = "/bisonet.v2.RelayService/ListRelays"
+	RelayService_GetRelayMap_FullMethodName       = "/bisonet.v2.RelayService/GetRelayMap"
+	RelayService_RevokeRelay_FullMethodName       = "/bisonet.v2.RelayService/RevokeRelay"
+	RelayService_GetRelayMetrics_FullMethodName   = "/bisonet.v2.RelayService/GetRelayMetrics"
+	RelayService_ResolvePublicName_FullMethodName = "/bisonet.v2.RelayService/ResolvePublicName"
+	RelayService_DrainRelay_FullMethodName        = "/bisonet.v2.RelayService/DrainRelay"
 )
 
 // RelayServiceClient is the client API for RelayService service.
@@ -1917,6 +2168,10 @@ type RelayServiceClient interface {
 	GetRelayMap(ctx context.Context, in *RelayMapRequest, opts ...grpc.CallOption) (*RelayMap, error)
 	RevokeRelay(ctx context.Context, in *RelayID, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	GetRelayMetrics(ctx context.Context, in *RelayMetricsRequest, opts ...grpc.CallOption) (*RelayMetrics, error)
+	// Exposition publique (ADR 0021) : appareil derrière un nom public lu
+	// dans le SNI d'une connexion entrante ; NotFound si le nom n'est pas
+	// ouvert.
+	ResolvePublicName(ctx context.Context, in *PublicNameRequest, opts ...grpc.CallOption) (*PublicNameTarget, error)
 	// V2
 	DrainRelay(ctx context.Context, in *DrainRelayRequest, opts ...grpc.CallOption) (*RelayNode, error)
 }
@@ -1989,6 +2244,16 @@ func (c *relayServiceClient) GetRelayMetrics(ctx context.Context, in *RelayMetri
 	return out, nil
 }
 
+func (c *relayServiceClient) ResolvePublicName(ctx context.Context, in *PublicNameRequest, opts ...grpc.CallOption) (*PublicNameTarget, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublicNameTarget)
+	err := c.cc.Invoke(ctx, RelayService_ResolvePublicName_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *relayServiceClient) DrainRelay(ctx context.Context, in *DrainRelayRequest, opts ...grpc.CallOption) (*RelayNode, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RelayNode)
@@ -2010,6 +2275,10 @@ type RelayServiceServer interface {
 	GetRelayMap(context.Context, *RelayMapRequest) (*RelayMap, error)
 	RevokeRelay(context.Context, *RelayID) (*emptypb.Empty, error)
 	GetRelayMetrics(context.Context, *RelayMetricsRequest) (*RelayMetrics, error)
+	// Exposition publique (ADR 0021) : appareil derrière un nom public lu
+	// dans le SNI d'une connexion entrante ; NotFound si le nom n'est pas
+	// ouvert.
+	ResolvePublicName(context.Context, *PublicNameRequest) (*PublicNameTarget, error)
 	// V2
 	DrainRelay(context.Context, *DrainRelayRequest) (*RelayNode, error)
 	mustEmbedUnimplementedRelayServiceServer()
@@ -2039,6 +2308,9 @@ func (UnimplementedRelayServiceServer) RevokeRelay(context.Context, *RelayID) (*
 }
 func (UnimplementedRelayServiceServer) GetRelayMetrics(context.Context, *RelayMetricsRequest) (*RelayMetrics, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetRelayMetrics not implemented")
+}
+func (UnimplementedRelayServiceServer) ResolvePublicName(context.Context, *PublicNameRequest) (*PublicNameTarget, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolvePublicName not implemented")
 }
 func (UnimplementedRelayServiceServer) DrainRelay(context.Context, *DrainRelayRequest) (*RelayNode, error) {
 	return nil, status.Error(codes.Unimplemented, "method DrainRelay not implemented")
@@ -2172,6 +2444,24 @@ func _RelayService_GetRelayMetrics_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RelayService_ResolvePublicName_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PublicNameRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RelayServiceServer).ResolvePublicName(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RelayService_ResolvePublicName_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RelayServiceServer).ResolvePublicName(ctx, req.(*PublicNameRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RelayService_DrainRelay_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DrainRelayRequest)
 	if err := dec(in); err != nil {
@@ -2220,6 +2510,10 @@ var RelayService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetRelayMetrics",
 			Handler:    _RelayService_GetRelayMetrics_Handler,
+		},
+		{
+			MethodName: "ResolvePublicName",
+			Handler:    _RelayService_ResolvePublicName_Handler,
 		},
 		{
 			MethodName: "DrainRelay",

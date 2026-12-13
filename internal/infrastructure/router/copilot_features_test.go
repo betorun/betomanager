@@ -182,6 +182,13 @@ func TestCopilotFeatureMap(t *testing.T) {
 	// Santé de l'application (lot 2) : l'outil dit quelles machines sont en panne.
 	out = find("pourquoi mon service bisonet ne repond plus")
 	assert.Contains(t, out, "list_bisonet_services")
+	// Exposition publique (ADR 0021 de Bisonet) : le Copilot lit les
+	// adresses ; les fermer se fait dans la console Bisonet.
+	out = find("adresses publiques bisonet de mes appareils")
+	assert.Contains(t, out, "list_bisonet_public_exposures")
+	out = find("fermer l'adresse publique d'un appareil bisonet")
+	assert.NotRegexp(t, `\[Bisonet[^\n]*action card`, out)
+
 	// Opérateur Kubernetes (ADR 0028) : il agit par son compte de service,
 	// jamais par le Copilot (aucune carte Bisonet) ; le Copilot voit les
 	// services qu'il publie. « Kubernetes » reste hors de la doc publique.
