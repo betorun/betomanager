@@ -319,6 +319,79 @@ func (h *AdminController) WithdrawRoute(c *gin.Context, in *WithdrawInput) (*Nod
 	})
 }
 
+// ── Connexions SSH à confirmer (ADR 0017 de Bisonet, mode check) ─────────
+
+// SSHCheckMaxAuthAge : fraîcheur de l'authentification exigée pour accepter
+// une connexion SSH ; le control exige la même.
+const SSHCheckMaxAuthAge = 10 * time.Minute
+
+// SSHCheck : connexion SSH en attente de la confirmation de la personne qui
+// se connecte. Seule la personne propriétaire de l'appareil client la voit.
+type SSHCheck struct {
+	ID                 string     `json:"id"`
+	Status             string     `json:"status" enum:"pending,approved,denied,expired"`
+	ClientNodeID       string     `json:"client_node_id" description:"Appareil depuis lequel la personne se connecte"`
+	ClientHostname     string     `json:"client_hostname"`
+	ServerNodeID       string     `json:"server_node_id" description:"Appareil sur lequel elle se connecte"`
+	ServerHostname     string     `json:"server_hostname"`
+	LocalUser          string     `json:"local_user" description:"Compte Unix demandé sur le serveur"`
+	RuleID             string     `json:"rule_id" description:"Règle SSH qui demande la confirmation"`
+	CheckPeriodSeconds int64      `json:"check_period_seconds" description:"Durée de l'accord en secondes ; 0 : confirmation à chaque connexion"`
+	RequestedAt        *time.Time `json:"requested_at"`
+	ExpiresAt          *time.Time `json:"expires_at" description:"Fin de l'attente de la réponse (10 minutes)"`
+	ApprovedUntil      *time.Time `json:"approved_until" description:"Fin de validité de l'accord, une fois acceptée"`
+}
+
+// SSHCheckPath : demande visée.
+type SSHCheckPath struct {
+	OrganizationPath
+	CheckID string `path:"check" validate:"required,max=64" description:"Identifiant de la demande (lien montré dans le terminal SSH)"`
+}
+
+// GetSSHCheck : une connexion SSH à confirmer, vue par la personne qui se connecte.
+func (h *AdminController) GetSSHCheck(c *gin.Context, in *SSHCheckPath) (*SSHCheck, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*SSHCheck, error) {
+		return sshCheckResult(h.Admin.GetSSHCheck(ctx, &bisonetv2.SSHCheckID{TenantId: org, CheckId: in.CheckID}))
+	})
+}
+
+// ApproveSSHCheck : accepter la connexion ; la route exige une
+// authentification de moins de SSHCheckMaxAuthAge, transmise au control.
+func (h *AdminController) ApproveSSHCheck(c *gin.Context, in *SSHCheckPath) (*SSHCheck, error) {
+	at := security.AuthTime(c)
+	if at.IsZero() {
+		return nil, betoerrors.New(betoerrors.CodeForbidden, "a person's session is required")
+	}
+	return h.decideSSHCheck(c, in, true, at)
+}
+
+// DenySSHCheck : refuser la connexion ; rien d'autre n'est exigé.
+func (h *AdminController) DenySSHCheck(c *gin.Context, in *SSHCheckPath) (*SSHCheck, error) {
+	return h.decideSSHCheck(c, in, false, time.Time{})
+}
+
+func (h *AdminController) decideSSHCheck(c *gin.Context, in *SSHCheckPath, approve bool, authAt time.Time) (*SSHCheck, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*SSHCheck, error) {
+		d := &bisonetv2.SSHCheckDecision{TenantId: org, CheckId: in.CheckID, Approve: approve}
+		if !authAt.IsZero() {
+			d.AuthenticatedAt = timestamppb.New(authAt)
+		}
+		return sshCheckResult(h.Admin.DecideSSHCheck(ctx, d))
+	})
+}
+
+func sshCheckResult(k *bisonetv2.SSHCheck, err error) (*SSHCheck, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &SSHCheck{ID: k.GetCheckId(), Status: k.GetStatus(),
+		ClientNodeID: k.GetClientNodeId(), ClientHostname: k.GetClientHostname(),
+		ServerNodeID: k.GetServerNodeId(), ServerHostname: k.GetServerHostname(),
+		LocalUser: k.GetLocalUser(), RuleID: k.GetRuleId(), CheckPeriodSeconds: k.GetCheckPeriodSeconds(),
+		RequestedAt: optTime(k.GetRequestedAt()), ExpiresAt: optTime(k.GetExpiresAt()),
+		ApprovedUntil: optTime(k.GetApprovedUntil())}, nil
+}
+
 func nodeResult(n *bisonetv2.NodeDetail, err error) (*Node, error) {
 	if err != nil {
 		return nil, err

@@ -173,3 +173,47 @@ func (m *MiddlewareManager) RequireRecentMFA() gin.HandlerFunc {
 		}
 	}
 }
+
+// AuthTime : instant de la dernière authentification de la personne
+// (connexion ou confirmation d'identité) ; zéro hors session de personne.
+func AuthTime(c *gin.Context) time.Time {
+	if c.GetString("authMethod") != "bearer" {
+		return time.Time{}
+	}
+	s := c.GetInt64(ctxAuthTime)
+	if s <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(s, 0)
+}
+
+// RequireRecentAuthentication : la personne elle-même (jeton de session)
+// s'est authentifiée il y a moins de maxAge, par une connexion ou une
+// confirmation d'identité, second facteur ou non (accord d'une connexion
+// SSH, ADR 0017 de Bisonet). Sinon refus STEP_UP_REQUIRED : la console
+// demande la confirmation, puis rejoue la requête.
+func (m *MiddlewareManager) RequireRecentAuthentication(maxAge time.Duration) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.GetString("authMethod") != "bearer" {
+			c.Set(ctxIAMDecision, audit.DecisionDeny)
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": "PERMISSION_DENIED",
+				"error": "a person's session is required", "message": "a person's session is required"})
+			return
+		}
+		at := AuthTime(c)
+		if !at.IsZero() && time.Since(at) <= maxAge {
+			return
+		}
+		msg := "confirm your identity again for this action"
+		age := strconv.Itoa(int(maxAge.Seconds()))
+		header := fmt.Sprintf(`Bearer error="insufficient_user_authentication", error_description=%q, max_age=%s`, msg, age)
+		if m.mfa != nil && len(m.mfa.ACRValues) > 0 {
+			header += fmt.Sprintf(", acr_values=%q", m.mfa.ACRValues[0])
+		}
+		c.Header("WWW-Authenticate", header)
+		c.Set(ctxIAMDecision, audit.DecisionDeny)
+		audit.Annotate(c.Request.Context(), "reason", "recent_authentication_required")
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"code": "STEP_UP_REQUIRED", "error": msg, "message": msg,
+			"requirement": mfaRecent, "max_age": int(maxAge.Seconds())})
+	}
+}

@@ -308,3 +308,77 @@ func TestRelay(t *testing.T) {
 	_, err = h.ApproveRelay(ctx(person(uuid.New())), &RelayInput{NodePath: path})
 	require.True(t, betoerrors.Is(err, betoerrors.CodeUnprocessable), "%v", err)
 }
+
+type fakeSSHCheckAdmin struct {
+	fakeAdmin
+	got     *bisonetv2.SSHCheckID
+	decided *bisonetv2.SSHCheckDecision
+	err     error
+}
+
+func (f *fakeSSHCheckAdmin) GetSSHCheck(_ context.Context, in *bisonetv2.SSHCheckID, _ ...grpc.CallOption) (*bisonetv2.SSHCheck, error) {
+	f.got = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &bisonetv2.SSHCheck{CheckId: in.GetCheckId(), Status: "pending", ClientHostname: "pc-awa", ServerHostname: "srv-1",
+		LocalUser: "deploy", CheckPeriodSeconds: 43200, RequestedAt: timestamppb.New(time.Unix(1_800_000_000, 0))}, nil
+}
+
+func (f *fakeSSHCheckAdmin) DecideSSHCheck(_ context.Context, in *bisonetv2.SSHCheckDecision, _ ...grpc.CallOption) (*bisonetv2.SSHCheck, error) {
+	f.decided = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	st := "denied"
+	if in.GetApprove() {
+		st = "approved"
+	}
+	return &bisonetv2.SSHCheck{CheckId: in.GetCheckId(), Status: st}, nil
+}
+
+func TestSSHCheck(t *testing.T) {
+	adm := &fakeSSHCheckAdmin{}
+	h := &AdminController{Admin: adm, IAM: &fakeIAM{}}
+	org := uuid.NewString()
+	path := &SSHCheckPath{OrganizationPath{org}, "chk-1"}
+
+	k, err := h.GetSSHCheck(ctx(person(uuid.New())), path)
+	require.NoError(t, err)
+	assert.Equal(t, org, adm.got.GetTenantId(), "demande cherchée dans l'organisation du chemin")
+	assert.Equal(t, SSHCheck{ID: "chk-1", Status: "pending", ClientHostname: "pc-awa", ServerHostname: "srv-1", LocalUser: "deploy",
+		CheckPeriodSeconds: 43200, RequestedAt: k.RequestedAt}, *k)
+	require.NotNil(t, k.RequestedAt)
+	assert.Nil(t, k.ExpiresAt, "instant absent : null")
+
+	// Accord : l'instant de la dernière authentification part au control.
+	at := time.Now().Add(-3 * time.Minute).Truncate(time.Second)
+	c := ctx(person(uuid.New()))
+	c.Set("authTime", at.Unix())
+	k, err = h.ApproveSSHCheck(c, path)
+	require.NoError(t, err)
+	assert.Equal(t, "approved", k.Status)
+	assert.True(t, adm.decided.GetApprove())
+	assert.True(t, at.Equal(adm.decided.GetAuthenticatedAt().AsTime()))
+
+	// Sans session de personne (instant inconnu) : refus avant le control.
+	adm.decided = nil
+	_, err = h.ApproveSSHCheck(ctx(map[string]string{"internalUserID": uuid.NewString()}), path)
+	require.True(t, betoerrors.Is(err, betoerrors.CodeForbidden), "%v", err)
+	assert.Nil(t, adm.decided)
+
+	// Refus : aucun instant transmis.
+	k, err = h.DenySSHCheck(ctx(person(uuid.New())), path)
+	require.NoError(t, err)
+	assert.Equal(t, "denied", k.Status)
+	assert.False(t, adm.decided.GetApprove())
+	assert.Nil(t, adm.decided.GetAuthenticatedAt())
+
+	// Demande d'une autre personne : introuvable (404) ; déjà répondue : 422.
+	adm.err = status.Error(codes.NotFound, "SSH check not found")
+	_, err = h.GetSSHCheck(ctx(person(uuid.New())), path)
+	require.True(t, betoerrors.Is(err, betoerrors.CodeNotFound), "%v", err)
+	adm.err = status.Error(codes.FailedPrecondition, "this request was already answered")
+	_, err = h.DenySSHCheck(ctx(person(uuid.New())), path)
+	require.True(t, betoerrors.Is(err, betoerrors.CodeUnprocessable), "%v", err)
+}

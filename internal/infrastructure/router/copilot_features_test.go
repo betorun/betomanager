@@ -168,6 +168,13 @@ func TestCopilotFeatureMap(t *testing.T) {
 		assert.NotRegexp(t, `(?i)relay[^\n]*action card`, out, q)
 	}
 
+	// Connexion SSH à confirmer (ADR 0017 de Bisonet) : la personne qui se
+	// connecte l'accepte elle-même, identité confirmée, jamais le Copilot.
+	for _, q := range []string{"accepter une connexion ssh bisonet", "refuser une connexion ssh bisonet"} {
+		out = find(q)
+		assert.NotRegexp(t, `(?i)ssh[^\n]*action card`, out, q)
+	}
+
 	// Connexion d'un appareil (bisonet up) : accord donné par la personne
 	// dans la console Bisonet, jamais par le Copilot.
 	out = find("connecter mon ordinateur a bisonet")

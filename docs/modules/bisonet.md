@@ -59,6 +59,7 @@ navigateur vers le control.
 | `POST acl/validate` | `bisonet.policy.get` | lecteur |
 | `PUT acl` (version lue : 409 si changée), `PUT dns` | `bisonet.policy.update` | éditeur |
 | `GET audit` | `bisonet.audit.read` | éditeur |
+| `GET ssh-checks/{check}`, `POST …/approve`, `POST …/deny` | `bisonet.nodes.list` (la personne elle-même) | lecteur |
 
 - Une **personne** seulement (`InternalUserID`) : Bisonet inscrit chaque
   action à son nom. Les changements refusent en plus un agent en son nom
@@ -88,6 +89,15 @@ navigateur vers le control.
   `approved_by` simplifié comme `route_approved_by`. Absent quand l'appareil
   n'annonce rien et n'est pas approuvé. Plafond de 16 relais par
   organisation : 422 avec le message de Bisonet.
+- Connexions SSH à confirmer (ADR 0017 de Bisonet, mode `check`) : le
+  terminal SSH montre un lien vers la console (`ssh/check/<id>`) ; seule la
+  personne propriétaire de l'appareil client voit la demande (404 pour toute
+  autre, décidé par Bisonet). `approve` exige une authentification de moins
+  de 10 minutes, connexion ou confirmation d'identité (garde
+  `RecentAuthentication`, sinon 401 `STEP_UP_REQUIRED` : la console demande
+  la confirmation et rejoue) ; l'instant (`auth_time` de la session) part au
+  control, qui exige la même fraîcheur. `deny` n'exige rien. Demande déjà
+  répondue ou expirée (10 minutes) : 422 avec le message de Bisonet.
 - Appel limité à 15 s ; connexion paresseuse (un control absent au démarrage
   ne bloque pas l'API).
 

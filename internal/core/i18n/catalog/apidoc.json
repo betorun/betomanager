@@ -3998,5 +3998,53 @@
  {
   "fr": "pending : annoncé, à approuver ; active : annoncé et approuvé ; idle : approuvé, plus annoncé",
   "en": "pending: advertised, to approve; active: advertised and approved; idle: approved, no longer advertised"
+ },
+ {
+  "fr": "Connexion SSH à confirmer : appareil client, serveur, compte et durée de l'accord",
+  "en": "SSH connection to confirm: client device, server, account and approval duration"
+ },
+ {
+  "fr": "Accepter sa propre connexion SSH (authentification de moins de 10 minutes)",
+  "en": "Approve one's own SSH connection (sign-in less than 10 minutes old)"
+ },
+ {
+  "fr": "Refuser une connexion SSH faite à son nom",
+  "en": "Deny an SSH connection made in one's name"
+ },
+ {
+  "fr": "permission IAM `%s` ; la personne elle-même, jamais un agent en son nom ; authentification de moins de 10 minutes (connexion ou confirmation d'identité)",
+  "en": "IAM permission `%s`; the person themselves, never an agent on their behalf; sign-in less than 10 minutes old (sign-in or identity confirmation)"
+ },
+ {
+  "fr": "Identifiant de la demande (lien montré dans le terminal SSH)",
+  "en": "Request ID (link shown in the SSH terminal)"
+ },
+ {
+  "fr": "Appareil depuis lequel la personne se connecte",
+  "en": "Device the person connects from"
+ },
+ {
+  "fr": "Appareil sur lequel elle se connecte",
+  "en": "Device the person connects to"
+ },
+ {
+  "fr": "Compte Unix demandé sur le serveur",
+  "en": "Unix account requested on the server"
+ },
+ {
+  "fr": "Règle SSH qui demande la confirmation",
+  "en": "SSH rule that requires the confirmation"
+ },
+ {
+  "fr": "Durée de l'accord en secondes ; 0 : confirmation à chaque connexion",
+  "en": "Approval duration in seconds; 0: confirmation on every connection"
+ },
+ {
+  "fr": "Fin de l'attente de la réponse (10 minutes)",
+  "en": "End of the wait for an answer (10 minutes)"
+ },
+ {
+  "fr": "Fin de validité de l'accord, une fois acceptée",
+  "en": "End of the approval's validity, once approved"
  }
 ]

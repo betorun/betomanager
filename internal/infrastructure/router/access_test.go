@@ -78,8 +78,9 @@ func TestAccess_ComposedGuardStopsHandler(t *testing.T) {
 		access Access
 		want   int
 	}{
-		"permission refusée":   {g.PersonPerm(iam.BisonetNodesManage, security.OrganizationParam("id")), http.StatusForbidden},
-		"second facteur exigé": {g.PersonWithRecentMFA(), http.StatusUnauthorized},
+		"permission refusée":              {g.PersonPerm(iam.BisonetNodesManage, security.OrganizationParam("id")), http.StatusForbidden},
+		"second facteur exigé":            {g.PersonWithRecentMFA(), http.StatusUnauthorized},
+		"authentification récente exigée": {g.RecentAuthentication(Authenticated(), time.Minute), http.StatusUnauthorized},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ran := false

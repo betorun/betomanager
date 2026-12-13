@@ -1,7 +1,9 @@
 package router
 
 import (
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -121,6 +123,14 @@ func (g guards) PersonWithRecentMFA() Access {
 			}
 			mfa(c)
 		}}
+}
+
+// RecentAuthentication : la garde a, puis une authentification de la
+// personne (connexion ou confirmation d'identité) de moins de maxAge ;
+// sinon STEP_UP_REQUIRED (accord d'une connexion SSH, ADR 0017 de Bisonet).
+func (g guards) RecentAuthentication(a Access, maxAge time.Duration) Access {
+	return a.then(g.mw.RequireRecentAuthentication(maxAge),
+		fmt.Sprintf(" ; authentification de moins de %d minutes (connexion ou confirmation d'identité)", int(maxAge.Minutes())))
 }
 
 // ClusterAgent : watcher d'un cluster : compte de service système du cluster

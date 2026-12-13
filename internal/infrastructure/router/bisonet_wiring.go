@@ -164,6 +164,15 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 	grp.AddRoute("/nodes/:node", http.MethodDelete, "Retirer un appareil du réseau (son certificat est révoqué)",
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.DeleteNode, http.StatusNoContent))
 
+	// Mode check du SSH (ADR 0017 de Bisonet) : la personne qui se connecte
+	// confirme elle-même ; le control ne montre la demande qu'à elle.
+	grp.AddRoute("/ssh-checks/:check", http.MethodGet, "Connexion SSH à confirmer : appareil client, serveur, compte et durée de l'accord",
+		g.PersonPerm(iam.BisonetNodesList, org), tonic.Handler(h.GetSSHCheck, http.StatusOK))
+	grp.AddRoute("/ssh-checks/:check/approve", http.MethodPost, "Accepter sa propre connexion SSH (authentification de moins de 10 minutes)",
+		g.RecentAuthentication(g.PersonPerm(iam.BisonetNodesList, org), bisonetmod.SSHCheckMaxAuthAge), tonic.Handler(h.ApproveSSHCheck, http.StatusOK))
+	grp.AddRoute("/ssh-checks/:check/deny", http.MethodPost, "Refuser une connexion SSH faite à son nom",
+		g.PersonPerm(iam.BisonetNodesList, org), tonic.Handler(h.DenySSHCheck, http.StatusOK))
+
 	grp.AddRoute("/keys", http.MethodGet, "Clés d'inscription du réseau Bisonet, sans leur secret",
 		g.Perm(iam.BisonetKeysList, org), tonic.Handler(h.ListKeys, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "list_bisonet_keys"})

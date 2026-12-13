@@ -137,3 +137,50 @@ func TestCheckMFA_Operator(t *testing.T) {
 		})
 	}
 }
+
+func TestRequireRecentAuthentication(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		name   string
+		method string
+		age    time.Duration // < 0 : pas d'instant
+		mfa    bool
+		want   int
+	}{
+		{"connexion récente, sans second facteur", "bearer", 3 * time.Minute, false, 200},
+		{"connexion récente, MFA configuré", "bearer", 3 * time.Minute, true, 200},
+		{"connexion trop ancienne", "bearer", 11 * time.Minute, false, 401},
+		{"instant inconnu", "bearer", -1, false, 401},
+		{"jeton délégué", AuthMethodDelegated, 0, false, 403},
+		{"clé API", "apikey_v2", 0, false, 403},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := NewMiddlewareManager(&configs.GlobalConfig{}, nil, zap.NewNop().Sugar(), nil, nil, nil, nil, nil, nil)
+			if tc.mfa {
+				m.SetMFA(MFAConfig{ACRValues: []string{"gold"}})
+			}
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest("POST", "/", nil)
+			c.Set("authMethod", tc.method)
+			if tc.age >= 0 {
+				c.Set(ctxAuthTime, time.Now().Add(-tc.age).Unix())
+			}
+			m.RequireRecentAuthentication(10 * time.Minute)(c)
+			got := 200
+			if c.IsAborted() {
+				got = w.Code
+			}
+			if got != tc.want {
+				t.Fatalf("code %d, attendu %d", got, tc.want)
+			}
+			if got == 401 {
+				body, h := w.Body.String(), w.Header().Get("WWW-Authenticate")
+				if !strings.Contains(body, `"STEP_UP_REQUIRED"`) || !strings.Contains(body, `"requirement":"recent"`) || !strings.Contains(h, "max_age=600") {
+					t.Fatalf("refus inattendu : %s / %s", body, h)
+				}
+			}
+		})
+	}
+}
