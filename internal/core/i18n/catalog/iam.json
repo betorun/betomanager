@@ -578,5 +578,9 @@
  {
   "fr": "Lire le journal du réseau Bisonet",
   "en": "Read the Bisonet network log"
+ },
+ {
+  "fr": "Publier les services d'un cluster Kubernetes dans Bisonet (compte de service de l'opérateur)",
+  "en": "Publish a Kubernetes cluster's services in Bisonet (operator service account)"
  }
 ]

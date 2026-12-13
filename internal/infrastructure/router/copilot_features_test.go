@@ -182,6 +182,14 @@ func TestCopilotFeatureMap(t *testing.T) {
 	// Santé de l'application (lot 2) : l'outil dit quelles machines sont en panne.
 	out = find("pourquoi mon service bisonet ne repond plus")
 	assert.Contains(t, out, "list_bisonet_services")
+	// Opérateur Kubernetes (ADR 0028) : il agit par son compte de service,
+	// jamais par le Copilot (aucune carte Bisonet) ; le Copilot voit les
+	// services qu'il publie. « Kubernetes » reste hors de la doc publique.
+	for _, q := range []string{"installer l'operateur kubernetes bisonet", "exposer un service kubernetes dans bisonet"} {
+		out = find(q)
+		assert.Contains(t, out, "list_bisonet_services", q)
+		assert.NotRegexp(t, `\[Bisonet[^\n]*action card`, out, q)
+	}
 	for _, q := range []string{"creer un service virtuel bisonet", "approuver une machine pour un service bisonet"} {
 		out = find(q)
 		assert.NotRegexp(t, `\[Bisonet[^\n]*action card`, out, q)

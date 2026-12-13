@@ -718,5 +718,13 @@
  {
   "fr": "Publier ou retirer des ports TCP et UDP d'un conteneur (ouverts à Internet)",
   "en": "Publish or remove a container's TCP and UDP ports (open to the Internet)"
+ },
+ {
+  "fr": "Opérateur Kubernetes Bisonet",
+  "en": "Bisonet Kubernetes operator"
+ },
+ {
+  "fr": "Pour le compte de service de l'opérateur Kubernetes : publie les services du cluster dans Bisonet, sans rien d'autre.",
+  "en": "For the Kubernetes operator's service account: publishes the cluster's services in Bisonet, nothing more."
  }
 ]

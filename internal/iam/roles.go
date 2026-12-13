@@ -113,6 +113,10 @@ var (
 		DenyPoliciesUpdate,
 		BillingAccountsGet, BillingAccountsUpdate, BillingPaymentsCreate,
 		AuditLogsRead,
+		// Opérateur Kubernetes Bisonet (ADR 0028) : ne vaut que pour un
+		// compte de service (PersonOrServiceAccount) ; le propriétaire la
+		// détient pour pouvoir donner roles/bisonet.k8sOperator.
+		BisonetK8sOperate,
 		// Ouvrir l'organisation à l'équipe betorun (ADR 0017) : propriétaire.
 		OrganizationsGrantAssistance, OrganizationsRevokeAssistance,
 	})
@@ -195,6 +199,9 @@ var predefinedRoles = []Role{
 	{Name: "roles/billing.admin", Title: "Administrateur facturation",
 		Description: "Gère la facturation et les paiements.",
 		Permissions: []Permission{OrganizationsGet, BillingAccountsGet, BillingAccountsUpdate, BillingPaymentsCreate}},
+	{Name: "roles/bisonet.k8sOperator", Title: "Opérateur Kubernetes Bisonet",
+		Description: "Pour le compte de service de l'opérateur Kubernetes : publie les services du cluster dans Bisonet, sans rien d'autre.",
+		Permissions: []Permission{BisonetK8sOperate, BisonetNodesList}},
 	{Name: "roles/logging.viewer", Title: "Lecteur journal d'audit",
 		Description: "Lit le journal d'audit.",
 		Permissions: []Permission{AuditLogsRead}},

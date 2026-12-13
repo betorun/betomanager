@@ -113,6 +113,15 @@ navigateur vers le control.
   64 services par organisation : 422, avec le message de Bisonet. Lecture par
   le Copilot (`list_bisonet_services`) ; les changements se font dans la
   console Bisonet.
+- Opérateur Kubernetes (ADR 0028) : un compte de service avec
+  `roles/bisonet.k8sOperator` (`bisonet.k8s.operate` + `bisonet.nodes.list`,
+  sur l'organisation) peut créer et révoquer des clés, créer, modifier et
+  supprimer des services, approuver une machine d'un service, lister et
+  retirer des appareils (garde `PersonOrServiceAccount`). Limites de l'API :
+  clé étiquetée, `ttl_seconds` de 1 à 3600 ; description
+  `bisonet-operator: <cluster>/<espace>/<service>`. Le control le borne à ce
+  qu'il a créé. Tout le reste (règles, DNS, journal, étiquettes, retrait
+  d'une machine d'un service…) reste aux personnes : 403.
 - Appel limité à 15 s ; connexion paresseuse (un control absent au démarrage
   ne bloque pas l'API).
 
@@ -189,7 +198,10 @@ Le client (`internal/infrastructure/bisonet`) joint à chaque appel :
 
 - `x-bisonet-acting-user: user:<uuid>` (identifiant interne) et
   `x-bisonet-acting-role: admin | member` quand le contexte vient de
-  `bisonet.WithActingUser(ctx, user, role)`. **Obligatoire pour
+  `bisonet.WithActingUser(ctx, user, role)` ; pour le compte de service de
+  l'opérateur Kubernetes, `x-bisonet-acting-user: sa:<uuid>` et
+  `x-bisonet-acting-role: operator` (`bisonet.WithActingServiceAccount`,
+  ADR 0028). **Obligatoire pour
   `AdminService` et `PolicyEngineService`** (Bisonet refuse sinon) et
   réservé à eux : les appels de la plateforme (`CloudSyncService`, worker)
   n'en portent pas. Bisocloud vérifie la permission de la personne sur

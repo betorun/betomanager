@@ -2,9 +2,11 @@ package bisonet
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	betoerrors "github.com/thekrauss/beto-shared/pkg/errors"
 
 	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet/bisonetv2"
 )
@@ -96,9 +98,26 @@ type ServiceHostRemoveInput struct {
 	Reason string `query:"reason" validate:"max=500"`
 }
 
+// OperatorDescriptionPrefix : début imposé de la description d'un service
+// créé par l'opérateur Kubernetes (ADR 0028 § 3) :
+// « bisonet-operator: <cluster>/<espace>/<service> ». La console y lit le
+// badge « Kubernetes ».
+const OperatorDescriptionPrefix = "bisonet-operator: "
+
+// operatorDescription : un compte de service décrit ses services
+// « bisonet-operator: … », à la création comme à la modification (le
+// control le revérifie).
+func operatorDescription(c *gin.Context, description string) error {
+	if _, sa := serviceAccount(c); sa && !strings.HasPrefix(description, OperatorDescriptionPrefix) {
+		return betoerrors.New(betoerrors.CodeInvalidInput,
+			"a service created by the Kubernetes operator is described as \"bisonet-operator: <cluster>/<namespace>/<service>\"")
+	}
+	return nil
+}
+
 // ListServices : services virtuels de l'organisation.
 func (h *AdminController) ListServices(c *gin.Context, in *OrganizationPath) (*ServicesPage, error) {
-	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*ServicesPage, error) {
+	return runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (*ServicesPage, error) {
 		l, err := h.Admin.ListServices(ctx, &bisonetv2.TenantRequest{TenantId: org})
 		if err != nil {
 			return nil, err
@@ -113,7 +132,10 @@ func (h *AdminController) ListServices(c *gin.Context, in *OrganizationPath) (*S
 
 // CreateService : créer un service virtuel.
 func (h *AdminController) CreateService(c *gin.Context, in *CreateServiceInput) (*VirtualService, error) {
-	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*VirtualService, error) {
+	if err := operatorDescription(c, in.Description); err != nil {
+		return nil, err
+	}
+	return runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (*VirtualService, error) {
 		return serviceResult(h.Admin.CreateService(ctx, &bisonetv2.ServiceSpec{TenantId: org, Name: in.Name,
 			Description: in.Description, Ports: in.Ports, Reason: in.Reason}))
 	})
@@ -121,7 +143,10 @@ func (h *AdminController) CreateService(c *gin.Context, in *CreateServiceInput) 
 
 // UpdateService : changer la description et les ports d'un service.
 func (h *AdminController) UpdateService(c *gin.Context, in *UpdateServiceInput) (*VirtualService, error) {
-	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*VirtualService, error) {
+	if err := operatorDescription(c, in.Description); err != nil {
+		return nil, err
+	}
+	return runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (*VirtualService, error) {
 		return serviceResult(h.Admin.UpdateService(ctx, &bisonetv2.ServiceSpec{TenantId: org, Name: in.Name,
 			Description: in.Description, Ports: in.Ports, Reason: in.Reason}))
 	})
@@ -129,7 +154,7 @@ func (h *AdminController) UpdateService(c *gin.Context, in *UpdateServiceInput) 
 
 // DeleteService : supprimer un service (ses clients perdent l'accès).
 func (h *AdminController) DeleteService(c *gin.Context, in *DeleteServiceInput) error {
-	_, err := run(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
+	_, err := runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
 		_, err := h.Admin.DeleteService(ctx, &bisonetv2.ServiceRef{TenantId: org, Name: in.Name, Reason: in.Reason})
 		return struct{}{}, err
 	})
@@ -146,8 +171,11 @@ func (h *AdminController) RemoveServiceHost(c *gin.Context, in *ServiceHostRemov
 	return h.decideHost(c, in.ServicePath, in.NodeID, false, in.Reason)
 }
 
+// decideHost : le compte de service de l'opérateur peut approuver une
+// machine, jamais la retirer (ADR 0028 § 3) ; la route du retrait le refuse
+// déjà (PersonPerm), acting le refuse aussi.
 func (h *AdminController) decideHost(c *gin.Context, p ServicePath, node string, approve bool, reason string) (*VirtualService, error) {
-	return run(h, c, p.OrganizationID, func(ctx context.Context, org string) (*VirtualService, error) {
+	return runAs(h, c, p.OrganizationID, approve, func(ctx context.Context, org string) (*VirtualService, error) {
 		return serviceResult(h.Admin.DecideServiceHost(ctx, &bisonetv2.ServiceHostDecision{TenantId: org, Name: p.Name,
 			NodeId: node, Approve: approve, Reason: reason}))
 	})

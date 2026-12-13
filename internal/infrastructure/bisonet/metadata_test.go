@@ -71,6 +71,27 @@ func TestMetadata(t *testing.T) {
 		t.Fatalf("langue : %v", got)
 	}
 
+	// Compte de service de l'opérateur Kubernetes (ADR 0028) : « sa: » et
+	// rôle operator ; WithActingUser ne transmet jamais operator.
+	sa := uuid.New()
+	if _, err := c.Admin.ListNodes(WithActingServiceAccount(ctx, sa), &bisonetv2.ListNodesRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	md = <-fake.got
+	if got := md.Get(ActingUserHeader); len(got) != 1 || got[0] != "sa:"+sa.String() {
+		t.Fatalf("compte de service : %v", got)
+	}
+	if got := md.Get(ActingRoleHeader); len(got) != 1 || got[0] != "operator" {
+		t.Fatalf("rôle du compte de service : %v", got)
+	}
+	if _, err := c.Admin.ListNodes(WithActingUser(ctx, user, RoleOperator), &bisonetv2.ListNodesRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	md = <-fake.got
+	if got := md.Get(ActingRoleHeader); len(got) != 1 || got[0] != "member" {
+		t.Fatalf("operator pour une personne : %v", got)
+	}
+
 	// Plateforme (worker) : ni personne ni langue ; flux compris.
 	st, err := c.CloudSync.WatchEvents(ctx, &bisonetv2.WatchEventsRequest{})
 	if err != nil {

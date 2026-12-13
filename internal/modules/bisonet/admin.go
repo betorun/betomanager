@@ -36,8 +36,18 @@ type AdminController struct {
 const callTimeout = 15 * time.Second
 
 // acting : contexte d'appel pour la personne de la requête, dans org.
-// Seule une personne est acceptée : Bisonet inscrit chaque action à son nom.
-func (h *AdminController) acting(c *gin.Context, org uuid.UUID) (context.Context, context.CancelFunc, error) {
+// Une personne seulement, sauf si operator : un compte de service est alors
+// accepté (opérateur Kubernetes, ADR 0028) et transmis comme « sa:<uuid> »
+// avec le rôle operator ; sa permission a été vérifiée par la route
+// (PersonOrServiceAccount). Bisonet inscrit chaque action à son auteur.
+func (h *AdminController) acting(c *gin.Context, org uuid.UUID, operator bool) (context.Context, context.CancelFunc, error) {
+	if sa, ok := serviceAccount(c); ok {
+		if !operator {
+			return nil, nil, betoerrors.New(betoerrors.CodeForbidden, "only a person can manage a Bisonet network")
+		}
+		ctx, cancel := context.WithTimeout(bisonet.WithActingServiceAccount(c.Request.Context(), sa), callTimeout)
+		return ctx, cancel, nil
+	}
 	user, ok := security.InternalUserID(c)
 	if !ok {
 		return nil, nil, betoerrors.New(betoerrors.CodeForbidden, "only a person can manage a Bisonet network")
@@ -58,14 +68,38 @@ func (h *AdminController) acting(c *gin.Context, org uuid.UUID) (context.Context
 	return ctx, cancel, nil
 }
 
+// serviceAccount : identifiant du compte de service appelant (clé d'API
+// d'un compte de service), false pour une personne.
+func serviceAccount(c *gin.Context) (uuid.UUID, bool) {
+	p, ok := security.PrincipalFromContext(c)
+	if !ok {
+		return uuid.Nil, false
+	}
+	kind, id, err := p.Parse()
+	if err != nil || kind != iam.KindServiceAccount {
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
 // run : appel au control pour la personne, erreurs gRPC traduites.
 func run[T any](h *AdminController, c *gin.Context, orgID string, call func(ctx context.Context, org string) (T, error)) (T, error) {
+	return runAs(h, c, orgID, false, call)
+}
+
+// runOperator : comme run, la personne ou le compte de service de
+// l'opérateur Kubernetes (routes ouvertes par l'ADR 0028).
+func runOperator[T any](h *AdminController, c *gin.Context, orgID string, call func(ctx context.Context, org string) (T, error)) (T, error) {
+	return runAs(h, c, orgID, true, call)
+}
+
+func runAs[T any](h *AdminController, c *gin.Context, orgID string, operator bool, call func(ctx context.Context, org string) (T, error)) (T, error) {
 	var zero T
 	org, err := parseOrg(orgID)
 	if err != nil {
 		return zero, err
 	}
-	ctx, cancel, err := h.acting(c, org)
+	ctx, cancel, err := h.acting(c, org, operator)
 	if err != nil {
 		return zero, err
 	}
@@ -158,7 +192,7 @@ func (h *AdminController) ListNodes(c *gin.Context, in *ListNodesInput) (*NodesP
 	if err != nil {
 		return nil, err
 	}
-	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*NodesPage, error) {
+	return runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (*NodesPage, error) {
 		r, err := h.Admin.ListNodes(ctx, &bisonetv2.ListNodesRequest{TenantId: org, StatusFilter: st,
 			PageSize: in.PageSize, PageToken: in.PageToken, TagFilter: in.Tags, Query: strings.TrimSpace(in.Query)})
 		if err != nil {
@@ -194,7 +228,7 @@ func (h *AdminController) ApproveNode(c *gin.Context, in *ReasonInput) (*Node, e
 
 // DeleteNode : retirer une machine (son certificat est révoqué).
 func (h *AdminController) DeleteNode(c *gin.Context, in *NodePath) error {
-	_, err := run(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
+	_, err := runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
 		_, err := h.Admin.DeleteNode(ctx, &bisonetv2.NodeID{TenantId: org, NodeId: in.NodeID})
 		return struct{}{}, err
 	})
@@ -558,7 +592,12 @@ func (h *AdminController) ListKeys(c *gin.Context, in *ListKeysInput) (*KeysPage
 
 // CreateKey : clé d'inscription ; son secret n'est montré qu'ici.
 func (h *AdminController) CreateKey(c *gin.Context, in *CreateKeyInput) (*Key, error) {
-	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Key, error) {
+	if _, sa := serviceAccount(c); sa {
+		if err := operatorKeyLimits(in); err != nil {
+			return nil, err
+		}
+	}
+	return runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Key, error) {
 		k, err := h.Admin.CreatePreAuthKey(ctx, &bisonetv2.PreAuthKeySpec{TenantId: org, Ephemeral: in.Ephemeral,
 			Reusable: in.Reusable, MaxUses: in.MaxUses, Tags: in.Tags, TtlSeconds: in.TTLSeconds, PreApproved: in.PreApproved})
 		if err != nil {
@@ -571,11 +610,29 @@ func (h *AdminController) CreateKey(c *gin.Context, in *CreateKeyInput) (*Key, e
 
 // RevokeKey : révoquer une clé (les appareils déjà inscrits restent).
 func (h *AdminController) RevokeKey(c *gin.Context, in *KeyPath) error {
-	_, err := run(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
+	_, err := runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
 		_, err := h.Admin.RevokePreAuthKey(ctx, &bisonetv2.KeyID{TenantId: org, KeyId: in.KeyID})
 		return struct{}{}, err
 	})
 	return err
+}
+
+// OperatorKeyMaxTTL : durée maximale d'une clé créée par le compte de
+// service de l'opérateur Kubernetes (ADR 0028 § 3) : elle ne sert qu'à la
+// première inscription d'un pod.
+const OperatorKeyMaxTTL = time.Hour
+
+// operatorKeyLimits : une clé d'opérateur porte des étiquettes (le control
+// vérifie qu'elles appartiennent au compte de service) et vit une heure au
+// plus, durée explicite.
+func operatorKeyLimits(in *CreateKeyInput) error {
+	if len(in.Tags) == 0 {
+		return betoerrors.New(betoerrors.CodeInvalidInput, "an operator key must carry tags")
+	}
+	if in.TTLSeconds < 1 || in.TTLSeconds > int64(OperatorKeyMaxTTL/time.Second) {
+		return betoerrors.New(betoerrors.CodeInvalidInput, "an operator key lasts one hour at most (ttl_seconds from 1 to 3600)")
+	}
+	return nil
 }
 
 func keyOut(k *bisonetv2.PreAuthKey) Key {

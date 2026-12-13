@@ -111,6 +111,33 @@ func (g guards) PersonPerm(p iam.Permission, resolve security.ResourceResolver) 
 	return a
 }
 
+// PersonOrServiceAccount : une personne avec personPerm (comme PersonPerm),
+// ou un compte de service avec saPerm (opérateur Kubernetes Bisonet,
+// ADR 0028). Pour un compte de service, seule saPerm compte : personPerm ne
+// lui ouvre rien ; pour une personne, saPerm ne lui ouvre rien. Un jeton
+// délégué reste refusé. La permission est vérifiée avant le handler, qui ne
+// tourne pas après un refus.
+func (g guards) PersonOrServiceAccount(personPerm, saPerm iam.Permission, resolve security.ResourceResolver) Access {
+	person := g.PersonPerm(personPerm, resolve)
+	sa := g.mw.Require(saPerm, resolve)
+	person.summary = "permission IAM `" + personPerm.String() +
+		"` pour la personne elle-même, jamais un agent en son nom, ou `" + saPerm.String() + "` pour un compte de service"
+	check := person.guard
+	person.guard = func(c *gin.Context) {
+		if security.RefuseDelegated(c); c.IsAborted() {
+			return
+		}
+		if p, ok := security.PrincipalFromContext(c); ok {
+			if kind, _, err := p.Parse(); err == nil && kind == iam.KindServiceAccount {
+				sa(c)
+				return
+			}
+		}
+		check(c)
+	}
+	return person
+}
+
 // PersonWithRecentMFA : une personne (jeton de session, ni clé ni jeton
 // délégué) avec un second facteur récent, sans permission : accepter une
 // invitation dans l'équipe (ADR 0021 §8).

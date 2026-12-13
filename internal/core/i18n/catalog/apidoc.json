@@ -4126,5 +4126,9 @@
  {
   "fr": "Annoncé, approuvé, en ligne et sain : la machine reçoit des clients",
   "en": "Advertised, approved, online and healthy: the machine receives clients"
+ },
+ {
+  "fr": "permission IAM `%s` pour la personne elle-même, jamais un agent en son nom, ou `%s` pour un compte de service",
+  "en": "IAM permission `%s` for the person themselves, never an agent on their behalf, or `%s` for a service account"
  }
 ]
