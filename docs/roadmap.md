@@ -1,6 +1,6 @@
 # Roadmap produit Bisorun
 
-Mise à jour : 2026-12-12. Ce document dit où va le produit ; les décisions
+Mise à jour : 2026-12-13. Ce document dit où va le produit ; les décisions
 détaillées sont dans les ADR (`docs/adr/`).
 
 **Cap** : l'hébergeur des développeurs et des entreprises en Afrique, pour
@@ -44,7 +44,7 @@ XAF et XOF (jamais « FCFA »), support en français.
 | VPS et réseau privé VPC (ADR 0019) | codé, coupé en prod (`COMPUTE_ENABLED=false`) | facturation active, clés OVH |
 | Opérateur IA d'exploitation et node-agent (ADR 0016) | lots 1 à 3b sur `dev` | décision : pas en V1 |
 | App mobile du back-office (ADR 0020) | maquettes validées, lot 1 en local | essai de bout en bout, push, dépôt |
-| Bisonet, réseau privé maillé (dépôt `betorun/bisonet`) | contrôle, relais, agent Linux, console sur son propre domaine, e-mails ; branché à betorunapi sur `dev` | paquet de l'agent publié, clé de signature de prod, hébergement de mesh.bisocloud.com, documentation |
+| Bisonet, réseau privé maillé (dépôt `betorun/bisonet`) | contrôle, relais (dont relais chez le client, ADR 0015), agent Linux ; agents macOS, Windows et Android en local (ADR 0018, bêta ; iOS plus tard) ; console sur son propre domaine : appareils, clés, règles d'accès, DNS fractionné, journal, envoi de fichiers, SSH par le réseau avec confirmation dans le navigateur (ADR 0017) ; offres gratuit, standard, premium ; e-mails. Branché à betorunapi sur `dev`, configuration de prod prête (compose, `mesh.bisocloud.com`) | paquets de l'agent publiés et signés (clé de signature de prod, APK, paquet macOS), control sur son VPS dédié (ADR 0014), certificat client de Bisocloud et `MESH_HOST` dans le coffre, DNS et retours OAuth de `mesh.bisocloud.com`, page « Télécharger » par système, documentation |
 
 **Prochaine étape : la facturation.** Elle conditionne tout ce qui suit
 (VPS, applications, messagerie, revente de domaines).
@@ -102,6 +102,10 @@ télécom pays par pays, protection des données, politiques de Meta.
 
 ## 6. Infrastructure
 
+- **Correctif de sécurité** (2026-12-13) : sur les routes réservées à la
+  personne elle-même, le contrôle des droits et du second facteur passe
+  désormais avant l'action (PR #213 sur `dev`, #214 sur `main`, API
+  `2298385` publiée en prod).
 - Restes de la mise en production : faits le 2026-12-12 (static-edge publié,
   bloc visio d'un client hébergé à part sorti du dépôt vers
   `/opt/betorun/caddy-local/`, ancien tunnel du poste et clés temporaires
