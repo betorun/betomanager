@@ -162,6 +162,12 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("renommer un appareil bisonet")
 	assert.NotContains(t, out, "action card")
 
+	// Relais chez le client (ADR 0015 de Bisonet) : accepté ou retiré dans l'application Bisonet.
+	for _, q := range []string{"approuver le relais d un appareil bisonet", "retirer le relais d un appareil bisonet"} {
+		out = find(q)
+		assert.NotRegexp(t, `(?i)relay[^\n]*action card`, out, q)
+	}
+
 	// Connexion d'un appareil (bisonet up) : accord donné par la personne
 	// dans la console Bisonet, jamais par le Copilot.
 	out = find("connecter mon ordinateur a bisonet")

@@ -157,6 +157,10 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.ApproveRoutes, http.StatusOK))
 	grp.AddRoute("/nodes/:node/routes", http.MethodDelete, "Retirer l'approbation d'une route ou du nœud de sortie",
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.WithdrawRoute, http.StatusOK))
+	grp.AddRoute("/nodes/:node/relay", http.MethodPut, "Accepter un appareil comme relais de l'organisation (il a annoncé son adresse publique)",
+		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.ApproveRelay, http.StatusOK))
+	grp.AddRoute("/nodes/:node/relay", http.MethodDelete, "Ne plus utiliser un appareil comme relais de l'organisation",
+		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.WithdrawRelay, http.StatusOK))
 	grp.AddRoute("/nodes/:node", http.MethodDelete, "Retirer un appareil du réseau (son certificat est révoqué)",
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.DeleteNode, http.StatusNoContent))
 

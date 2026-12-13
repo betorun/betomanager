@@ -52,7 +52,7 @@ navigateur vers le control.
 | Route | Permission (sur l'organisation) | Rôle par défaut |
 |---|---|---|
 | `GET nodes`, `GET nodes/{node}` | `bisonet.nodes.list` | lecteur |
-| `POST nodes/{node}/approve`, `PUT …/tags`, `PUT …/expiry`, `PUT …/name`, `PUT …/routes`, `DELETE …/routes?prefix=`, `DELETE nodes/{node}` | `bisonet.nodes.manage` | éditeur |
+| `POST nodes/{node}/approve`, `PUT …/tags`, `PUT …/expiry`, `PUT …/name`, `PUT …/routes`, `DELETE …/routes?prefix=`, `PUT …/relay`, `DELETE …/relay`, `DELETE nodes/{node}` | `bisonet.nodes.manage` | éditeur |
 | `GET keys` (sans secret) | `bisonet.keys.list` | lecteur |
 | `POST keys` (secret montré une fois), `DELETE keys/{key}` | `bisonet.keys.manage` | éditeur |
 | `GET acl`, `GET dns` | `bisonet.policy.get` | lecteur |
@@ -73,6 +73,21 @@ navigateur vers le control.
 - Erreurs du control : code gRPC traduit (`grpcerr.go`) ; le message est
   gardé quand il parle de la demande (déjà dans la langue de la requête),
   remplacé par un message générique sinon (indisponible, certificat refusé).
+- `PUT dns` remplace tout le réglage : la console renvoie tous les champs
+  lus, y compris `search_domains` (8 au plus, le domaine du réseau toujours
+  en tête sans y figurer) et `routes` (split DNS : 32 domaines au plus, 1 à
+  4 serveurs chacun, zones inverses permises). Un champ omis est effacé.
+  Un domaine de recherche sans serveur pour le résoudre est refusé par
+  Bisonet (400, message traduit).
+- `route_approved_by` d'un appareil : `rules` quand les règles d'accès
+  (`autoApprovers`) ont approuvé la route, `user:<id>` pour une personne ;
+  le service par lequel elle est passée (« via … ») est retiré.
+- `relay` d'un appareil (ADR 0015 de Bisonet, relais chez le client) :
+  adresse publique, port STUN, `state` = `pending` (annoncé, à approuver),
+  `active` (annoncé et approuvé) ou `idle` (approuvé, plus annoncé),
+  `approved_by` simplifié comme `route_approved_by`. Absent quand l'appareil
+  n'annonce rien et n'est pas approuvé. Plafond de 16 relais par
+  organisation : 422 avec le message de Bisonet.
 - Appel limité à 15 s ; connexion paresseuse (un control absent au démarrage
   ne bloque pas l'API).
 
@@ -120,6 +135,7 @@ généré dans `internal/infrastructure/bisonet/bisonetv2` :
 | `bisonet.cert_file`, `bisonet.key_file` | `KUBEMANAGER_BISONET_CERT_FILE`, `…_KEY_FILE` | certificat client de Bisocloud |
 | `bisonet.event_types` | `KUBEMANAGER_BISONET_EVENT_TYPES` | filtre, séparé par des virgules ; vide : tous |
 | `bisonet.insecure` | `KUBEMANAGER_BISONET_INSECURE` | en clair, développement seulement ; refusé en production |
+| `bisonet.plans.<offre>.relay_bytes_per_second`, `…relay_burst_bytes`, `…relay_tenant_bytes_per_second` | — (fichier de configuration) | débit relayé de chaque offre (`free`, `standard`, `premium`), en octets ; absente ou 0 : débit par défaut du relais |
 
 ### Certificat de service
 
@@ -187,3 +203,12 @@ contrat n'est relayée : quarantaine, posture, partages entre
 organisations, plan du tenant (V2 ou réservés à la plateforme). Les comptes de
 service et clés d'organisation ne peuvent pas administrer le réseau (pas de
 personne à inscrire au journal de Bisonet).
+
+Offre du réseau (ADR 0013 de Bisonet) : `service.Plans.Apply` pose l'offre
+d'une organisation (`GetTenantPlan`, puis `UpdateTenantPlan` qui remplace
+l'offre entière ; seuls l'offre et son débit relayé changent). Trois offres,
+`free`, `standard` et `premium` (décision du 2026-12-12) ; leurs valeurs
+seront fixées à la fin, quand toutes les fonctionnalités seront faites :
+aucune n'est en dur, elles viennent de `bisonet.plans`. Pas encore appelé :
+Bisocloud n'a pas encore d'offre Bisonet à souscrire ; à brancher à
+l'activation du réseau d'une organisation et à chaque changement d'offre.
