@@ -60,6 +60,8 @@ navigateur vers le control.
 | `PUT acl` (version lue : 409 si changée), `PUT dns` | `bisonet.policy.update` | éditeur |
 | `GET audit` | `bisonet.audit.read` | éditeur |
 | `GET ssh-checks/{check}`, `POST …/approve`, `POST …/deny` | `bisonet.nodes.list` (la personne elle-même) | lecteur |
+| `GET services` | `bisonet.nodes.list` | lecteur |
+| `POST services`, `PUT`/`DELETE services/{service}`, `PUT`/`DELETE services/{service}/hosts/{node}` | `bisonet.policy.update` | éditeur |
 
 - Une **personne** seulement (`InternalUserID`) : Bisonet inscrit chaque
   action à son nom. Les changements refusent en plus un agent en son nom
@@ -98,6 +100,19 @@ navigateur vers le control.
   la confirmation et rejoue) ; l'instant (`auth_time` de la session) part au
   control, qui exige la même fraîcheur. `deny` n'exige rien. Demande déjà
   répondue ou expirée (10 minutes) : 422 avec le message de Bisonet.
+- Services virtuels (ADR 0019 de Bisonet) : un nom, 1 à 16 ports
+  (`tcp:443`, `udp:53`), une adresse IPv4 et IPv6 propre et un nom
+  `<nom>.svc.<domaine>` (vide sans MagicDNS), servis par plusieurs machines.
+  Une machine le propose dans la config de son agent (`services: [web]`) ;
+  un administrateur l'approuve (`PUT …/hosts/{node}`) ou les règles
+  (`autoApprovers.services`). `serving` = annoncé, approuvé, en ligne et sain ;
+  `approved_by` simplifié comme pour les routes. Santé (lot 2) : chaque machine teste
+  toutes les 10 s une connexion à chaque port TCP (`healthy`,
+  `health_detail`, `health_checked_at`) ; un service seulement UDP n'est
+  jamais vérifié. Nom pris : 409 ; plafond de
+  64 services par organisation : 422, avec le message de Bisonet. Lecture par
+  le Copilot (`list_bisonet_services`) ; les changements se font dans la
+  console Bisonet.
 - Appel limité à 15 s ; connexion paresseuse (un control absent au démarrage
   ne bloque pas l'API).
 

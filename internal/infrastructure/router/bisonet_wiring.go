@@ -173,6 +173,22 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 	grp.AddRoute("/ssh-checks/:check/deny", http.MethodPost, "Refuser une connexion SSH faite à son nom",
 		g.PersonPerm(iam.BisonetNodesList, org), tonic.Handler(h.DenySSHCheck, http.StatusOK))
 
+	// Services virtuels (ADR 0019 de Bisonet) : lecture pour tout membre,
+	// changements réservés aux administrateurs du réseau (le control revérifie).
+	grp.AddRoute("/services", http.MethodGet, "Services virtuels Bisonet : nom, ports, adresse stable et qui les sert",
+		g.Perm(iam.BisonetNodesList, org), tonic.Handler(h.ListServices, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "list_bisonet_services"})
+	grp.AddRoute("/services", http.MethodPost, "Créer un service virtuel (nom, description, ports)",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.CreateService, http.StatusCreated))
+	grp.AddRoute("/services/:service", http.MethodPut, "Changer la description et les ports d'un service virtuel",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdateService, http.StatusOK))
+	grp.AddRoute("/services/:service", http.MethodDelete, "Supprimer un service virtuel (ses clients perdent l'accès)",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.DeleteService, http.StatusNoContent))
+	grp.AddRoute("/services/:service/hosts/:node", http.MethodPut, "Approuver une machine pour servir un service virtuel",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.ApproveServiceHost, http.StatusOK))
+	grp.AddRoute("/services/:service/hosts/:node", http.MethodDelete, "Retirer une machine d'un service virtuel",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.RemoveServiceHost, http.StatusOK))
+
 	grp.AddRoute("/keys", http.MethodGet, "Clés d'inscription du réseau Bisonet, sans leur secret",
 		g.Perm(iam.BisonetKeysList, org), tonic.Handler(h.ListKeys, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "list_bisonet_keys"})

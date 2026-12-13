@@ -29,6 +29,8 @@ const (
 	AgentService_ReportSSHSession_FullMethodName    = "/bisonet.v2.AgentService/ReportSSHSession"
 	AgentService_RequestSSHCheck_FullMethodName     = "/bisonet.v2.AgentService/RequestSSHCheck"
 	AgentService_WaitSSHCheck_FullMethodName        = "/bisonet.v2.AgentService/WaitSSHCheck"
+	AgentService_AdvertiseServices_FullMethodName   = "/bisonet.v2.AgentService/AdvertiseServices"
+	AgentService_ReportServiceHealth_FullMethodName = "/bisonet.v2.AgentService/ReportServiceHealth"
 	AgentService_DeregisterNode_FullMethodName      = "/bisonet.v2.AgentService/DeregisterNode"
 	AgentService_ReportPathMetrics_FullMethodName   = "/bisonet.v2.AgentService/ReportPathMetrics"
 	AgentService_AcknowledgeConfig_FullMethodName   = "/bisonet.v2.AgentService/AcknowledgeConfig"
@@ -55,6 +57,12 @@ type AgentServiceClient interface {
 	// ouvre une demande (lien à montrer), que le serveur attend.
 	RequestSSHCheck(ctx context.Context, in *SSHCheckRequest, opts ...grpc.CallOption) (*SSHCheckState, error)
 	WaitSSHCheck(ctx context.Context, in *SSHCheckID, opts ...grpc.CallOption) (*SSHCheckState, error)
+	// Services virtuels (ADR 0019) : services que l'appareil propose de
+	// servir (remplacent les précédents ; aucun : il n'en sert plus).
+	AdvertiseServices(ctx context.Context, in *ServiceAdvertiseRequest, opts ...grpc.CallOption) (*ServiceAdvertiseResponse, error)
+	// Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
+	// chaque changement et à chaque connexion.
+	ReportServiceHealth(ctx context.Context, in *ServiceHealthReport, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	DeregisterNode(ctx context.Context, in *DeregisterRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	ReportPathMetrics(ctx context.Context, in *PathMetrics, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	AcknowledgeConfig(ctx context.Context, in *ConfigAck, opts ...grpc.CallOption) (*emptypb.Empty, error)
@@ -163,6 +171,26 @@ func (c *agentServiceClient) WaitSSHCheck(ctx context.Context, in *SSHCheckID, o
 	return out, nil
 }
 
+func (c *agentServiceClient) AdvertiseServices(ctx context.Context, in *ServiceAdvertiseRequest, opts ...grpc.CallOption) (*ServiceAdvertiseResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ServiceAdvertiseResponse)
+	err := c.cc.Invoke(ctx, AgentService_AdvertiseServices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentServiceClient) ReportServiceHealth(ctx context.Context, in *ServiceHealthReport, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, AgentService_ReportServiceHealth_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentServiceClient) DeregisterNode(ctx context.Context, in *DeregisterRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
@@ -223,6 +251,12 @@ type AgentServiceServer interface {
 	// ouvre une demande (lien à montrer), que le serveur attend.
 	RequestSSHCheck(context.Context, *SSHCheckRequest) (*SSHCheckState, error)
 	WaitSSHCheck(context.Context, *SSHCheckID) (*SSHCheckState, error)
+	// Services virtuels (ADR 0019) : services que l'appareil propose de
+	// servir (remplacent les précédents ; aucun : il n'en sert plus).
+	AdvertiseServices(context.Context, *ServiceAdvertiseRequest) (*ServiceAdvertiseResponse, error)
+	// Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
+	// chaque changement et à chaque connexion.
+	ReportServiceHealth(context.Context, *ServiceHealthReport) (*emptypb.Empty, error)
 	DeregisterNode(context.Context, *DeregisterRequest) (*emptypb.Empty, error)
 	ReportPathMetrics(context.Context, *PathMetrics) (*emptypb.Empty, error)
 	AcknowledgeConfig(context.Context, *ConfigAck) (*emptypb.Empty, error)
@@ -264,6 +298,12 @@ func (UnimplementedAgentServiceServer) RequestSSHCheck(context.Context, *SSHChec
 }
 func (UnimplementedAgentServiceServer) WaitSSHCheck(context.Context, *SSHCheckID) (*SSHCheckState, error) {
 	return nil, status.Error(codes.Unimplemented, "method WaitSSHCheck not implemented")
+}
+func (UnimplementedAgentServiceServer) AdvertiseServices(context.Context, *ServiceAdvertiseRequest) (*ServiceAdvertiseResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdvertiseServices not implemented")
+}
+func (UnimplementedAgentServiceServer) ReportServiceHealth(context.Context, *ServiceHealthReport) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportServiceHealth not implemented")
 }
 func (UnimplementedAgentServiceServer) DeregisterNode(context.Context, *DeregisterRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeregisterNode not implemented")
@@ -449,6 +489,42 @@ func _AgentService_WaitSSHCheck_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_AdvertiseServices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ServiceAdvertiseRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).AdvertiseServices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_AdvertiseServices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).AdvertiseServices(ctx, req.(*ServiceAdvertiseRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentService_ReportServiceHealth_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ServiceHealthReport)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).ReportServiceHealth(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_ReportServiceHealth_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).ReportServiceHealth(ctx, req.(*ServiceHealthReport))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AgentService_DeregisterNode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeregisterRequest)
 	if err := dec(in); err != nil {
@@ -559,6 +635,14 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "WaitSSHCheck",
 			Handler:    _AgentService_WaitSSHCheck_Handler,
+		},
+		{
+			MethodName: "AdvertiseServices",
+			Handler:    _AgentService_AdvertiseServices_Handler,
+		},
+		{
+			MethodName: "ReportServiceHealth",
+			Handler:    _AgentService_ReportServiceHealth_Handler,
 		},
 		{
 			MethodName: "DeregisterNode",
@@ -874,6 +958,11 @@ const (
 	AdminService_QueryAuditLogs_FullMethodName     = "/bisonet.v2.AdminService/QueryAuditLogs"
 	AdminService_GetSSHCheck_FullMethodName        = "/bisonet.v2.AdminService/GetSSHCheck"
 	AdminService_DecideSSHCheck_FullMethodName     = "/bisonet.v2.AdminService/DecideSSHCheck"
+	AdminService_ListServices_FullMethodName       = "/bisonet.v2.AdminService/ListServices"
+	AdminService_CreateService_FullMethodName      = "/bisonet.v2.AdminService/CreateService"
+	AdminService_UpdateService_FullMethodName      = "/bisonet.v2.AdminService/UpdateService"
+	AdminService_DeleteService_FullMethodName      = "/bisonet.v2.AdminService/DeleteService"
+	AdminService_DecideServiceHost_FullMethodName  = "/bisonet.v2.AdminService/DecideServiceHost"
 	AdminService_ConfigureAuditSink_FullMethodName = "/bisonet.v2.AdminService/ConfigureAuditSink"
 )
 
@@ -904,6 +993,13 @@ type AdminServiceClient interface {
 	// la demande et l'accepte ou la refuse, identité confirmée depuis peu.
 	GetSSHCheck(ctx context.Context, in *SSHCheckID, opts ...grpc.CallOption) (*SSHCheck, error)
 	DecideSSHCheck(ctx context.Context, in *SSHCheckDecision, opts ...grpc.CallOption) (*SSHCheck, error)
+	// Services virtuels (ADR 0019) : une adresse et un nom stables servis
+	// par plusieurs machines. Réservé aux administrateurs, sauf la liste.
+	ListServices(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*ServiceList, error)
+	CreateService(ctx context.Context, in *ServiceSpec, opts ...grpc.CallOption) (*VirtualService, error)
+	UpdateService(ctx context.Context, in *ServiceSpec, opts ...grpc.CallOption) (*VirtualService, error)
+	DeleteService(ctx context.Context, in *ServiceRef, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	DecideServiceHost(ctx context.Context, in *ServiceHostDecision, opts ...grpc.CallOption) (*VirtualService, error)
 	// V2
 	ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error)
 }
@@ -1086,6 +1182,56 @@ func (c *adminServiceClient) DecideSSHCheck(ctx context.Context, in *SSHCheckDec
 	return out, nil
 }
 
+func (c *adminServiceClient) ListServices(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*ServiceList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ServiceList)
+	err := c.cc.Invoke(ctx, AdminService_ListServices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) CreateService(ctx context.Context, in *ServiceSpec, opts ...grpc.CallOption) (*VirtualService, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VirtualService)
+	err := c.cc.Invoke(ctx, AdminService_CreateService_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) UpdateService(ctx context.Context, in *ServiceSpec, opts ...grpc.CallOption) (*VirtualService, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VirtualService)
+	err := c.cc.Invoke(ctx, AdminService_UpdateService_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) DeleteService(ctx context.Context, in *ServiceRef, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, AdminService_DeleteService_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) DecideServiceHost(ctx context.Context, in *ServiceHostDecision, opts ...grpc.CallOption) (*VirtualService, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VirtualService)
+	err := c.cc.Invoke(ctx, AdminService_DecideServiceHost_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *adminServiceClient) ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AuditSinkConfig)
@@ -1123,6 +1269,13 @@ type AdminServiceServer interface {
 	// la demande et l'accepte ou la refuse, identité confirmée depuis peu.
 	GetSSHCheck(context.Context, *SSHCheckID) (*SSHCheck, error)
 	DecideSSHCheck(context.Context, *SSHCheckDecision) (*SSHCheck, error)
+	// Services virtuels (ADR 0019) : une adresse et un nom stables servis
+	// par plusieurs machines. Réservé aux administrateurs, sauf la liste.
+	ListServices(context.Context, *TenantRequest) (*ServiceList, error)
+	CreateService(context.Context, *ServiceSpec) (*VirtualService, error)
+	UpdateService(context.Context, *ServiceSpec) (*VirtualService, error)
+	DeleteService(context.Context, *ServiceRef) (*emptypb.Empty, error)
+	DecideServiceHost(context.Context, *ServiceHostDecision) (*VirtualService, error)
 	// V2
 	ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error)
 	mustEmbedUnimplementedAdminServiceServer()
@@ -1185,6 +1338,21 @@ func (UnimplementedAdminServiceServer) GetSSHCheck(context.Context, *SSHCheckID)
 }
 func (UnimplementedAdminServiceServer) DecideSSHCheck(context.Context, *SSHCheckDecision) (*SSHCheck, error) {
 	return nil, status.Error(codes.Unimplemented, "method DecideSSHCheck not implemented")
+}
+func (UnimplementedAdminServiceServer) ListServices(context.Context, *TenantRequest) (*ServiceList, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListServices not implemented")
+}
+func (UnimplementedAdminServiceServer) CreateService(context.Context, *ServiceSpec) (*VirtualService, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateService not implemented")
+}
+func (UnimplementedAdminServiceServer) UpdateService(context.Context, *ServiceSpec) (*VirtualService, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateService not implemented")
+}
+func (UnimplementedAdminServiceServer) DeleteService(context.Context, *ServiceRef) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteService not implemented")
+}
+func (UnimplementedAdminServiceServer) DecideServiceHost(context.Context, *ServiceHostDecision) (*VirtualService, error) {
+	return nil, status.Error(codes.Unimplemented, "method DecideServiceHost not implemented")
 }
 func (UnimplementedAdminServiceServer) ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error) {
 	return nil, status.Error(codes.Unimplemented, "method ConfigureAuditSink not implemented")
@@ -1516,6 +1684,96 @@ func _AdminService_DecideSSHCheck_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AdminService_ListServices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).ListServices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_ListServices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).ListServices(ctx, req.(*TenantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_CreateService_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ServiceSpec)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).CreateService(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_CreateService_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).CreateService(ctx, req.(*ServiceSpec))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_UpdateService_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ServiceSpec)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).UpdateService(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_UpdateService_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).UpdateService(ctx, req.(*ServiceSpec))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_DeleteService_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ServiceRef)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).DeleteService(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_DeleteService_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).DeleteService(ctx, req.(*ServiceRef))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_DecideServiceHost_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ServiceHostDecision)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).DecideServiceHost(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_DecideServiceHost_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).DecideServiceHost(ctx, req.(*ServiceHostDecision))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AdminService_ConfigureAuditSink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AuditSinkConfig)
 	if err := dec(in); err != nil {
@@ -1608,6 +1866,26 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DecideSSHCheck",
 			Handler:    _AdminService_DecideSSHCheck_Handler,
+		},
+		{
+			MethodName: "ListServices",
+			Handler:    _AdminService_ListServices_Handler,
+		},
+		{
+			MethodName: "CreateService",
+			Handler:    _AdminService_CreateService_Handler,
+		},
+		{
+			MethodName: "UpdateService",
+			Handler:    _AdminService_UpdateService_Handler,
+		},
+		{
+			MethodName: "DeleteService",
+			Handler:    _AdminService_DeleteService_Handler,
+		},
+		{
+			MethodName: "DecideServiceHost",
+			Handler:    _AdminService_DecideServiceHost_Handler,
 		},
 		{
 			MethodName: "ConfigureAuditSink",

@@ -134,6 +134,12 @@ service AgentService {
   // ouvre une demande (lien à montrer), que le serveur attend.
   rpc RequestSSHCheck(SSHCheckRequest) returns (SSHCheckState);
   rpc WaitSSHCheck(SSHCheckID) returns (SSHCheckState);
+  // Services virtuels (ADR 0019) : services que l'appareil propose de
+  // servir (remplacent les précédents ; aucun : il n'en sert plus).
+  rpc AdvertiseServices(ServiceAdvertiseRequest) returns (ServiceAdvertiseResponse);
+  // Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
+  // chaque changement et à chaque connexion.
+  rpc ReportServiceHealth(ServiceHealthReport) returns (google.protobuf.Empty);
   rpc DeregisterNode(DeregisterRequest) returns (google.protobuf.Empty);
   rpc ReportPathMetrics(PathMetrics) returns (google.protobuf.Empty);
   rpc AcknowledgeConfig(ConfigAck) returns (google.protobuf.Empty);
@@ -228,19 +234,134 @@ message NetmapUpdate {
   // Appareil qui sert le SSH (ADR 0017) : qui peut y entrer, sous quels
   // comptes. Vide : personne (l'appareil n'écoute pas).
   repeated SSHRule ssh_rules = 14;
+  // Services virtuels (ADR 0019) que l'appareil sert : il porte leurs
+  // adresses sur son interface. Vide pour les autres.
+  repeated ServedService served_services = 15;
+  // Services virtuels que l'appareil peut joindre (MagicDNS : dns_name →
+  // adresses ; la machine qui sert est un pair).
+  repeated ServedService reachable_services = 16;
+}
+
+// ServedService : service virtuel servi par l'appareil qui reçoit la carte.
+message ServedService {
+  string name = 1;
+  string virtual_ipv4 = 2;
+  string virtual_ipv6 = 3;
+  // ports : « tcp:443 », « udp:53 ».
+  repeated string ports = 4;
+  // dns_name : <nom>.svc.<domaine du réseau> ; vide sans MagicDNS.
+  string dns_name = 5;
+}
+
+// ServiceAdvertiseRequest : noms des services que l'appareil propose.
+message ServiceAdvertiseRequest {
+  string node_id = 1;
+  repeated string names = 2;
+}
+
+// ServiceAdvertiseResponse : état de chaque nom annoncé. status : serving
+// (approuvé), pending (en attente d'un administrateur), unknown (aucun
+// service de ce nom dans l'organisation).
+message ServiceAdvertiseResponse {
+  repeated ServiceAdvertiseState services = 1;
+}
+
+message ServiceAdvertiseState {
+  string name = 1;
+  string status = 2;
+}
+
+// ServiceHealthReport : santé de chaque service servi, vue par l'appareil
+// (connexion TCP à chaque port TCP du service, sur son adresse).
+message ServiceHealthReport {
+  string node_id = 1;
+  repeated ServiceHealth checks = 2;
+}
+
+// ServiceHealth : healthy faux : l'application ne répond plus ; detail :
+// raison lisible (« tcp:8080: connection refused »), 200 caractères au plus.
+message ServiceHealth {
+  string name = 1;
+  bool healthy = 2;
+  string detail = 3;
+}
+
+// ServiceSpec : création ou changement d'un service (le nom ne change pas).
+message ServiceSpec {
+  string tenant_id = 1;
+  string name = 2;
+  string description = 3;
+  repeated string ports = 4;
+  string reason = 5;
+}
+
+// ServiceRef : un service, par son nom.
+message ServiceRef {
+  string tenant_id = 1;
+  string name = 2;
+  string reason = 3;
+}
+
+// ServiceHostDecision : machine approuvée pour servir le service, ou
+// approbation retirée.
+message ServiceHostDecision {
+  string tenant_id = 1;
+  string name = 2;
+  string node_id = 3;
+  bool approve = 4;
+  string reason = 5;
+}
+
+// VirtualService : un service virtuel ; dns_name vide si MagicDNS est coupé.
+message VirtualService {
+  string tenant_id = 1;
+  string name = 2;
+  string description = 3;
+  repeated string ports = 4;
+  string virtual_ipv4 = 5;
+  string virtual_ipv6 = 6;
+  string dns_name = 7;
+  repeated ServiceHost hosts = 8;
+  google.protobuf.Timestamp created_at = 9;
+}
+
+// ServiceHost : machine qui propose le service. advertised : elle
+// l'annonce ; approved : approuvée (approved_by : qui) ; online : nouvelles
+// reçues depuis peu ; serving : annoncé, approuvé, en ligne et sain.
+message ServiceHost {
+  string node_id = 1;
+  string hostname = 2;
+  bool advertised = 3;
+  bool approved = 4;
+  string approved_by = 5;
+  bool online = 6;
+  bool serving = 7;
+  // Lot 2 : santé de l'application vue par la machine (vrai tant qu'elle
+  // n'a rien signalé) ; serving exige aussi healthy.
+  bool healthy = 8;
+  string health_detail = 9;
+  google.protobuf.Timestamp health_checked_at = 10;
+}
+
+message ServiceList {
+  repeated VirtualService services = 1;
 }
 
 // SSHRule : règle SSH compilée pour le serveur qui la reçoit (ADR 0017).
 // sources : adresses (/32, /128) des appareils permis ; users : comptes
 // Unix permis, « root » écrit en clair, ou autogroup:nonroot ; action :
 // accept ou check ; check_period_seconds (check) : durée d'une
-// confirmation d'identité, 0 : à chaque connexion.
+// confirmation d'identité, 0 : à chaque connexion ; recorders (lot 3) :
+// adresses Bisonet des appareils enregistreurs, essayés dans l'ordre
+// (port 41644) ; enforce_recorder : pas de session sans enregistrement.
 message SSHRule {
   string rule_id = 1;
   repeated string sources = 2;
   repeated string users = 3;
   string action = 4;
   int64 check_period_seconds = 5;
+  repeated string recorders = 6;
+  bool enforce_recorder = 7;
 }
 
 // SSHCheckRequest : connexion de client_node_id sous local_user, permise
@@ -315,6 +436,11 @@ message SSHSessionReport {
   string reason = 9;
   // Mode check : demande confirmée qui a permis la session.
   string check_id = 10;
+  // Lot 3 : appareil enregistreur qui a reçu la session, et nom du fichier
+  // chez lui (vides : non enregistrée). À la fin, reason dit si
+  // l'enregistrement s'est arrêté en route.
+  string recorder_node_id = 11;
+  string recording = 12;
 }
 
 message PeerInfo {
@@ -518,6 +644,13 @@ service AdminService {
   // la demande et l'accepte ou la refuse, identité confirmée depuis peu.
   rpc GetSSHCheck(SSHCheckID) returns (SSHCheck);
   rpc DecideSSHCheck(SSHCheckDecision) returns (SSHCheck);
+  // Services virtuels (ADR 0019) : une adresse et un nom stables servis
+  // par plusieurs machines. Réservé aux administrateurs, sauf la liste.
+  rpc ListServices(TenantRequest) returns (ServiceList);
+  rpc CreateService(ServiceSpec) returns (VirtualService);
+  rpc UpdateService(ServiceSpec) returns (VirtualService);
+  rpc DeleteService(ServiceRef) returns (google.protobuf.Empty);
+  rpc DecideServiceHost(ServiceHostDecision) returns (VirtualService);
 
   // V2
   rpc ConfigureAuditSink(AuditSinkConfig) returns (AuditSinkConfig);

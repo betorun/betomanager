@@ -175,6 +175,18 @@ func TestCopilotFeatureMap(t *testing.T) {
 		assert.NotRegexp(t, `(?i)ssh[^\n]*action card`, out, q)
 	}
 
+	// Services virtuels (ADR 0019 de Bisonet) : liste par outil ; création,
+	// ports et machines se règlent dans l'application Bisonet.
+	out = find("services virtuels bisonet")
+	assert.Contains(t, out, "list_bisonet_services")
+	// Santé de l'application (lot 2) : l'outil dit quelles machines sont en panne.
+	out = find("pourquoi mon service bisonet ne repond plus")
+	assert.Contains(t, out, "list_bisonet_services")
+	for _, q := range []string{"creer un service virtuel bisonet", "approuver une machine pour un service bisonet"} {
+		out = find(q)
+		assert.NotRegexp(t, `\[Bisonet[^\n]*action card`, out, q)
+	}
+
 	// Connexion d'un appareil (bisonet up) : accord donné par la personne
 	// dans la console Bisonet, jamais par le Copilot.
 	out = find("connecter mon ordinateur a bisonet")

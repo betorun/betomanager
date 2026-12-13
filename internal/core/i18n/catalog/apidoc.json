@@ -4046,5 +4046,85 @@
  {
   "fr": "Fin de validité de l'accord, une fois acceptée",
   "en": "End of the approval's validity, once approved"
+ },
+ {
+  "fr": "La machine annonce le service",
+  "en": "The machine advertises the service"
+ },
+ {
+  "fr": "Approuvée par un administrateur ou par les règles (autoApprovers)",
+  "en": "Approved by an administrator or by the rules (autoApprovers)"
+ },
+ {
+  "fr": "rules : approuvée par les règles (autoApprovers) ; user:<id> : par cette personne",
+  "en": "rules: approved by the rules (autoApprovers); user:<id>: by that person"
+ },
+ {
+  "fr": "<nom>.svc.<domaine du réseau> ; vide si les noms d'appareils (MagicDNS) sont coupés",
+  "en": "<name>.svc.<network domain>; empty if device names (MagicDNS) are off"
+ },
+ {
+  "fr": "Adresse IPv4 propre au service",
+  "en": "The service's own IPv4 address"
+ },
+ {
+  "fr": "Adresse IPv6 propre au service",
+  "en": "The service's own IPv6 address"
+ },
+ {
+  "fr": "Ports du service : « tcp:443 », « udp:53 »",
+  "en": "Service ports: “tcp:443”, “udp:53”"
+ },
+ {
+  "fr": "Une ligne, 200 caractères au plus",
+  "en": "One line, 200 characters at most"
+ },
+ {
+  "fr": "1 à 16 ports uniques : « tcp:443 », « udp:53 »",
+  "en": "1 to 16 unique ports: “tcp:443”, “udp:53”"
+ },
+ {
+  "fr": "Services virtuels Bisonet : nom, ports, adresse stable et qui les sert",
+  "en": "Bisonet virtual services: name, ports, stable address and who serves them"
+ },
+ {
+  "fr": "Créer un service virtuel (nom, description, ports)",
+  "en": "Create a virtual service (name, description, ports)"
+ },
+ {
+  "fr": "Supprimer un service virtuel (ses clients perdent l'accès)",
+  "en": "Delete a virtual service (its clients lose access)"
+ },
+ {
+  "fr": "Retirer une machine d'un service virtuel",
+  "en": "Remove a machine from a virtual service"
+ },
+ {
+  "fr": "Approuver une machine pour servir un service virtuel",
+  "en": "Approve a machine to serve a virtual service"
+ },
+ {
+  "fr": "Nom du service (a-z, 0-9, tiret ; 63 caractères au plus)",
+  "en": "Service name (a-z, 0-9, hyphen; 63 characters at most)"
+ },
+ {
+  "fr": "Changer la description et les ports d'un service virtuel",
+  "en": "Change the description and ports of a virtual service"
+ },
+ {
+  "fr": "Dernier rapport de santé ; absent avant le premier",
+  "en": "Last health report; absent before the first one"
+ },
+ {
+  "fr": "Dernière erreur signalée (une ligne) ; vide quand la machine est saine",
+  "en": "Last reported error (one line); empty when the machine is healthy"
+ },
+ {
+  "fr": "Vrai tant que la machine n'a signalé aucune panne de l'application",
+  "en": "True as long as the machine has reported no application failure"
+ },
+ {
+  "fr": "Annoncé, approuvé, en ligne et sain : la machine reçoit des clients",
+  "en": "Advertised, approved, online and healthy: the machine receives clients"
  }
 ]
