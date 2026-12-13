@@ -72,10 +72,12 @@ func checkDelegated(c *gin.Context, perm iam.Permission) bool {
 
 // RefuseDelegated : garde des routes Authenticated() : un jeton délégué n'y
 // a pas accès (elles touchent au compte même de la personne).
+//
+// Pas de c.Next() : gin passe seul au handler suivant. L'appeler ici
+// exécuterait le handler avant les contrôles suivants d'une garde composée
+// (PersonPerm : permission IAM ; PersonWithRecentMFA : second facteur).
 func RefuseDelegated(c *gin.Context) {
 	if _, _, ok := Delegation(c); ok {
 		refuseDelegated(c, "ACTION_REQUIRES_PERSON", "this action must be done by the person themselves", "")
-		return
 	}
-	c.Next()
 }
