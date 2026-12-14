@@ -150,6 +150,24 @@ func (a *App) RunServer(ctx context.Context) error {
 
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if a.Config.Server.Standby {
+		// Copie de secours : les routes seulement (configs.ServerConfig.Standby).
+		a.Logger.Infow("standby API: background jobs left to the primary")
+	} else {
+		a.startServerBackground(ctx)
+	}
+	<-ctx.Done()
+
+	a.Logger.Infow("server shutdown signal received")
+	a.gracefulShutdownServers(a.Servers.GRPC, a.Servers.HTTP, a.Config.Server.ShutdownTimeout)
+	a.Logger.Infow("server stopped gracefully")
+	return nil
+}
+
+// startServerBackground : boucles de fond de l'API principale. Elles
+// supposent une seule instance (envois par URL signée attendus en mémoire,
+// verrous par service) : jamais dans la copie de secours.
+func (a *App) startServerBackground(ctx context.Context) {
 	// Données des organisations suspendues trop longtemps (ADR 0012).
 	a.startSuspensionPurge(ctx)
 	// Projets dont le délai de grâce est écoulé : effacement définitif.
@@ -163,12 +181,6 @@ func (a *App) RunServer(ctx context.Context) error {
 	if b := a.addonBackupService(); b.Backups != nil {
 		a.goWith(ctx, "addon-backups", func(ctx context.Context) { b.RunBackups(ctx, addonsSvc.BackupEvery) })
 	}
-	<-ctx.Done()
-
-	a.Logger.Infow("server shutdown signal received")
-	a.gracefulShutdownServers(a.Servers.GRPC, a.Servers.HTTP, a.Config.Server.ShutdownTimeout)
-	a.Logger.Infow("server stopped gracefully")
-	return nil
 }
 
 // RunPlatform : API du back-office (routes /admin, connexion, IAM). Aucune
