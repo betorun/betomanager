@@ -2,11 +2,14 @@ package router
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/loopfz/gadgeto/tonic"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet"
@@ -14,6 +17,7 @@ import (
 	bisonetmod "github.com/thekrauss/kubemanager/internal/modules/bisonet"
 	bisonetRepo "github.com/thekrauss/kubemanager/internal/modules/bisonet/repository"
 	bisonetSvc "github.com/thekrauss/kubemanager/internal/modules/bisonet/service"
+	orgRepo "github.com/thekrauss/kubemanager/internal/modules/organizations/repository"
 )
 
 // startBisonetEvents : lecture du flux d'événements de Bisonet (worker) ;
@@ -53,7 +57,21 @@ func (a *App) newBisonetController() *bisonetmod.Controller {
 	if a.STS == nil || a.Config == nil || !a.Config.Bisonet.Enabled() {
 		return nil
 	}
-	return &bisonetmod.Controller{STS: a.STS}
+	return &bisonetmod.Controller{STS: a.STS, Names: orgNames{db: a.DB}}
+}
+
+// orgNames : nom affiché des organisations, pour le jeton d'inscription.
+type orgNames struct{ db *gorm.DB }
+
+func (n orgNames) OrganizationName(ctx context.Context, org uuid.UUID) (string, error) {
+	if n.db == nil {
+		return "", errors.New("no database")
+	}
+	o, err := orgRepo.Get(ctx, n.db, org)
+	if err != nil {
+		return "", err
+	}
+	return o.DisplayName, nil
 }
 
 // newBisonetAdminController : administration du réseau, relayée vers le
@@ -84,7 +102,7 @@ func (a *App) newBisonetDeviceController() *bisonetmod.DeviceController {
 		a.Logger.Warnw("bisonet device sign-in disabled: no \"mesh\" web application in frontend.apps")
 		return nil
 	}
-	return &bisonetmod.DeviceController{Store: a.Cache, Limiter: a.Cache, STS: a.STS,
+	return &bisonetmod.DeviceController{Store: a.Cache, Limiter: a.Cache, STS: a.STS, Names: orgNames{db: a.DB},
 		ConnectURL: strings.TrimRight(mesh.BaseURL, "/") + "/app/connect"}
 }
 

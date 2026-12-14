@@ -62,6 +62,9 @@ type Claims struct {
 	// Org : organisation pour laquelle un jeton Bisonet a été émis
 	// (MethodBisonetEnroll, bisonet.go). Jamais présent dans un jeton de l'API.
 	Org string `json:"btr_org,omitempty"`
+	// OrgName : nom affiché de cette organisation, pour l'affichage dans
+	// Bisonet seulement (MethodBisonetEnroll).
+	OrgName string `json:"btr_org_name,omitempty"`
 }
 
 // Actor : claim « act » de la RFC 8693 : qui agit au nom du sujet.
@@ -206,7 +209,7 @@ func (s *Service) Verify(ctx context.Context, raw string) (*Verified, error) {
 	}
 	// Défense en profondeur : un jeton Bisonet a déjà été refusé par son
 	// audience ; aucun jeton accepté par l'API ne porte d'organisation.
-	if c.Org != "" || c.Method == MethodBisonetEnroll {
+	if c.Org != "" || c.OrgName != "" || c.Method == MethodBisonetEnroll {
 		return nil, ErrInvalidToken
 	}
 	v := &Verified{Principal: principal, Method: c.Method, KeyID: c.KeyID, TokenID: c.ID, ExpiresAt: c.ExpiresAt.Time,

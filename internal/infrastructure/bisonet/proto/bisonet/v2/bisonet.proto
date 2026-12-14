@@ -125,6 +125,27 @@ service AgentService {
   rpc AdvertiseRoutes(RouteAdvertiseRequest) returns (RouteAdvertiseResponse);
   // Relais hébergé par l'appareil (ADR 0015) : annonce ou retrait.
   rpc AdvertiseRelay(RelayAdvertiseRequest) returns (NodeRelayRecord);
+  // SSH par le réseau (ADR 0017) : clés d'hôte annoncées (aucune : l'appareil
+  // ne sert plus le SSH), sessions rapportées au journal d'audit.
+  rpc AdvertiseSSH(SSHAdvertiseRequest) returns (google.protobuf.Empty);
+  rpc ReportSSHSession(SSHSessionReport) returns (google.protobuf.Empty);
+  // Mode check (ADR 0017, lot 2) : le serveur demande si la personne du
+  // client a confirmé son identité dans le navigateur ; sinon le control
+  // ouvre une demande (lien à montrer), que le serveur attend.
+  rpc RequestSSHCheck(SSHCheckRequest) returns (SSHCheckState);
+  rpc WaitSSHCheck(SSHCheckID) returns (SSHCheckState);
+  // Services virtuels (ADR 0019) : services que l'appareil propose de
+  // servir (remplacent les précédents ; aucun : il n'en sert plus).
+  rpc AdvertiseServices(ServiceAdvertiseRequest) returns (ServiceAdvertiseResponse);
+  // Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
+  // chaque changement et à chaque connexion.
+  rpc ReportServiceHealth(ServiceHealthReport) returns (google.protobuf.Empty);
+  // Exposition publique (ADR 0021) : l'appareil demande ou retire son
+  // adresse publique ; le control dit si les règles et l'offre la
+  // permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
+  // certificat, servies par le DNS du domaine public (aucune : retirées).
+  rpc SetPublicExposure(PublicExposureRequest) returns (PublicExposureState);
+  rpc SetACMEChallenge(ACMEChallengeRequest) returns (google.protobuf.Empty);
   rpc DeregisterNode(DeregisterRequest) returns (google.protobuf.Empty);
   rpc ReportPathMetrics(PathMetrics) returns (google.protobuf.Empty);
   rpc AcknowledgeConfig(ConfigAck) returns (google.protobuf.Empty);
@@ -216,6 +237,297 @@ message NetmapUpdate {
   // Appareil qui sert de relais (ADR 0015) : appareils de son organisation
   // qu'il peut relayer (approuvés, clé valide). Vide pour les autres.
   repeated string relay_client_node_ids = 13;
+  // Appareil qui sert le SSH (ADR 0017) : qui peut y entrer, sous quels
+  // comptes. Vide : personne (l'appareil n'écoute pas).
+  repeated SSHRule ssh_rules = 14;
+  // Services virtuels (ADR 0019) que l'appareil sert : il porte leurs
+  // adresses sur son interface. Vide pour les autres.
+  repeated ServedService served_services = 15;
+  // Services virtuels que l'appareil peut joindre (MagicDNS : dns_name →
+  // adresses ; la machine qui sert est un pair).
+  repeated ServedService reachable_services = 16;
+  // Exposition publique (ADR 0021) : nom public de l'appareil qui reçoit
+  // la carte (machine-org.<domaine public>), rempli seulement s'il l'a
+  // demandée et que règles d'accès et offre la permettent encore. Vide :
+  // l'appareil cesse de servir son adresse publique.
+  string self_public_name = 17;
+  // Page d'avertissement à montrer avant le site (mode http), d'après
+  // l'offre et le réglage du control (ADR 0021, lot 5) ; avec
+  // self_public_name seulement.
+  bool self_public_warning = 18;
+  // Appareil qui sert le proxy de l'API d'un cluster Kubernetes (ADR 0020,
+  // lot 3) : identité de chacun de ses clients (section kubernetes des
+  // règles). Vide : le proxy refuse tout le monde.
+  repeated KubernetesRule kubernetes_rules = 19;
+  // Droits applicatifs des appelants de ce que l'appareil sert (section
+  // grants des règles, ADR 0023, lot 2) : par cible (svc:<nom> ou
+  // tag:<nom>) et par appelant. Bisonet les transmet ; l'application
+  // appelée les interprète (WhoIs). Vide : aucun droit.
+  repeated AppGrant app_grants = 20;
+  // Nom affiché de l'organisation (tenants.display_name, posé par Bisocloud
+  // dans le jeton d'inscription) ; vide s'il n'est pas connu. Affichage
+  // seulement.
+  string tenant_name = 21;
+}
+
+// AppGrant : droits d'un appelant sur une cible que l'appareil sert.
+// sources : adresses de l'appelant (/32, /128) ; apps : par application,
+// dans l'ordre des noms.
+message AppGrant {
+  string target = 1;
+  repeated string sources = 2;
+  repeated AppRights apps = 3;
+}
+
+// AppRights : valeurs d'une application (domaine/nom, par exemple
+// bisonet.io/mcp), chacune un objet JSON compact, dans l'ordre des règles.
+message AppRights {
+  string name = 1;
+  repeated string values_json = 2;
+}
+
+// KubernetesRule : un client du proxy de l'API d'un cluster. sources :
+// ses adresses (/32, /128) ; user : bisonet:user:<uuid> ou
+// bisonet:tag:<nom> ; groups : groupes Kubernetes donnés par les règles.
+message KubernetesRule {
+  string service = 1;
+  repeated string sources = 2;
+  string user = 3;
+  repeated string groups = 4;
+}
+
+// PublicExposureRequest : l'appareil ouvre (enabled) ou ferme son adresse
+// publique.
+message PublicExposureRequest {
+  string node_id = 1;
+  bool enabled = 2;
+}
+
+// PublicExposureState : public_name : nom public (même fermé, pour
+// l'afficher) ; status : active, disabled, forbidden (règles d'accès),
+// plan (offre) ; detail : raison lisible.
+message PublicExposureState {
+  string public_name = 1;
+  string status = 2;
+  string detail = 3;
+  // Page d'avertissement « site servi par un client Bisorun » montrée aux
+  // navigateurs avant le site (mode http), décidée par le control
+  // (ADR 0021, lot 4).
+  bool warning = 4;
+}
+
+// ACMEChallengeRequest : valeurs TXT de _acme-challenge.<nom public>,
+// 4 au plus ; aucune : retirées.
+message ACMEChallengeRequest {
+  string node_id = 1;
+  repeated string values = 2;
+}
+
+// ServedService : service virtuel servi par l'appareil qui reçoit la carte.
+message ServedService {
+  string name = 1;
+  string virtual_ipv4 = 2;
+  string virtual_ipv6 = 3;
+  // ports : « tcp:443 », « udp:53 ».
+  repeated string ports = 4;
+  // dns_name : <nom>.svc.<domaine du réseau> ; vide sans MagicDNS.
+  string dns_name = 5;
+}
+
+// ServiceAdvertiseRequest : noms des services que l'appareil propose.
+message ServiceAdvertiseRequest {
+  string node_id = 1;
+  repeated string names = 2;
+}
+
+// ServiceAdvertiseResponse : état de chaque nom annoncé. status : serving
+// (approuvé), pending (en attente d'un administrateur), unknown (aucun
+// service de ce nom dans l'organisation).
+message ServiceAdvertiseResponse {
+  repeated ServiceAdvertiseState services = 1;
+}
+
+message ServiceAdvertiseState {
+  string name = 1;
+  string status = 2;
+}
+
+// ServiceHealthReport : santé de chaque service servi, vue par l'appareil
+// (connexion TCP à chaque port TCP du service, sur son adresse).
+message ServiceHealthReport {
+  string node_id = 1;
+  repeated ServiceHealth checks = 2;
+}
+
+// ServiceHealth : healthy faux : l'application ne répond plus ; detail :
+// raison lisible (« tcp:8080: connection refused »), 200 caractères au plus.
+message ServiceHealth {
+  string name = 1;
+  bool healthy = 2;
+  string detail = 3;
+}
+
+// ServiceSpec : création ou changement d'un service (le nom ne change pas).
+message ServiceSpec {
+  string tenant_id = 1;
+  string name = 2;
+  string description = 3;
+  repeated string ports = 4;
+  string reason = 5;
+  // tls_ca_pem : autorité (PEM) du certificat que présente le service
+  // (proxy de l'API Kubernetes, ADR 0020 lot 3), pour que la console la
+  // donne aux clients ; vide au changement : inchangée.
+  string tls_ca_pem = 6;
+}
+
+// ServiceRef : un service, par son nom.
+message ServiceRef {
+  string tenant_id = 1;
+  string name = 2;
+  string reason = 3;
+}
+
+// ServiceHostDecision : machine approuvée pour servir le service, ou
+// approbation retirée.
+message ServiceHostDecision {
+  string tenant_id = 1;
+  string name = 2;
+  string node_id = 3;
+  bool approve = 4;
+  string reason = 5;
+}
+
+// VirtualService : un service virtuel ; dns_name vide si MagicDNS est coupé.
+message VirtualService {
+  string tenant_id = 1;
+  string name = 2;
+  string description = 3;
+  repeated string ports = 4;
+  string virtual_ipv4 = 5;
+  string virtual_ipv6 = 6;
+  string dns_name = 7;
+  repeated ServiceHost hosts = 8;
+  google.protobuf.Timestamp created_at = 9;
+  // tls_ca_pem : voir ServiceSpec ; vide : aucune.
+  string tls_ca_pem = 10;
+}
+
+// ServiceHost : machine qui propose le service. advertised : elle
+// l'annonce ; approved : approuvée (approved_by : qui) ; online : nouvelles
+// reçues depuis peu ; serving : annoncé, approuvé, en ligne et sain.
+message ServiceHost {
+  string node_id = 1;
+  string hostname = 2;
+  bool advertised = 3;
+  bool approved = 4;
+  string approved_by = 5;
+  bool online = 6;
+  bool serving = 7;
+  // Lot 2 : santé de l'application vue par la machine (vrai tant qu'elle
+  // n'a rien signalé) ; serving exige aussi healthy.
+  bool healthy = 8;
+  string health_detail = 9;
+  google.protobuf.Timestamp health_checked_at = 10;
+}
+
+message ServiceList {
+  repeated VirtualService services = 1;
+}
+
+// SSHRule : règle SSH compilée pour le serveur qui la reçoit (ADR 0017).
+// sources : adresses (/32, /128) des appareils permis ; users : comptes
+// Unix permis, « root » écrit en clair, ou autogroup:nonroot ; action :
+// accept ou check ; check_period_seconds (check) : durée d'une
+// confirmation d'identité, 0 : à chaque connexion ; recorders (lot 3) :
+// adresses Bisonet des appareils enregistreurs, essayés dans l'ordre
+// (port 41644) ; enforce_recorder : pas de session sans enregistrement.
+message SSHRule {
+  string rule_id = 1;
+  repeated string sources = 2;
+  repeated string users = 3;
+  string action = 4;
+  int64 check_period_seconds = 5;
+  repeated string recorders = 6;
+  bool enforce_recorder = 7;
+}
+
+// SSHCheckRequest : connexion de client_node_id sous local_user, permise
+// par la règle check rule_id (ADR 0017, lot 2).
+message SSHCheckRequest {
+  string client_node_id = 1;
+  string local_user = 2;
+  string rule_id = 3;
+}
+
+// SSHCheckID : une demande de confirmation.
+message SSHCheckID {
+  string tenant_id = 1;
+  string check_id = 2;
+}
+
+// SSHCheckState : réponse au serveur. status : approved (expires_at : fin de
+// validité), pending (url à montrer ; expires_at : fin de l'attente),
+// denied ou expired.
+message SSHCheckState {
+  string check_id = 1;
+  string status = 2;
+  string url = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+// SSHCheck : une demande, vue par la personne qui se connecte.
+message SSHCheck {
+  string check_id = 1;
+  string status = 2;
+  string client_node_id = 3;
+  string client_hostname = 4;
+  string server_node_id = 5;
+  string server_hostname = 6;
+  string local_user = 7;
+  string rule_id = 8;
+  int64 check_period_seconds = 9;
+  google.protobuf.Timestamp requested_at = 10;
+  google.protobuf.Timestamp expires_at = 11;
+  google.protobuf.Timestamp approved_until = 12;
+}
+
+// SSHCheckDecision : accord ou refus de la personne ; authenticated_at :
+// sa dernière authentification (moins de 10 minutes pour un accord).
+message SSHCheckDecision {
+  string tenant_id = 1;
+  string check_id = 2;
+  bool approve = 3;
+  google.protobuf.Timestamp authenticated_at = 4;
+}
+
+// SSHAdvertiseRequest : clés d'hôte publiques du serveur SSH de l'appareil
+// (format authorized_keys, ed25519) ; aucune : le SSH est coupé.
+message SSHAdvertiseRequest {
+  string node_id = 1;
+  repeated string host_keys = 2;
+}
+
+// SSHSessionReport : une session SSH vue par le serveur (ADR 0017).
+// event : start, end ou denied ; client_node_id : appareil qui se connecte
+// (vide s'il n'est pas un pair) ; command : vide pour un shell ;
+// exit_code : à la fin.
+message SSHSessionReport {
+  string session_id = 1;
+  string event = 2;
+  string client_node_id = 3;
+  string client_ip = 4;
+  string local_user = 5;
+  string command = 6;
+  int32 exit_code = 7;
+  string rule_id = 8;
+  string reason = 9;
+  // Mode check : demande confirmée qui a permis la session.
+  string check_id = 10;
+  // Lot 3 : appareil enregistreur qui a reçu la session, et nom du fichier
+  // chez lui (vides : non enregistrée). À la fin, reason dit si
+  // l'enregistrement s'est arrêté en route.
+  string recorder_node_id = 11;
+  string recording = 12;
 }
 
 message PeerInfo {
@@ -248,6 +560,14 @@ message PeerInfo {
   // (file_target), et en recevoir de lui (file_sender).
   bool file_target = 15;
   bool file_sender = 16;
+  // Clés d'hôte du serveur SSH du pair (ADR 0017), format authorized_keys ;
+  // vide s'il ne sert pas le SSH.
+  repeated string ssh_host_keys = 17;
+  // Personne du pair (user:<uuid>) : celle qui l'a inscrit, sinon celle qui
+  // a créé sa clé d'inscription ; pour dire à une application qui l'appelle
+  // (ADR 0023, WhoIs). Vide pour un appareil étiqueté (son identité est son
+  // étiquette) ou une clé créée sans personne. Jamais de nom ni d'e-mail.
+  string user = 18;
 }
 
 message RenewRequest {
@@ -412,9 +732,89 @@ service AdminService {
   rpc GetTenantPlan(TenantRequest) returns (TenantPlan);
   rpc UpdateTenantPlan(TenantPlan) returns (TenantPlan);
   rpc QueryAuditLogs(AuditFilter) returns (AuditLogPage);
+  // Mode check du SSH (ADR 0017, lot 2) : la personne qui se connecte voit
+  // la demande et l'accepte ou la refuse, identité confirmée depuis peu.
+  rpc GetSSHCheck(SSHCheckID) returns (SSHCheck);
+  rpc DecideSSHCheck(SSHCheckDecision) returns (SSHCheck);
+  // Services virtuels (ADR 0019) : une adresse et un nom stables servis
+  // par plusieurs machines. Réservé aux administrateurs, sauf la liste.
+  rpc ListServices(TenantRequest) returns (ServiceList);
+  rpc CreateService(ServiceSpec) returns (VirtualService);
+  rpc UpdateService(ServiceSpec) returns (VirtualService);
+  rpc DeleteService(ServiceRef) returns (google.protobuf.Empty);
+  rpc DecideServiceHost(ServiceHostDecision) returns (VirtualService);
+  // Exposition publique (ADR 0021, lot 3). ListPublicExposures : adresses
+  // publiques de l'organisation, avec 30 jours de statistiques ;
+  // SetPublicExposureBlocked : un administrateur ferme (ou rouvre) une
+  // adresse, que l'appareil ne peut plus rouvrir seul ; audité.
+  // SuspendPublicExposure et SearchPublicExposures : exploitation de
+  // Bisocloud (abus), toutes organisations ; une suspension ne se lève que
+  // par l'exploitation.
+  rpc ListPublicExposures(TenantRequest) returns (PublicExposureList);
+  rpc SetPublicExposureBlocked(PublicExposureBlockRequest) returns (PublicExposureRecord);
+  rpc SuspendPublicExposure(PublicExposureSuspendRequest) returns (PublicExposureRecord);
+  rpc SearchPublicExposures(PublicExposureSearch) returns (PublicExposureList);
 
   // V2
   rpc ConfigureAuditSink(AuditSinkConfig) returns (AuditSinkConfig);
+}
+
+// Adresse publique d'un appareil (ADR 0021). status : active, plan,
+// forbidden, expired, disabled (fermée par l'appareil), blocked (par un
+// administrateur), suspended (par l'exploitation).
+message PublicExposureRecord {
+  string tenant_id = 1;
+  string node_id = 2;
+  string hostname = 3;
+  string public_name = 4;
+  string status = 5;
+  // Dernière ouverture par l'appareil ; absente : fermée.
+  google.protobuf.Timestamp enabled_at = 6;
+  bool blocked = 7;
+  string blocked_by = 8;
+  string blocked_reason = 9;
+  google.protobuf.Timestamp blocked_at = 10;
+  bool suspended = 11;
+  string suspended_reason = 12;
+  google.protobuf.Timestamp suspended_at = 13;
+  // Connexions publiques et octets relayés sur les 30 derniers jours ;
+  // usage : détail par jour (ListPublicExposures seulement).
+  int64 connections_30d = 14;
+  int64 bytes_30d = 15;
+  repeated PublicUsageDay usage = 16;
+}
+
+message PublicUsageDay {
+  // Jour UTC, AAAA-MM-JJ.
+  string day = 1;
+  int64 connections = 2;
+  int64 bytes = 3;
+}
+
+message PublicExposureList {
+  repeated PublicExposureRecord exposures = 1;
+  // Adresses que l'offre sert (ListPublicExposures).
+  int32 max_public_nodes = 2;
+}
+
+message PublicExposureBlockRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  bool blocked = 3;
+  string reason = 4; // 500 caractères au plus
+}
+
+message PublicExposureSuspendRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  bool suspended = 3;
+  string reason = 4; // 500 caractères au plus, montré à l'organisation
+}
+
+// Nom public complet ou étiquette, ou début d'étiquette (3 caractères au
+// moins) ; 100 résultats au plus.
+message PublicExposureSearch {
+  string query = 1;
 }
 
 message ListNodesRequest {
@@ -472,6 +872,12 @@ message NodeDetail {
   map<string, string> route_approved_by = 24;
   // Relais hébergé par l'appareil (ADR 0015) ; absent : aucun.
   NodeRelayRecord relay = 25;
+  // Adresse publique (ADR 0021) ouverte par l'appareil ; vide : aucune.
+  // public_status : active (servie), plan (offre pleine ou sans adresse),
+  // forbidden (section funnel des règles), expired (clé échue) ; vide
+  // sans adresse.
+  string public_name = 26;
+  string public_status = 27;
 }
 
 message ApproveNodeRequest {
@@ -621,6 +1027,29 @@ message TenantPlan {
   // en octets par seconde (ADR 0013). 0 : quatre fois le débit par
   // session.
   int64 relay_tenant_bytes_per_second = 14;
+  // Appareils qui peuvent avoir une adresse publique (ADR 0021) ; 0 :
+  // aucun (offre gratuite).
+  int32 max_public_nodes = 15;
+  // Pas de page d'avertissement avant les sites exposés de l'organisation
+  // (ADR 0021, lot 5) ; faux : page montrée (sauf réglage global du
+  // control).
+  bool hide_public_warning = 16;
+}
+
+// PublicNameRequest : nom public complet (machine-org.<domaine public>).
+message PublicNameRequest {
+  string name = 1;
+}
+
+// PublicNameTarget : appareil qui sert ce nom.
+message PublicNameTarget {
+  string node_id = 1;
+  string tenant_id = 2;
+  // Relais de rattachement de l'appareil (ADR 0021, lot 4) : un relais
+  // qui n'a pas sa session lui passe la connexion. Vides : inconnu ou
+  // relais inactif.
+  string home_relay_id = 3;
+  string home_relay_address = 4; // hôte:port HTTPS
 }
 
 message AuditFilter {
@@ -684,6 +1113,16 @@ service RelayService {
   rpc GetRelayMap(RelayMapRequest) returns (RelayMap);
   rpc RevokeRelay(RelayID) returns (google.protobuf.Empty);
   rpc GetRelayMetrics(RelayMetricsRequest) returns (RelayMetrics);
+  // Exposition publique (ADR 0021) : appareil derrière un nom public lu
+  // dans le SNI d'une connexion entrante ; NotFound si le nom n'est pas
+  // ouvert.
+  rpc ResolvePublicName(PublicNameRequest) returns (PublicNameTarget);
+  // Exposition publique (ADR 0021, lot 5) : le relais est prévenu dès
+  // qu'une adresse publique peut avoir changé (fermée, suspendue, retirée,
+  // offre ou règles changées) ; il oublie alors les noms gardés et fait
+  // vérifier ses connexions ouvertes (CheckPublicConnections).
+  rpc WatchPublicChanges(google.protobuf.Empty) returns (stream PublicChange);
+  rpc CheckPublicConnections(PublicNodeList) returns (PublicCutList);
 
   // V2
   rpc DrainRelay(DrainRelayRequest) returns (RelayNode);
@@ -747,6 +1186,40 @@ message RelayHeartbeat {
   // Révocations des certificats de nœud déjà connues du relais : date de
   // revocations_as_of de la dernière directive ; 0 : aucune (démarrage).
   int64 revocations_since_unix_ms = 9;
+  // Connexions publiques servies (ADR 0021) depuis le battement
+  // précédent, par appareil ; 1000 au plus.
+  repeated PublicUsage public_usage = 10;
+  // Appareils qui ont des connexions publiques ouvertes sur ce relais
+  // (ADR 0021, lot 4), 256 au plus : le control rend ceux à couper.
+  repeated PublicNode public_open = 11;
+}
+
+message PublicNode {
+  string tenant_id = 1;
+  string node_id = 2;
+}
+
+// PublicChange : une adresse publique peut avoir changé (sans détail).
+message PublicChange {
+  int64 at_unix_ms = 1;
+}
+
+// PublicNodeList : appareils qui ont des connexions publiques ouvertes
+// sur le relais, 256 au plus.
+message PublicNodeList {
+  repeated PublicNode nodes = 1;
+}
+
+// PublicCutList : appareils dont les connexions publiques sont à couper.
+message PublicCutList {
+  repeated string node_ids = 1;
+}
+
+message PublicUsage {
+  string tenant_id = 1;
+  string node_id = 2;
+  int64 connections = 3;
+  int64 bytes = 4;
 }
 
 message RelayDirective {
@@ -761,6 +1234,9 @@ message RelayDirective {
   repeated RevokedNodeCertificate revoked_node_certificates = 5;
   // À renvoyer dans le prochain battement (revocations_since_unix_ms).
   int64 revocations_as_of_unix_ms = 6;
+  // Parmi public_open, appareils dont l'adresse publique ne sert plus
+  // (fermée, suspendue, retirée, hors offre) : connexions coupées.
+  repeated string public_cut_node_ids = 7;
 }
 
 // Certificat de nœud révoqué, gardé par le relais jusqu'à sa fin.
@@ -1021,6 +1497,18 @@ service CryptoService {
   // V1
   rpc IssueNodeCertificate(IssueCertificateRequest) returns (CertificateResponse);
   rpc RenewNodeCertificate(RenewCertificateRequest) returns (CertificateResponse);
+  // RenewServiceCertificate : un service (Bisocloud) renouvelle lui-même son
+  // certificat mTLS, avec l'actuel, sur une clé qu'il a générée (ADR 0014).
+  // Après la moitié de la validité de l'actuel, une seule fois par
+  // certificat ; l'ancien reste accepté 24 h. Même durée (90 jours au plus).
+  rpc RenewServiceCertificate(RenewServiceCertificateRequest) returns (CertificateResponse);
+  // IssueServerCertificate : certificat serveur TLS du nœud authentifié
+  // (mTLS), pour son nom MagicDNS et ses adresses Bisonet, signé par l'AC
+  // émettrice (ADR 0023). Le control choisit les noms d'après la carte ;
+  // ceux de la demande sont ignorés. Même durée que le certificat du nœud ;
+  // à redemander dans le dernier tiers. Les clients le vérifient avec
+  // root.crt.
+  rpc IssueServerCertificate(IssueServerCertificateRequest) returns (CertificateResponse);
   rpc RevokeIdentity(RevokeIdentityRequest) returns (google.protobuf.Empty);
   rpc GetRevocationStatus(IdentityID) returns (RevocationStatus);
   rpc SignConfiguration(SignObjectRequest) returns (SignedObject);
@@ -1045,6 +1533,19 @@ message RenewCertificateRequest {
   // CSR PKCS#10 (DER) de la nouvelle clé TLS ; vide : même clé, prouvée par
   // la session mTLS en cours.
   bytes certificate_request = 5;
+}
+
+message IssueServerCertificateRequest {
+  // CSR PKCS#10 (DER) de la clé du serveur (ECDSA P-256 ou Ed25519) ; sujet
+  // et noms ignorés.
+  bytes certificate_request = 1;
+}
+
+message RenewServiceCertificateRequest {
+  // CSR PKCS#10 (DER) de la nouvelle clé (ECDSA P-256 ou Ed25519) ; le
+  // sujet et les noms de la demande sont ignorés : l'identité reste celle
+  // du certificat présenté.
+  bytes certificate_request = 1;
 }
 
 message CertificateResponse {
