@@ -31,6 +31,7 @@ const (
 	AgentService_WaitSSHCheck_FullMethodName        = "/bisonet.v2.AgentService/WaitSSHCheck"
 	AgentService_AdvertiseServices_FullMethodName   = "/bisonet.v2.AgentService/AdvertiseServices"
 	AgentService_ReportServiceHealth_FullMethodName = "/bisonet.v2.AgentService/ReportServiceHealth"
+	AgentService_ReportAppEvents_FullMethodName     = "/bisonet.v2.AgentService/ReportAppEvents"
 	AgentService_SetPublicExposure_FullMethodName   = "/bisonet.v2.AgentService/SetPublicExposure"
 	AgentService_SetACMEChallenge_FullMethodName    = "/bisonet.v2.AgentService/SetACMEChallenge"
 	AgentService_DeregisterNode_FullMethodName      = "/bisonet.v2.AgentService/DeregisterNode"
@@ -65,6 +66,10 @@ type AgentServiceClient interface {
 	// Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
 	// chaque changement et à chaque connexion.
 	ReportServiceHealth(ctx context.Context, in *ServiceHealthReport, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Agents IA (ADR 0023, lot 4) : résumé des appels vus par les
+	// applications de l'appareil (proxy MCP, passerelle vers les modèles),
+	// par minute, au journal d'audit de l'organisation. Jamais le contenu.
+	ReportAppEvents(ctx context.Context, in *AppEventsReport, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// Exposition publique (ADR 0021) : l'appareil demande ou retire son
 	// adresse publique ; le control dit si les règles et l'offre la
 	// permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -199,6 +204,16 @@ func (c *agentServiceClient) ReportServiceHealth(ctx context.Context, in *Servic
 	return out, nil
 }
 
+func (c *agentServiceClient) ReportAppEvents(ctx context.Context, in *AppEventsReport, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, AgentService_ReportAppEvents_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentServiceClient) SetPublicExposure(ctx context.Context, in *PublicExposureRequest, opts ...grpc.CallOption) (*PublicExposureState, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PublicExposureState)
@@ -285,6 +300,10 @@ type AgentServiceServer interface {
 	// Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
 	// chaque changement et à chaque connexion.
 	ReportServiceHealth(context.Context, *ServiceHealthReport) (*emptypb.Empty, error)
+	// Agents IA (ADR 0023, lot 4) : résumé des appels vus par les
+	// applications de l'appareil (proxy MCP, passerelle vers les modèles),
+	// par minute, au journal d'audit de l'organisation. Jamais le contenu.
+	ReportAppEvents(context.Context, *AppEventsReport) (*emptypb.Empty, error)
 	// Exposition publique (ADR 0021) : l'appareil demande ou retire son
 	// adresse publique ; le control dit si les règles et l'offre la
 	// permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -338,6 +357,9 @@ func (UnimplementedAgentServiceServer) AdvertiseServices(context.Context, *Servi
 }
 func (UnimplementedAgentServiceServer) ReportServiceHealth(context.Context, *ServiceHealthReport) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportServiceHealth not implemented")
+}
+func (UnimplementedAgentServiceServer) ReportAppEvents(context.Context, *AppEventsReport) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportAppEvents not implemented")
 }
 func (UnimplementedAgentServiceServer) SetPublicExposure(context.Context, *PublicExposureRequest) (*PublicExposureState, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetPublicExposure not implemented")
@@ -565,6 +587,24 @@ func _AgentService_ReportServiceHealth_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_ReportAppEvents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AppEventsReport)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).ReportAppEvents(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_ReportAppEvents_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).ReportAppEvents(ctx, req.(*AppEventsReport))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AgentService_SetPublicExposure_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(PublicExposureRequest)
 	if err := dec(in); err != nil {
@@ -719,6 +759,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportServiceHealth",
 			Handler:    _AgentService_ReportServiceHealth_Handler,
+		},
+		{
+			MethodName: "ReportAppEvents",
+			Handler:    _AgentService_ReportAppEvents_Handler,
 		},
 		{
 			MethodName: "SetPublicExposure",

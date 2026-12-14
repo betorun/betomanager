@@ -140,6 +140,10 @@ service AgentService {
   // Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
   // chaque changement et à chaque connexion.
   rpc ReportServiceHealth(ServiceHealthReport) returns (google.protobuf.Empty);
+  // Agents IA (ADR 0023, lot 4) : résumé des appels vus par les
+  // applications de l'appareil (proxy MCP, passerelle vers les modèles),
+  // par minute, au journal d'audit de l'organisation. Jamais le contenu.
+  rpc ReportAppEvents(AppEventsReport) returns (google.protobuf.Empty);
   // Exposition publique (ADR 0021) : l'appareil demande ou retire son
   // adresse publique ; le control dit si les règles et l'offre la
   // permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -357,6 +361,41 @@ message ServiceAdvertiseState {
 message ServiceHealthReport {
   string node_id = 1;
   repeated ServiceHealth checks = 2;
+}
+
+// AppEventsReport : résumés d'appels (100 au plus par envoi).
+message AppEventsReport {
+  repeated AppEventSummary events = 1;
+}
+
+// AppEventSummary : appels identiques d'un appelant à une application de
+// l'appareil pendant une fenêtre (une minute en général). app : nom
+// domaine/nom des droits (bisonet.io/mcp, bisonet.io/models, ou celui
+// d'une application tierce) ; target : cible servie (svc:<nom>,
+// tag:<nom>, vide) ; caller_node_id : appareil appelant (résolu par le
+// control) ; method : tools/call, prompts/get, resources/read, ou chemin
+// de l'API (/v1/messages) ; name : outil, invite, ressource ou modèle ;
+// provider : fournisseur de modèles (anthropic…), vide sinon ; result :
+// ok, tool_error, error ou refused. duration_ms : somme des durées.
+// Jetons et coût : passerelle vers les modèles ; cost en unités de
+// currency (code à 3 lettres).
+message AppEventSummary {
+  string app = 1;
+  string target = 2;
+  string caller_node_id = 3;
+  string method = 4;
+  string name = 5;
+  string provider = 6;
+  string result = 7;
+  google.protobuf.Timestamp window_start = 8;
+  google.protobuf.Timestamp window_end = 9;
+  int64 count = 10;
+  int64 duration_ms = 11;
+  int64 input_tokens = 12;
+  int64 output_tokens = 13;
+  int64 cache_tokens = 14;
+  double cost = 15;
+  string currency = 16;
 }
 
 // ServiceHealth : healthy faux : l'application ne répond plus ; detail :
