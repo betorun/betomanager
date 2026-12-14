@@ -46,5 +46,9 @@
  {
   "fr": "llm: plafond journalier invalide (%d)",
   "en": "llm: invalid daily cap (%d)"
+ },
+ {
+  "fr": "llm: autorité %s : %w",
+  "en": "llm: authority %s: %w"
  }
 ]
