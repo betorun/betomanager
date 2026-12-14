@@ -157,6 +157,8 @@ func (a *App) RunServer(ctx context.Context) error {
 	a.startStorageUsage(ctx)
 	// Revue des accès de l'équipe : rappels et échéances (ADR 0021 §7.4).
 	a.startAccessReviews(ctx)
+	// Certificat de service Bisonet renouvelé aux deux tiers (ADR 0014 de Bisonet).
+	a.startBisonetCertRenewal(ctx, false)
 	// Sauvegarde nocturne des services (MariaDB) : ici et pas dans le
 	// worker, car le Job envoie sa copie à l'API, qui doit connaître la
 	// tâche (transferts et verrous gardés en mémoire du processus).
@@ -171,8 +173,9 @@ func (a *App) RunServer(ctx context.Context) error {
 	return nil
 }
 
-// RunPlatform : API du back-office (routes /admin, connexion, IAM). Aucune
-// boucle de fond : elles tournent dans l'API des clients et le worker.
+// RunPlatform : API du back-office (routes /admin, connexion, IAM). Une
+// seule boucle de fond, le renouvellement de son certificat Bisonet : les
+// autres tournent dans l'API des clients et le worker.
 func (a *App) RunPlatform(ctx context.Context) error {
 	defer a.shutdownInfra()
 
@@ -180,6 +183,7 @@ func (a *App) RunPlatform(ctx context.Context) error {
 
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	a.startBisonetCertRenewal(ctx, true)
 	<-ctx.Done()
 
 	a.Logger.Infow("platform API shutdown signal received")
@@ -259,6 +263,7 @@ func (a *App) RunWorker(ctx context.Context) error {
 	a.startVPCReconcile(ctx)
 	// Événements du réseau maillé Bisonet (CloudSyncService.WatchEvents).
 	a.startBisonetEvents(ctx)
+	a.startBisonetCertRenewal(ctx, false)
 
 	// Domaines revendus : commandes à passer et à suivre, renouvellements.
 	if sales := a.domainSalesService(); sales != nil && sales.Registrar != nil {

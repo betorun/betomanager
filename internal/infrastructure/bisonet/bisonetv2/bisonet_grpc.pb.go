@@ -3455,13 +3455,14 @@ var PolicyEngineService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	CryptoService_IssueNodeCertificate_FullMethodName = "/bisonet.v2.CryptoService/IssueNodeCertificate"
-	CryptoService_RenewNodeCertificate_FullMethodName = "/bisonet.v2.CryptoService/RenewNodeCertificate"
-	CryptoService_RevokeIdentity_FullMethodName       = "/bisonet.v2.CryptoService/RevokeIdentity"
-	CryptoService_GetRevocationStatus_FullMethodName  = "/bisonet.v2.CryptoService/GetRevocationStatus"
-	CryptoService_SignConfiguration_FullMethodName    = "/bisonet.v2.CryptoService/SignConfiguration"
-	CryptoService_VerifySignature_FullMethodName      = "/bisonet.v2.CryptoService/VerifySignature"
-	CryptoService_TriggerCryptoLock_FullMethodName    = "/bisonet.v2.CryptoService/TriggerCryptoLock"
+	CryptoService_IssueNodeCertificate_FullMethodName    = "/bisonet.v2.CryptoService/IssueNodeCertificate"
+	CryptoService_RenewNodeCertificate_FullMethodName    = "/bisonet.v2.CryptoService/RenewNodeCertificate"
+	CryptoService_RenewServiceCertificate_FullMethodName = "/bisonet.v2.CryptoService/RenewServiceCertificate"
+	CryptoService_RevokeIdentity_FullMethodName          = "/bisonet.v2.CryptoService/RevokeIdentity"
+	CryptoService_GetRevocationStatus_FullMethodName     = "/bisonet.v2.CryptoService/GetRevocationStatus"
+	CryptoService_SignConfiguration_FullMethodName       = "/bisonet.v2.CryptoService/SignConfiguration"
+	CryptoService_VerifySignature_FullMethodName         = "/bisonet.v2.CryptoService/VerifySignature"
+	CryptoService_TriggerCryptoLock_FullMethodName       = "/bisonet.v2.CryptoService/TriggerCryptoLock"
 )
 
 // CryptoServiceClient is the client API for CryptoService service.
@@ -3471,6 +3472,11 @@ type CryptoServiceClient interface {
 	// V1
 	IssueNodeCertificate(ctx context.Context, in *IssueCertificateRequest, opts ...grpc.CallOption) (*CertificateResponse, error)
 	RenewNodeCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*CertificateResponse, error)
+	// RenewServiceCertificate : un service (Bisocloud) renouvelle lui-même son
+	// certificat mTLS, avec l'actuel, sur une clé qu'il a générée (ADR 0014).
+	// Après la moitié de la validité de l'actuel, une seule fois par
+	// certificat ; l'ancien reste accepté 24 h. Même durée (90 jours au plus).
+	RenewServiceCertificate(ctx context.Context, in *RenewServiceCertificateRequest, opts ...grpc.CallOption) (*CertificateResponse, error)
 	RevokeIdentity(ctx context.Context, in *RevokeIdentityRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	GetRevocationStatus(ctx context.Context, in *IdentityID, opts ...grpc.CallOption) (*RevocationStatus, error)
 	SignConfiguration(ctx context.Context, in *SignObjectRequest, opts ...grpc.CallOption) (*SignedObject, error)
@@ -3501,6 +3507,16 @@ func (c *cryptoServiceClient) RenewNodeCertificate(ctx context.Context, in *Rene
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CertificateResponse)
 	err := c.cc.Invoke(ctx, CryptoService_RenewNodeCertificate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cryptoServiceClient) RenewServiceCertificate(ctx context.Context, in *RenewServiceCertificateRequest, opts ...grpc.CallOption) (*CertificateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CertificateResponse)
+	err := c.cc.Invoke(ctx, CryptoService_RenewServiceCertificate_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3564,6 +3580,11 @@ type CryptoServiceServer interface {
 	// V1
 	IssueNodeCertificate(context.Context, *IssueCertificateRequest) (*CertificateResponse, error)
 	RenewNodeCertificate(context.Context, *RenewCertificateRequest) (*CertificateResponse, error)
+	// RenewServiceCertificate : un service (Bisocloud) renouvelle lui-même son
+	// certificat mTLS, avec l'actuel, sur une clé qu'il a générée (ADR 0014).
+	// Après la moitié de la validité de l'actuel, une seule fois par
+	// certificat ; l'ancien reste accepté 24 h. Même durée (90 jours au plus).
+	RenewServiceCertificate(context.Context, *RenewServiceCertificateRequest) (*CertificateResponse, error)
 	RevokeIdentity(context.Context, *RevokeIdentityRequest) (*emptypb.Empty, error)
 	GetRevocationStatus(context.Context, *IdentityID) (*RevocationStatus, error)
 	SignConfiguration(context.Context, *SignObjectRequest) (*SignedObject, error)
@@ -3585,6 +3606,9 @@ func (UnimplementedCryptoServiceServer) IssueNodeCertificate(context.Context, *I
 }
 func (UnimplementedCryptoServiceServer) RenewNodeCertificate(context.Context, *RenewCertificateRequest) (*CertificateResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RenewNodeCertificate not implemented")
+}
+func (UnimplementedCryptoServiceServer) RenewServiceCertificate(context.Context, *RenewServiceCertificateRequest) (*CertificateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RenewServiceCertificate not implemented")
 }
 func (UnimplementedCryptoServiceServer) RevokeIdentity(context.Context, *RevokeIdentityRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method RevokeIdentity not implemented")
@@ -3654,6 +3678,24 @@ func _CryptoService_RenewNodeCertificate_Handler(srv interface{}, ctx context.Co
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(CryptoServiceServer).RenewNodeCertificate(ctx, req.(*RenewCertificateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CryptoService_RenewServiceCertificate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenewServiceCertificateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CryptoServiceServer).RenewServiceCertificate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CryptoService_RenewServiceCertificate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CryptoServiceServer).RenewServiceCertificate(ctx, req.(*RenewServiceCertificateRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -3762,6 +3804,10 @@ var CryptoService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RenewNodeCertificate",
 			Handler:    _CryptoService_RenewNodeCertificate_Handler,
+		},
+		{
+			MethodName: "RenewServiceCertificate",
+			Handler:    _CryptoService_RenewServiceCertificate_Handler,
 		},
 		{
 			MethodName: "RevokeIdentity",

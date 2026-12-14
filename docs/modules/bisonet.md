@@ -202,6 +202,7 @@ généré dans `internal/infrastructure/bisonet/bisonetv2` :
 | `bisonet.cert_file`, `bisonet.key_file` | `KUBEMANAGER_BISONET_CERT_FILE`, `…_KEY_FILE` | certificat client de Bisocloud |
 | `bisonet.event_types` | `KUBEMANAGER_BISONET_EVENT_TYPES` | filtre, séparé par des virgules ; vide : tous |
 | `bisonet.insecure` | `KUBEMANAGER_BISONET_INSECURE` | en clair, développement seulement ; refusé en production |
+| `bisonet.renew_dir` | `KUBEMANAGER_BISONET_RENEW_DIR` | dossier inscriptible des certificats renouvelés (`<service>.crt`, `<service>.key`) ; vide : pas de renouvellement automatique |
 | `bisonet.platform_cert_file`, `bisonet.platform_key_file` | `KUBEMANAGER_BISONET_PLATFORM_CERT_FILE`, `…_KEY_FILE` | certificat de service du back-office (« bisocloud-ops », `pki.platform_services` du control) ; vides : celui de la console |
 | `bisonet.plans.<offre>.relay_bytes_per_second`, `…relay_burst_bytes`, `…relay_tenant_bytes_per_second` | `KUBEMANAGER_BISONET_PLANS` (JSON, toutes les offres) | débit relayé de chaque offre (`free`, `standard`, `premium`), en octets ; absente ou 0 : débit par défaut du relais |
 | `bisonet.plans.<offre>.max_public_nodes` | idem | appareils qui peuvent avoir une adresse publique ; toujours 0 pour `free` |
@@ -219,9 +220,22 @@ Bisonet), émis par l'AC émettrice du control :
 - `cert_file` = `bisocloud.crt`, `key_file` = `bisocloud.key` ; `ca_file`
   = l'AC qui a signé le certificat **serveur** du control (`tls.cert_file`
   de Bisonet), pas la racine des nœuds.
-- 90 jours au plus : le renouveler avant (même commande), puis redémarrer
-  l'API et le worker. Un certificat compromis se coupe par
-  `pki.revoked_service_serials` côté control.
+- 90 jours au plus. Avec `bisonet.renew_dir`, l'API le renouvelle seule
+  (`CryptoService.RenewServiceCertificate`, ADR 0014 de Bisonet) : aux deux
+  tiers de sa validité, sur une clé ECDSA P-256 neuve dont seule la CSR
+  part ; la chaîne rendue est écrite (clé puis chaîne, fichier temporaire
+  puis rename, 0600) dans `renew_dir/<service>.{key,crt}`, puis le client
+  bascule sans redémarrer (`GetClientCertificate` : vaut pour les
+  connexions suivantes ; l'ancien reste accepté 24 h). Un verrou PostgreSQL
+  par identité : un seul processus renouvelle ; les autres relisent le
+  dossier toutes les 10 minutes et gardent le certificat valide qui finit
+  le plus tard (au démarrage aussi). `ALREADY_EXISTS` (déjà renouvelé par
+  quelqu'un d'autre) : alerte « possible key theft », jamais redemandé ;
+  écriture impossible : alerte, le nouveau sert jusqu'à l'arrêt.
+  Sans `renew_dir` : renouveler à la main (même commande), puis redémarrer.
+  Le back-office (`bisocloud-ops`) suit le même mécanisme, sous son nom. Un
+  certificat compromis se coupe par `pki.revoked_service_serials` côté
+  control.
 - Le nom (`-name`) doit figurer dans `pki.services` du control
   (`bisocloud` par défaut) et le domaine de confiance être le sien.
 - `insecure` ne sert qu'aux tests contre un faux control : le vrai exige

@@ -1447,6 +1447,11 @@ service CryptoService {
   // V1
   rpc IssueNodeCertificate(IssueCertificateRequest) returns (CertificateResponse);
   rpc RenewNodeCertificate(RenewCertificateRequest) returns (CertificateResponse);
+  // RenewServiceCertificate : un service (Bisocloud) renouvelle lui-même son
+  // certificat mTLS, avec l'actuel, sur une clé qu'il a générée (ADR 0014).
+  // Après la moitié de la validité de l'actuel, une seule fois par
+  // certificat ; l'ancien reste accepté 24 h. Même durée (90 jours au plus).
+  rpc RenewServiceCertificate(RenewServiceCertificateRequest) returns (CertificateResponse);
   rpc RevokeIdentity(RevokeIdentityRequest) returns (google.protobuf.Empty);
   rpc GetRevocationStatus(IdentityID) returns (RevocationStatus);
   rpc SignConfiguration(SignObjectRequest) returns (SignedObject);
@@ -1471,6 +1476,13 @@ message RenewCertificateRequest {
   // CSR PKCS#10 (DER) de la nouvelle clé TLS ; vide : même clé, prouvée par
   // la session mTLS en cours.
   bytes certificate_request = 5;
+}
+
+message RenewServiceCertificateRequest {
+  // CSR PKCS#10 (DER) de la nouvelle clé (ECDSA P-256 ou Ed25519) ; le
+  // sujet et les noms de la demande sont ignorés : l'identité reste celle
+  // du certificat présenté.
+  bytes certificate_request = 1;
 }
 
 message CertificateResponse {

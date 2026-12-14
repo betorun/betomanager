@@ -35,6 +35,11 @@ type Client struct {
 	Policy bisonetv2.PolicyEngineServiceClient
 	// Network : DNS et routes approuvées ; pour une personne, comme Admin.
 	Network bisonetv2.NetworkServiceClient
+	// Crypto : renouvellement du certificat de service (plateforme).
+	Crypto bisonetv2.CryptoServiceClient
+	// Certs : certificat client courant (nil en clair) ; partagé par toutes
+	// les connexions du processus qui ont le même certificat.
+	Certs *CertSource
 }
 
 // Dial : connexion paresseuse (aucun appel réseau ici ; la première RPC
@@ -61,7 +66,7 @@ func dial(cfg configs.BisonetConfig) (*Client, error) {
 	if endpoint == "" {
 		return nil, errors.New("bisonet: endpoint missing")
 	}
-	creds, err := transportCredentials(cfg, endpoint)
+	creds, certs, err := transportCredentials(cfg, endpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +83,7 @@ func dial(cfg configs.BisonetConfig) (*Client, error) {
 	}
 	return &Client{Conn: conn, CloudSync: bisonetv2.NewCloudSyncServiceClient(conn),
 		Admin: bisonetv2.NewAdminServiceClient(conn), Policy: bisonetv2.NewPolicyEngineServiceClient(conn),
-		Network: bisonetv2.NewNetworkServiceClient(conn)}, nil
+		Network: bisonetv2.NewNetworkServiceClient(conn), Crypto: bisonetv2.NewCryptoServiceClient(conn), Certs: certs}, nil
 }
 
 // Close : ferme la connexion.
@@ -89,12 +94,12 @@ func (c *Client) Close() error {
 	return c.Conn.Close()
 }
 
-func transportCredentials(cfg configs.BisonetConfig, endpoint string) (credentials.TransportCredentials, error) {
+func transportCredentials(cfg configs.BisonetConfig, endpoint string) (credentials.TransportCredentials, *CertSource, error) {
 	if cfg.Insecure {
-		return insecure.NewCredentials(), nil
+		return insecure.NewCredentials(), nil, nil
 	}
 	if cfg.CertFile == "" || cfg.KeyFile == "" {
-		return nil, errors.New("bisonet: cert_file and key_file are required (mTLS)")
+		return nil, nil, errors.New("bisonet: cert_file and key_file are required (mTLS)")
 	}
 	// ca_file vide : certificat du control signé par une autorité publique
 	// (Let's Encrypt en production, ADR 0014 de Bisonet) : autorités du système.
@@ -102,16 +107,16 @@ func transportCredentials(cfg configs.BisonetConfig, endpoint string) (credentia
 	if cfg.CAFile != "" {
 		ca, err := os.ReadFile(cfg.CAFile)
 		if err != nil {
-			return nil, fmt.Errorf("bisonet: read ca_file: %w", err)
+			return nil, nil, fmt.Errorf("bisonet: read ca_file: %w", err)
 		}
 		pool = x509.NewCertPool()
 		if !pool.AppendCertsFromPEM(ca) {
-			return nil, errors.New("bisonet: ca_file holds no PEM certificate")
+			return nil, nil, errors.New("bisonet: ca_file holds no PEM certificate")
 		}
 	}
-	cert, err := tls.LoadX509KeyPair(cfg.CertFile, cfg.KeyFile)
+	certs, err := sharedCertSource(cfg.CertFile, cfg.KeyFile, strings.TrimSpace(cfg.RenewDir))
 	if err != nil {
-		return nil, fmt.Errorf("bisonet: load client certificate: %w", err)
+		return nil, nil, err
 	}
 	serverName := strings.TrimSpace(cfg.ServerName)
 	if serverName == "" {
@@ -122,9 +127,11 @@ func transportCredentials(cfg configs.BisonetConfig, endpoint string) (credentia
 		serverName = host
 	}
 	return credentials.NewTLS(&tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		RootCAs:      pool,
-		Certificates: []tls.Certificate{cert},
-		ServerName:   serverName,
-	}), nil
+		MinVersion: tls.VersionTLS13,
+		RootCAs:    pool,
+		// Certificat relu à chaque poignée de main : un renouvellement
+		// vaut pour les connexions suivantes, sans redémarrer.
+		GetClientCertificate: certs.GetClientCertificate,
+		ServerName:           serverName,
+	}), certs, nil
 }

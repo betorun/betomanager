@@ -258,21 +258,38 @@ remplie empêche l'API de démarrer.
 Le control Bisonet, sa base et le premier relais tournent sur un serveur à
 part (ADR 0014 de Bisonet, kit bisonet/deploy/prod) ; cette stack ne porte que
 l'interface web (MESH_HOST, même image que la console) et le client du
-control dans api et worker.
+control dans api, worker et api-platform (back-office).
 
   - .env.prod : MESH_HOST=mesh.<domaine> (obligatoire : origine autorisée de
     l'API et site Caddy), FRONTEND_APPS={"mesh":{"base_url":"https://mesh.<domaine>","name":"Bisonet"}}
-    et BISONET_ENDPOINT=control.bisonet.<domaine>:8443 (vide : Bisonet
-    désactivé, l'interface affiche alors le réseau indisponible).
+    et BISONET_ENDPOINT=control.bisonet.<domaine>:443 (le relais aiguille
+    ce nom vers le control ; vide : Bisonet désactivé, l'interface affiche
+    alors le réseau indisponible). BISONET_PLANS : offres Bisonet en JSON
+    (back-office), ex. {"standard":{"max_public_nodes":1}}.
   - Certificat client de Bisocloud (PKI de prod de Bisonet, 01-pki.sh) :
 
         install -d -m 700 -o 10001 /opt/betorun/secrets/bisonet
         install -m 644 -o 10001 bisocloud.crt /opt/betorun/secrets/bisonet/bisocloud.crt
         install -m 600 -o 10001 bisocloud.key /opt/betorun/secrets/bisonet/bisocloud.key
 
-    Le certificat dure 90 jours : le renouveler à la main avant échéance
-    (bisonet/deploy/prod/README.md, section 6), puis compose.sh restart api worker.
+    Ce premier certificat dure 90 jours ; l'API le renouvelle seule aux deux
+    tiers de sa validité (RenewServiceCertificate) et garde les suivants
+    dans le volume bisonet-certs (/var/lib/betorun/bisonet), sans
+    redémarrage. À surveiller dans les journaux (niveau error,
+    component=bisonet-cert-renewal) : « possible key theft » (le certificat
+    a déjà été renouvelé par quelqu'un d'autre : en émettre un à la main et
+    retirer l'ancien, pki.revoked_service_serials) et « could not be saved »
+    (volume illisible : le nouveau sert jusqu'à l'arrêt du processus). En
+    cas de perte du volume, émettre un certificat à la main (section 6 du
+    README de Bisonet) et le poser ici.
     Le control a un certificat public (Let's Encrypt) : aucune AC à fournir.
+  - Back-office : certificat de service propre, « bisocloud-ops »
+    (bisonet pki issue-service -name bisocloud-ops, listé dans
+    pki.platform_services du control), posé à côté :
+        install -m 644 -o 10001 bisocloud-ops.crt /opt/betorun/secrets/bisonet/bisocloud-ops.crt
+        install -m 600 -o 10001 bisocloud-ops.key /opt/betorun/secrets/bisonet/bisocloud-ops.key
+    puis BISONET_PLATFORM_CERT=bisocloud-ops dans .env.prod (vide :
+    api-platform prend le certificat de la console). Renouvelé de même.
   - Connexion Google, GitHub et SSO depuis mesh.<domaine> : déclarer chez
     chaque fournisseur https://mesh.<domaine>/auth/callback/google,
     https://mesh.<domaine>/auth/callback/github et

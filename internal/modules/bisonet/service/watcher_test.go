@@ -10,6 +10,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/thekrauss/kubemanager/internal/modules/bisonet/domain"
 )
@@ -236,4 +241,31 @@ func TestWatcherReconnectsOnMissingCursor(t *testing.T) {
 	w.Run(ctx)
 
 	assert.Empty(t, st.commits, "sans curseur, rien n'est enregistré")
+}
+
+// Fermeture prévue par le control (MaxConnectionAge, UNAVAILABLE après un
+// flux long) : reprise depuis le curseur, journal en info ; une coupure
+// courte reste un avertissement.
+func TestWatcherPlannedCloseIsNotAWarning(t *testing.T) {
+	core, logs := observer.New(zapcore.InfoLevel)
+	clock := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	src := &fakeSource{streams: [][]*domain.Event{{ev("e1", "c1", "T")}, {}},
+		ends: []error{status.Error(codes.Unavailable, "max connection age"), status.Error(codes.Unavailable, "reset")}}
+	st := newStore()
+	w, ctx, _ := watcher(src, st, nil, 2)
+	w.Logger = zap.New(core).Sugar()
+	// Premier flux : 12 h ; le second se coupe tout de suite.
+	w.Now = func() time.Time {
+		if len(src.asked) >= 1 {
+			return clock.Add(12 * time.Hour)
+		}
+		return clock
+	}
+	w.Run(ctx)
+
+	assert.Equal(t, []string{"", "c1"}, src.asked, "reprise depuis le dernier curseur")
+	assert.Equal(t, 1, logs.FilterMessage("bisonet watch: stream closed by the control, reconnecting").Len())
+	warns := logs.FilterLevelExact(zapcore.WarnLevel)
+	require.Equal(t, 1, warns.Len(), "la coupure courte reste un avertissement")
+	assert.Equal(t, "bisonet watch: stream interrupted", warns.All()[0].Message)
 }

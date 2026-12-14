@@ -8,6 +8,7 @@ import (
 	"github.com/loopfz/gadgeto/tonic"
 	"go.uber.org/zap"
 
+	"github.com/thekrauss/kubemanager/internal/core/configs"
 	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
@@ -45,6 +46,43 @@ func (a *App) startBisonetEvents(ctx context.Context) {
 		defer func() { _ = client.Close() }()
 		w.Run(ctx)
 	})
+}
+
+// startBisonetCertRenewal : renouvellement du certificat de service de ce
+// processus (ADR 0014 de Bisonet), si bisonet.renew_dir est donné. Le
+// back-office renouvelle aussi son propre certificat (platform_cert_file).
+// Un verrou PostgreSQL par identité : un seul processus renouvelle, les
+// autres relisent le dossier.
+func (a *App) startBisonetCertRenewal(ctx context.Context, platform bool) {
+	cfg := a.Config.Bisonet
+	if !cfg.Enabled() || cfg.Insecure || strings.TrimSpace(cfg.RenewDir) == "" || a.DB == nil {
+		return
+	}
+	dials := []func(configs.BisonetConfig) (*bisonet.Client, error){bisonet.Dial}
+	if platform {
+		dials = append(dials, bisonet.DialPlatform)
+	}
+	seen := map[*bisonet.CertSource]bool{}
+	store := &bisonetRepo.Store{DB: a.DB}
+	log := a.Logger.With("component", "bisonet-cert-renewal")
+	for _, dial := range dials {
+		client, err := dial(cfg)
+		if err != nil {
+			log.Errorw("bisonet certificate renewal disabled: invalid configuration", zap.Error(err))
+			continue
+		}
+		if client.Certs == nil || seen[client.Certs] {
+			_ = client.Close()
+			continue
+		}
+		seen[client.Certs] = true
+		r := &bisonet.Renewer{Source: client.Certs, Crypto: client.Crypto, Lock: store.Lock,
+			Alert: log.Errorw, Info: log.Infow}
+		a.goWith(ctx, "bisonet-cert-renewal", func(ctx context.Context) {
+			defer func() { _ = client.Close() }()
+			r.Run(ctx, bisonet.RenewEvery)
+		})
+	}
 }
 
 // newBisonetController : jeton d'inscription Bisonet ; nil si Bisonet n'est

@@ -19,7 +19,8 @@ FROM alpine:3.23.7
 # apk upgrade : correctifs Alpine (busybox, openssl) publiés après l'image de base.
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 10001 app \
-    && adduser -S -D -H -u 10001 -G app -h /app app
+    && adduser -S -D -H -u 10001 -G app -h /app app \
+    && install -d -o 10001 -g 10001 -m 700 /var/lib/betorun/bisonet
 WORKDIR /app
 COPY --from=build /out/kubemanager ./kubemanager
 COPY migrations ./migrations

@@ -93,6 +93,11 @@ type BisonetConfig struct {
 	// platform_services).
 	PlatformCertFile string `mapstructure:"platform_cert_file"`
 	PlatformKeyFile  string `mapstructure:"platform_key_file"`
+	// RenewDir : dossier inscriptible où l'API garde ses certificats
+	// renouvelés (RenewServiceCertificate, ADR 0014 de Bisonet), un couple
+	// <service>.crt / <service>.key par identité ; partagé par les processus
+	// qui ont la même identité. Vide : pas de renouvellement automatique.
+	RenewDir string `mapstructure:"renew_dir"`
 	// EventTypes : types d'événements lus, séparés par des virgules (vide : tous).
 	EventTypes string `mapstructure:"event_types"`
 	// Insecure : connexion en clair, développement seulement (refusé en production).
