@@ -680,6 +680,13 @@ type ServerConfig struct {
 	// jamais 0.0.0.0/0. Le rate limit et les limites de connexion en dépendent :
 	// sans cette liste, tous les clients partagent l'IP de Caddy.
 	TrustedProxies []string `mapstructure:"trusted_proxies"`
+	// Standby : copie de secours de l'API (docker-compose.prod.yaml,
+	// api-standby). Elle sert les routes, mais ne lance aucune boucle de
+	// fond du mode server (purges, usage du stockage, revues d'accès,
+	// sauvegardes des services) : celles-ci gardent leurs envois et verrous
+	// en mémoire et ne doivent tourner que dans l'API principale. Caddy ne
+	// l'emploie que si la principale ne répond plus.
+	Standby bool `mapstructure:"standby"`
 }
 
 type DBConfig struct {

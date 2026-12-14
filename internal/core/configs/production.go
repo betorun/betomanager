@@ -245,6 +245,11 @@ func (c *GlobalConfig) checkServer(v *configCheck) {
 		consoleURL("server.allowed_origins", origin)
 	}
 	checkTrustedProxies(v, c.Server.TrustedProxies)
+	// Copie de secours : jamais de migrations (seule l'API principale les
+	// applique, sinon deux processus migreraient au même démarrage).
+	if c.Server.Standby && !c.Database.SkipMigrations {
+		v.fail("server.standby", "la copie de secours doit avoir database.skip_migrations")
+	}
 	consoleURL("frontend.url", c.Frontend.BaseURL)
 	// Applications web (ADR 0004 de Bisonet) : adresses publiques en HTTPS,
 	// et l'application par défaut doit en faire partie.
