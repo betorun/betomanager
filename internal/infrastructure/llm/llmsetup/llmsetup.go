@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 
 	"github.com/redis/go-redis/v9"
@@ -87,6 +88,16 @@ func provider(label string, p configs.LLMProviderConfig) (llm.Provider, error) {
 	if name == "" {
 		name = label
 	}
+	var hc *http.Client
+	if p.CAFile != "" {
+		if p.BaseURL == "" {
+			return nil, fmt.Errorf("llm.%s.ca_file exige base_url", label)
+		}
+		var err error
+		if hc, err = llm.HTTPClientWithCA(p.CAFile); err != nil {
+			return nil, fmt.Errorf("llm.%s : %w", label, err)
+		}
+	}
 	switch p.Kind {
 	case "", KindOpenAI:
 	case KindAnthropic:
@@ -100,7 +111,7 @@ func provider(label string, p configs.LLMProviderConfig) (llm.Provider, error) {
 		}
 		c, err := anthropic.New(anthropic.Config{
 			Name: name, APIKey: p.APIKey, Model: p.Model, Effort: p.Effort,
-			BaseURL: p.BaseURL, Timeout: p.Timeout,
+			BaseURL: p.BaseURL, Timeout: p.Timeout, HTTPClient: hc,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("llm.%s : %w", label, err)
@@ -123,7 +134,7 @@ func provider(label string, p configs.LLMProviderConfig) (llm.Provider, error) {
 	}
 	return openai.New(openai.Config{
 		Name: name, BaseURL: p.BaseURL, APIKey: p.APIKey, Model: p.Model,
-		Timeout: p.Timeout, MaxTokensField: p.MaxTokensField, ExtraBody: extra,
+		Timeout: p.Timeout, MaxTokensField: p.MaxTokensField, ExtraBody: extra, HTTPClient: hc,
 	})
 }
 

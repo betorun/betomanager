@@ -43,6 +43,19 @@ func TestBuild(t *testing.T) {
 	if p, err := build(claude, ledger); err != nil || p.Name() != "claude>groq" {
 		t.Fatalf("pile claude : %v %v", p, err)
 	}
+	gw := claude
+	gw.Primary = configs.LLMProviderConfig{Name: "claude", Kind: KindAnthropic, Model: "claude-opus-5-5", BaseURL: "https://ia.bisonet.internal"}
+	if _, err := build(gw, ledger); err != nil {
+		t.Fatalf("claude par la passerelle, sans clé : %v", err)
+	}
+	gw.Primary.CAFile = "/nonexistent/root.crt"
+	if _, err := build(gw, ledger); err == nil {
+		t.Fatal("autorité illisible acceptée")
+	}
+	gw.Primary = configs.LLMProviderConfig{Name: "m", CAFile: "/etc/bisonet/root.crt", Model: "m"}
+	if _, err := build(gw, ledger); err == nil {
+		t.Fatal("ca_file sans base_url accepté")
+	}
 	badClaude := map[string]func(*configs.LLMProviderConfig){
 		"kind inconnu":       func(p *configs.LLMProviderConfig) { p.Kind = "bedrock" },
 		"claude sans clé":    func(p *configs.LLMProviderConfig) { p.APIKey = "" },

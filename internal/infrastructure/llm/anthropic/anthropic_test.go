@@ -2,15 +2,26 @@ package anthropic
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/thekrauss/kubemanager/internal/infrastructure/llm"
 )
@@ -257,9 +268,63 @@ func TestRefusalAndForcedTool(t *testing.T) {
 
 func TestNewValidates(t *testing.T) {
 	if _, err := New(Config{Name: "claude", Model: "claude-opus-5-5"}); err == nil {
-		t.Fatal("clé absente acceptée")
+		t.Fatal("ni clé ni passerelle : accepté")
 	}
 	if _, err := New(Config{Name: "claude", APIKey: "k", Model: "claude-opus-5-5", Effort: "turbo"}); err == nil {
 		t.Fatal("effort inconnu accepté")
 	}
+}
+
+// Passerelle Bisonet vers les modèles : TLS par une autorité donnée, sans
+// clé du fournisseur ; la variable ANTHROPIC_API_KEY n'est jamais lue.
+func TestViaGateway(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ne-doit-pas-partir")
+	f := &fakeAPI{events: toolTurn()}
+	srv := httptest.NewTLSServer(f)
+	t.Cleanup(srv.Close)
+	ca := filepath.Join(t.TempDir(), "root.crt")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hc, err := llm.HTTPClientWithCA(ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := New(Config{Name: "claude", Model: "claude-opus-5-5", BaseURL: srv.URL, HTTPClient: hc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Generate(context.Background(), request()); err != nil {
+		t.Fatal(err)
+	}
+	h := f.headers[0]
+	if h.Get("Authorization")+h.Get("X-Api-Key") != "Bearer bisonet-gateway" {
+		t.Fatalf("clé envoyée : %v", h)
+	}
+	// Une autre autorité : refus.
+	other := httptest.NewUnstartedServer(f)
+	other.TLS = &tls.Config{Certificates: []tls.Certificate{selfSigned(t)}, MinVersion: tls.VersionTLS12}
+	other.StartTLS()
+	t.Cleanup(other.Close)
+	c2, _ := New(Config{Name: "claude", Model: "claude-opus-5-5", BaseURL: other.URL, HTTPClient: hc})
+	if _, err := c2.Generate(context.Background(), request()); err == nil {
+		t.Fatal("certificat d'une autre autorité accepté")
+	}
+}
+
+// selfSigned : certificat de 127.0.0.1 signé par lui-même (autre autorité
+// que celle de httptest).
+func selfSigned(t *testing.T) tls.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
 }

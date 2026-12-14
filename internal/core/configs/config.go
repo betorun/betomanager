@@ -314,6 +314,11 @@ type LLMProviderConfig struct {
 	// Effort : anthropic seulement ; "low", "medium", "high", "xhigh" ou
 	// "max" (vide = défaut de l'API).
 	Effort string `mapstructure:"effort"`
+	// CAFile : autorité du certificat de BaseURL (fichier PEM), seule
+	// acceptée ; vide : autorités du système. Passerelle Bisonet vers les
+	// modèles : /etc/bisonet/root.crt, et APIKey vide (la passerelle garde
+	// la clé du fournisseur).
+	CAFile string `mapstructure:"ca_file"`
 	// Prix en micro-dollars par million de jetons (budget). Un modèle
 	// auto-hébergé reçoit un prix interne, sinon rien n'est plafonné.
 	InputMicroUSDPerMTok  int64 `mapstructure:"input_micro_usd_per_mtok"`

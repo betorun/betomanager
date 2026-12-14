@@ -38,7 +38,9 @@ import (
 // Config : un compte Anthropic et un modèle.
 type Config struct {
 	// Name : nom stable (métriques, erreurs, llm.Native.Provider).
-	Name   string
+	Name string
+	// APIKey : clé du compte ; facultative avec BaseURL (passerelle Bisonet
+	// vers les modèles, qui pose elle-même la clé du fournisseur).
 	APIKey string
 	Model  string // ex. claude-opus-5-5
 	// Effort : low, medium, high, xhigh ou max ; vide : celui du modèle.
@@ -63,8 +65,8 @@ type Client struct {
 }
 
 func New(cfg Config) (*Client, error) {
-	if cfg.Name == "" || cfg.Model == "" || cfg.APIKey == "" {
-		return nil, errors.New("anthropic: name, api_key et model sont obligatoires")
+	if cfg.Name == "" || cfg.Model == "" || (cfg.APIKey == "" && cfg.BaseURL == "") {
+		return nil, errors.New("anthropic: name, model, et api_key ou base_url sont obligatoires")
 	}
 	if cfg.Effort != "" {
 		if _, ok := efforts[cfg.Effort]; !ok {
@@ -74,7 +76,13 @@ func New(cfg Config) (*Client, error) {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 10 * time.Minute
 	}
-	opts := []option.RequestOption{option.WithAPIKey(cfg.APIKey), option.WithMaxRetries(0)}
+	key := cfg.APIKey
+	if key == "" {
+		// Passerelle : la clé n'est jamais lue dans l'environnement
+		// (ANTHROPIC_API_KEY) ; la passerelle retire celle-ci et pose la sienne.
+		key = "bisonet-gateway"
+	}
+	opts := []option.RequestOption{option.WithAPIKey(key), option.WithMaxRetries(0)}
 	if cfg.BaseURL != "" {
 		opts = append(opts, option.WithBaseURL(cfg.BaseURL))
 	}
