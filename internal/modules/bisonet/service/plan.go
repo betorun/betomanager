@@ -21,7 +21,8 @@ const (
 )
 
 // PlanAdmin : appels d'offre de Bisonet (identité de service Bisocloud, sans
-// personne agissante).
+// personne agissante ; UpdateTenantPlan est réservé au certificat du
+// back-office quand le control a pki.platform_services).
 type PlanAdmin interface {
 	GetTenantPlan(ctx context.Context, in *bisonetv2.TenantRequest, opts ...grpc.CallOption) (*bisonetv2.TenantPlan, error)
 	UpdateTenantPlan(ctx context.Context, in *bisonetv2.TenantPlan, opts ...grpc.CallOption) (*bisonetv2.TenantPlan, error)
@@ -36,8 +37,9 @@ type Plans struct {
 
 // Apply : l'organisation passe à l'offre tier, avec son débit relayé. À
 // appeler à l'activation du réseau et à chaque changement d'offre.
-// UpdateTenantPlan remplace l'offre entière : elle est relue, seuls l'offre
-// et le débit changent ; le reste (appareils, journal…) est gardé.
+// UpdateTenantPlan remplace l'offre entière : elle est relue, seuls l'offre,
+// le débit et le nombre d'adresses publiques changent ; le reste
+// (appareils, journal…) est gardé.
 func (p *Plans) Apply(ctx context.Context, org uuid.UUID, tier string) (*bisonetv2.TenantPlan, error) {
 	switch tier {
 	case PlanFree, PlanStandard, PlanPremium:
@@ -49,12 +51,20 @@ func (p *Plans) Apply(ctx context.Context, org uuid.UUID, tier string) (*bisonet
 		return nil, fmt.Errorf("bisonet: read plan: %w", err)
 	}
 	rate := p.Tiers[tier]
+	// Adresses publiques (ADR 0021 de Bisonet) : offres payantes seulement.
+	if tier == PlanFree {
+		rate.MaxPublicNodes = 0
+	}
 	next := &bisonetv2.TenantPlan{
 		TenantId: org.String(), PlanTier: tier,
 		MaxNodes: cur.GetMaxNodes(), MaxRelays: cur.GetMaxRelays(),
 		AuditRetentionDays: cur.GetAuditRetentionDays(), RequireDeviceApproval: cur.GetRequireDeviceApproval(),
 		RelayBytesPerSecond: rate.RelayBytesPerSecond, RelayBurstBytes: rate.RelayBurstBytes,
 		RelayTenantBytesPerSecond: rate.RelayTenantBytesPerSecond,
+		MaxPublicNodes:            max(rate.MaxPublicNodes, 0),
+		// Page d'avertissement avant les sites exposés (ADR 0021, lot 5) :
+		// gardée telle quelle, aucune offre ne la retire encore.
+		HidePublicWarning: cur.GetHidePublicWarning(),
 		// Options pas encore prises en charge par Bisonet : laissées vides,
 		// sinon InvalidArgument.
 	}

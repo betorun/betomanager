@@ -23,6 +23,10 @@ const (
 	// propriétaire par défaut des étiquettes (ADR 0005 de Bisonet) : qui peut
 	// appeler AdminService reste décidé ici.
 	ActingRoleHeader = "x-bisonet-acting-role"
+	// StaffHeader : personne de l'équipe Bisocloud derrière un geste réservé
+	// à l'exploitation (« staff:<uuid> »), inscrite au journal de Bisonet ;
+	// ne donne aucun droit.
+	StaffHeader = "x-bisonet-staff"
 	// LanguageHeader : langue des messages d'erreur renvoyés.
 	LanguageHeader = "accept-language"
 )
@@ -81,6 +85,21 @@ func WithActingServiceAccount(ctx context.Context, sa uuid.UUID) context.Context
 	return context.WithValue(ctx, actingUserKey{}, acting{user: sa, role: RoleOperator, sa: true})
 }
 
+type staffKey struct{}
+
+// WithStaff : les appels faits avec ce contexte le sont par la plateforme
+// pour la personne de l'équipe user (back-office). Ignoré si une personne
+// agissante est aussi posée : un geste de la plateforme n'en porte jamais.
+func WithStaff(ctx context.Context, user uuid.UUID) context.Context {
+	return context.WithValue(ctx, staffKey{}, user)
+}
+
+// StaffUser : personne de l'équipe posée par WithStaff (false sinon).
+func StaffUser(ctx context.Context) (uuid.UUID, bool) {
+	u, ok := ctx.Value(staffKey{}).(uuid.UUID)
+	return u, ok
+}
+
 // ActingUser : personne et rôle posés par WithActingUser (false sinon).
 func ActingUser(ctx context.Context) (uuid.UUID, Role, bool) {
 	a, ok := ctx.Value(actingUserKey{}).(acting)
@@ -98,6 +117,8 @@ func outgoing(ctx context.Context) context.Context {
 			actor = "sa:" + a.user.String()
 		}
 		kv = append(kv, ActingUserHeader, actor, ActingRoleHeader, string(a.role))
+	} else if staff, ok := ctx.Value(staffKey{}).(uuid.UUID); ok && staff != uuid.Nil {
+		kv = append(kv, StaffHeader, "staff:"+staff.String())
 	}
 	if i18n.IsSet(ctx) {
 		kv = append(kv, LanguageHeader, string(i18n.From(ctx)))

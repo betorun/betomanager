@@ -32,7 +32,7 @@ func (f *fakePlans) UpdateTenantPlan(_ context.Context, in *bisonetv2.TenantPlan
 
 func TestPlanApplyKeepsTheRest(t *testing.T) {
 	f := &fakePlans{cur: &bisonetv2.TenantPlan{PlanTier: "free", MaxNodes: 25, MaxRelays: 2, AuditRetentionDays: 90,
-		RequireDeviceApproval: true, RelayBytesPerSecond: 1 << 20, PostureCheckEnabled: true}}
+		RequireDeviceApproval: true, RelayBytesPerSecond: 1 << 20, PostureCheckEnabled: true, HidePublicWarning: true}}
 	p := &Plans{Admin: f, Tiers: map[string]configs.BisonetPlan{PlanStandard: {RelayBytesPerSecond: 3 << 20, RelayTenantBytesPerSecond: 12 << 20}}}
 	org := uuid.New()
 
@@ -45,6 +45,7 @@ func TestPlanApplyKeepsTheRest(t *testing.T) {
 	assert.Equal(t, int32(2), s.GetMaxRelays())
 	assert.Equal(t, int32(90), s.GetAuditRetentionDays())
 	assert.True(t, s.GetRequireDeviceApproval())
+	assert.True(t, s.GetHidePublicWarning(), "page d'avertissement : réglage gardé")
 	assert.Equal(t, int64(3<<20), s.GetRelayBytesPerSecond(), "débit lu dans la configuration")
 	assert.Equal(t, int64(12<<20), s.GetRelayTenantBytesPerSecond())
 	assert.False(t, s.GetPostureCheckEnabled(), "options pas prises en charge : laissées vides")
@@ -65,4 +66,24 @@ func TestPlanApplyRefusesUnknownTier(t *testing.T) {
 	_, err := (&Plans{Admin: f}).Apply(context.Background(), uuid.New(), "gold")
 	require.Error(t, err)
 	assert.Nil(t, f.sent, "rien n'est envoyé")
+}
+
+// Adresses publiques (ADR 0021 de Bisonet) : nombre lu dans l'offre,
+// jamais pour l'offre gratuite, même mal configurée.
+func TestPlanApplyPublicNodes(t *testing.T) {
+	f := &fakePlans{cur: &bisonetv2.TenantPlan{PlanTier: "free", MaxPublicNodes: 3}}
+	p := &Plans{Admin: f, Tiers: map[string]configs.BisonetPlan{
+		PlanFree: {MaxPublicNodes: 2}, PlanStandard: {MaxPublicNodes: 1}, PlanPremium: {MaxPublicNodes: -4}}}
+
+	_, err := p.Apply(context.Background(), uuid.New(), PlanStandard)
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), f.sent.GetMaxPublicNodes())
+
+	_, err = p.Apply(context.Background(), uuid.New(), PlanFree)
+	require.NoError(t, err)
+	assert.Zero(t, f.sent.GetMaxPublicNodes(), "offre gratuite : aucune adresse publique")
+
+	_, err = p.Apply(context.Background(), uuid.New(), PlanPremium)
+	require.NoError(t, err)
+	assert.Zero(t, f.sent.GetMaxPublicNodes(), "valeur négative ramenée à 0")
 }

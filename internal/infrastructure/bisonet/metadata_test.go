@@ -40,7 +40,7 @@ func TestMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fake := &fakeControl{got: make(chan metadata.MD, 4)}
+	fake := &fakeControl{got: make(chan metadata.MD, 8)}
 	srv := grpc.NewServer()
 	bisonetv2.RegisterAdminServiceServer(srv, fake)
 	bisonetv2.RegisterCloudSyncServiceServer(srv, fake)
@@ -92,6 +92,27 @@ func TestMetadata(t *testing.T) {
 		t.Fatalf("operator pour une personne : %v", got)
 	}
 
+	// Back-office (geste réservé à l'exploitation) : « staff: » seul, jamais
+	// de personne agissante ; ignoré si une personne agissante est posée.
+	staff := uuid.New()
+	if _, err := c.Admin.ListNodes(WithStaff(ctx, staff), &bisonetv2.ListNodesRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	md = <-fake.got
+	if got := md.Get(StaffHeader); len(got) != 1 || got[0] != "staff:"+staff.String() {
+		t.Fatalf("équipe : %v", got)
+	}
+	if len(md.Get(ActingUserHeader))+len(md.Get(ActingRoleHeader)) != 0 {
+		t.Fatalf("équipe avec personne agissante : %v", md)
+	}
+	if _, err := c.Admin.ListNodes(WithStaff(WithActingUser(ctx, user, RoleAdmin), staff), &bisonetv2.ListNodesRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	md = <-fake.got
+	if got := md.Get(StaffHeader); len(got) != 0 {
+		t.Fatalf("équipe et personne agissante : %v", got)
+	}
+
 	// Plateforme (worker) : ni personne ni langue ; flux compris.
 	st, err := c.CloudSync.WatchEvents(ctx, &bisonetv2.WatchEventsRequest{})
 	if err != nil {
@@ -99,7 +120,7 @@ func TestMetadata(t *testing.T) {
 	}
 	_, _ = st.Recv()
 	md = <-fake.got
-	if len(md.Get(ActingUserHeader))+len(md.Get(ActingRoleHeader))+len(md.Get(LanguageHeader)) != 0 {
+	if len(md.Get(ActingUserHeader))+len(md.Get(ActingRoleHeader))+len(md.Get(LanguageHeader))+len(md.Get(StaffHeader)) != 0 {
 		t.Fatalf("worker : %v", md)
 	}
 }

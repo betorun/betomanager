@@ -464,6 +464,13 @@ func (c *GlobalConfig) checkOptional(v *configCheck) {
 		}
 		v.file("bisonet.cert_file", b.CertFile)
 		v.file("bisonet.key_file", b.KeyFile)
+		if (b.PlatformCertFile == "") != (b.PlatformKeyFile == "") {
+			v.fail("bisonet.platform_cert_file", "platform_cert_file et platform_key_file vont ensemble")
+		}
+		if b.PlatformCertFile != "" {
+			v.file("bisonet.platform_cert_file", b.PlatformCertFile)
+			v.file("bisonet.platform_key_file", b.PlatformKeyFile)
+		}
 	}
 	for name, provider := range map[string]SocialProviderConfig{"google": c.Social.Google, "github": c.Social.GitHub} {
 		if provider.ClientID != "" && provider.ClientSecret == "" {

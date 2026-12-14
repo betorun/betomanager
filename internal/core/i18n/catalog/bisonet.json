@@ -62,5 +62,17 @@
  {
   "fr": "Une clé de l'opérateur porte des étiquettes",
   "en": "an operator key must carry tags"
+ },
+ {
+  "fr": "Seule une personne de l'équipe peut faire ce geste",
+  "en": "only a person of the team can do this"
+ },
+ {
+  "fr": "Un motif est obligatoire pour suspendre une adresse publique",
+  "en": "a reason is required to suspend a public address"
+ },
+ {
+  "fr": "Les offres Bisonet ne sont pas configurées",
+  "en": "Bisonet plans are not configured"
  }
 ]

@@ -263,3 +263,30 @@ func TestFrontendApps(t *testing.T) {
 		t.Fatalf("JSON invalide accepté : %v", err)
 	}
 }
+
+// Offres Bisonet par l'environnement (la prod n'a pas de fichier) : JSON,
+// champ inconnu refusé (une faute de frappe ne passe pas pour un zéro).
+func TestBisonetPlansFromEnv(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("bisonet:\n  plans:\n    standard: { max_public_nodes: 1 }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Bisonet.Plans["standard"].MaxPublicNodes; got != 1 {
+		t.Fatalf("fichier : %+v", cfg.Bisonet.Plans)
+	}
+	t.Setenv("KUBEMANAGER_BISONET_PLANS", `{"premium":{"max_public_nodes":5,"relay_bytes_per_second":1048576}}`)
+	if cfg, err = Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Bisonet.Plans; len(got) != 1 || got["premium"] != (BisonetPlan{MaxPublicNodes: 5, RelayBytesPerSecond: 1048576}) {
+		t.Fatalf("environnement : %+v", got)
+	}
+	t.Setenv("KUBEMANAGER_BISONET_PLANS", `{"premium":{"max_public_node":5}}`)
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "KUBEMANAGER_BISONET_PLANS") {
+		t.Fatalf("champ inconnu accepté : %v", err)
+	}
+}

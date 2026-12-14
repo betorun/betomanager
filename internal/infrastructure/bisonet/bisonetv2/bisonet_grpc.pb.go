@@ -2147,14 +2147,16 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	RelayService_RegisterRelay_FullMethodName     = "/bisonet.v2.RelayService/RegisterRelay"
-	RelayService_HeartbeatRelay_FullMethodName    = "/bisonet.v2.RelayService/HeartbeatRelay"
-	RelayService_ListRelays_FullMethodName        = "/bisonet.v2.RelayService/ListRelays"
-	RelayService_GetRelayMap_FullMethodName       = "/bisonet.v2.RelayService/GetRelayMap"
-	RelayService_RevokeRelay_FullMethodName       = "/bisonet.v2.RelayService/RevokeRelay"
-	RelayService_GetRelayMetrics_FullMethodName   = "/bisonet.v2.RelayService/GetRelayMetrics"
-	RelayService_ResolvePublicName_FullMethodName = "/bisonet.v2.RelayService/ResolvePublicName"
-	RelayService_DrainRelay_FullMethodName        = "/bisonet.v2.RelayService/DrainRelay"
+	RelayService_RegisterRelay_FullMethodName          = "/bisonet.v2.RelayService/RegisterRelay"
+	RelayService_HeartbeatRelay_FullMethodName         = "/bisonet.v2.RelayService/HeartbeatRelay"
+	RelayService_ListRelays_FullMethodName             = "/bisonet.v2.RelayService/ListRelays"
+	RelayService_GetRelayMap_FullMethodName            = "/bisonet.v2.RelayService/GetRelayMap"
+	RelayService_RevokeRelay_FullMethodName            = "/bisonet.v2.RelayService/RevokeRelay"
+	RelayService_GetRelayMetrics_FullMethodName        = "/bisonet.v2.RelayService/GetRelayMetrics"
+	RelayService_ResolvePublicName_FullMethodName      = "/bisonet.v2.RelayService/ResolvePublicName"
+	RelayService_WatchPublicChanges_FullMethodName     = "/bisonet.v2.RelayService/WatchPublicChanges"
+	RelayService_CheckPublicConnections_FullMethodName = "/bisonet.v2.RelayService/CheckPublicConnections"
+	RelayService_DrainRelay_FullMethodName             = "/bisonet.v2.RelayService/DrainRelay"
 )
 
 // RelayServiceClient is the client API for RelayService service.
@@ -2172,6 +2174,12 @@ type RelayServiceClient interface {
 	// dans le SNI d'une connexion entrante ; NotFound si le nom n'est pas
 	// ouvert.
 	ResolvePublicName(ctx context.Context, in *PublicNameRequest, opts ...grpc.CallOption) (*PublicNameTarget, error)
+	// Exposition publique (ADR 0021, lot 5) : le relais est prévenu dès
+	// qu'une adresse publique peut avoir changé (fermée, suspendue, retirée,
+	// offre ou règles changées) ; il oublie alors les noms gardés et fait
+	// vérifier ses connexions ouvertes (CheckPublicConnections).
+	WatchPublicChanges(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[PublicChange], error)
+	CheckPublicConnections(ctx context.Context, in *PublicNodeList, opts ...grpc.CallOption) (*PublicCutList, error)
 	// V2
 	DrainRelay(ctx context.Context, in *DrainRelayRequest, opts ...grpc.CallOption) (*RelayNode, error)
 }
@@ -2254,6 +2262,35 @@ func (c *relayServiceClient) ResolvePublicName(ctx context.Context, in *PublicNa
 	return out, nil
 }
 
+func (c *relayServiceClient) WatchPublicChanges(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[PublicChange], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &RelayService_ServiceDesc.Streams[0], RelayService_WatchPublicChanges_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[emptypb.Empty, PublicChange]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RelayService_WatchPublicChangesClient = grpc.ServerStreamingClient[PublicChange]
+
+func (c *relayServiceClient) CheckPublicConnections(ctx context.Context, in *PublicNodeList, opts ...grpc.CallOption) (*PublicCutList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublicCutList)
+	err := c.cc.Invoke(ctx, RelayService_CheckPublicConnections_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *relayServiceClient) DrainRelay(ctx context.Context, in *DrainRelayRequest, opts ...grpc.CallOption) (*RelayNode, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RelayNode)
@@ -2279,6 +2316,12 @@ type RelayServiceServer interface {
 	// dans le SNI d'une connexion entrante ; NotFound si le nom n'est pas
 	// ouvert.
 	ResolvePublicName(context.Context, *PublicNameRequest) (*PublicNameTarget, error)
+	// Exposition publique (ADR 0021, lot 5) : le relais est prévenu dès
+	// qu'une adresse publique peut avoir changé (fermée, suspendue, retirée,
+	// offre ou règles changées) ; il oublie alors les noms gardés et fait
+	// vérifier ses connexions ouvertes (CheckPublicConnections).
+	WatchPublicChanges(*emptypb.Empty, grpc.ServerStreamingServer[PublicChange]) error
+	CheckPublicConnections(context.Context, *PublicNodeList) (*PublicCutList, error)
 	// V2
 	DrainRelay(context.Context, *DrainRelayRequest) (*RelayNode, error)
 	mustEmbedUnimplementedRelayServiceServer()
@@ -2311,6 +2354,12 @@ func (UnimplementedRelayServiceServer) GetRelayMetrics(context.Context, *RelayMe
 }
 func (UnimplementedRelayServiceServer) ResolvePublicName(context.Context, *PublicNameRequest) (*PublicNameTarget, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResolvePublicName not implemented")
+}
+func (UnimplementedRelayServiceServer) WatchPublicChanges(*emptypb.Empty, grpc.ServerStreamingServer[PublicChange]) error {
+	return status.Error(codes.Unimplemented, "method WatchPublicChanges not implemented")
+}
+func (UnimplementedRelayServiceServer) CheckPublicConnections(context.Context, *PublicNodeList) (*PublicCutList, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckPublicConnections not implemented")
 }
 func (UnimplementedRelayServiceServer) DrainRelay(context.Context, *DrainRelayRequest) (*RelayNode, error) {
 	return nil, status.Error(codes.Unimplemented, "method DrainRelay not implemented")
@@ -2462,6 +2511,35 @@ func _RelayService_ResolvePublicName_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RelayService_WatchPublicChanges_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(emptypb.Empty)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(RelayServiceServer).WatchPublicChanges(m, &grpc.GenericServerStream[emptypb.Empty, PublicChange]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RelayService_WatchPublicChangesServer = grpc.ServerStreamingServer[PublicChange]
+
+func _RelayService_CheckPublicConnections_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PublicNodeList)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RelayServiceServer).CheckPublicConnections(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RelayService_CheckPublicConnections_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RelayServiceServer).CheckPublicConnections(ctx, req.(*PublicNodeList))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RelayService_DrainRelay_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DrainRelayRequest)
 	if err := dec(in); err != nil {
@@ -2516,11 +2594,21 @@ var RelayService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RelayService_ResolvePublicName_Handler,
 		},
 		{
+			MethodName: "CheckPublicConnections",
+			Handler:    _RelayService_CheckPublicConnections_Handler,
+		},
+		{
 			MethodName: "DrainRelay",
 			Handler:    _RelayService_DrainRelay_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "WatchPublicChanges",
+			Handler:       _RelayService_WatchPublicChanges_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "bisonet/v2/bisonet.proto",
 }
 

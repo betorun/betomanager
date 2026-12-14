@@ -125,6 +125,10 @@ type ControllerContainer struct {
 	// BisonetAdmin : administration du réseau Bisonet d'une organisation,
 	// relayée vers le control (nil : Bisonet non configuré).
 	BisonetAdmin *bisonetmod.AdminController
+	// BisonetPlatform : gestes de l'équipe sur Bisonet (back-office :
+	// adresses publiques de toutes les organisations, offre) ; nil :
+	// Bisonet non configuré.
+	BisonetPlatform *bisonetmod.PlatformController
 	// BisonetDevice : connexion d'un appareil par le navigateur (bisonet up
 	// sans clé) ; nil sans Bisonet, sans Redis ou sans application « mesh ».
 	BisonetDevice *bisonetmod.DeviceController

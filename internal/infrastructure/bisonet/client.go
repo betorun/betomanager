@@ -40,6 +40,23 @@ type Client struct {
 // Dial : connexion paresseuse (aucun appel réseau ici ; la première RPC
 // établit la connexion et les suivantes se reconnectent seules).
 func Dial(cfg configs.BisonetConfig) (*Client, error) {
+	return dial(cfg)
+}
+
+// DialPlatform : connexion du back-office, avec son propre certificat de
+// service (platform_cert_file, « bisocloud-ops ») s'il est configuré, celui
+// de la console sinon. Pour les gestes réservés à l'exploitation
+// (suspension, recherche entre organisations, changement d'offre) : jamais
+// de personne agissante sur ces appels (le control les refuse), la personne
+// de l'équipe passe par WithStaff.
+func DialPlatform(cfg configs.BisonetConfig) (*Client, error) {
+	if cfg.PlatformCertFile != "" || cfg.PlatformKeyFile != "" {
+		cfg.CertFile, cfg.KeyFile = cfg.PlatformCertFile, cfg.PlatformKeyFile
+	}
+	return dial(cfg)
+}
+
+func dial(cfg configs.BisonetConfig) (*Client, error) {
 	endpoint := strings.TrimSpace(cfg.Endpoint)
 	if endpoint == "" {
 		return nil, errors.New("bisonet: endpoint missing")

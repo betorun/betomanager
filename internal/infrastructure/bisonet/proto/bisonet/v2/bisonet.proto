@@ -251,6 +251,10 @@ message NetmapUpdate {
   // demandée et que règles d'accès et offre la permettent encore. Vide :
   // l'appareil cesse de servir son adresse publique.
   string self_public_name = 17;
+  // Page d'avertissement à montrer avant le site (mode http), d'après
+  // l'offre et le réglage du control (ADR 0021, lot 5) ; avec
+  // self_public_name seulement.
+  bool self_public_warning = 18;
 }
 
 // PublicExposureRequest : l'appareil ouvre (enabled) ou ferme son adresse
@@ -267,6 +271,10 @@ message PublicExposureState {
   string public_name = 1;
   string status = 2;
   string detail = 3;
+  // Page d'avertissement « site servi par un client Bisorun » montrée aux
+  // navigateurs avant le site (mode http), décidée par le control
+  // (ADR 0021, lot 4).
+  bool warning = 4;
 }
 
 // ACMEChallengeRequest : valeurs TXT de _acme-challenge.<nom public>,
@@ -972,6 +980,10 @@ message TenantPlan {
   // Appareils qui peuvent avoir une adresse publique (ADR 0021) ; 0 :
   // aucun (offre gratuite).
   int32 max_public_nodes = 15;
+  // Pas de page d'avertissement avant les sites exposés de l'organisation
+  // (ADR 0021, lot 5) ; faux : page montrée (sauf réglage global du
+  // control).
+  bool hide_public_warning = 16;
 }
 
 // PublicNameRequest : nom public complet (machine-org.<domaine public>).
@@ -983,6 +995,11 @@ message PublicNameRequest {
 message PublicNameTarget {
   string node_id = 1;
   string tenant_id = 2;
+  // Relais de rattachement de l'appareil (ADR 0021, lot 4) : un relais
+  // qui n'a pas sa session lui passe la connexion. Vides : inconnu ou
+  // relais inactif.
+  string home_relay_id = 3;
+  string home_relay_address = 4; // hôte:port HTTPS
 }
 
 message AuditFilter {
@@ -1050,6 +1067,12 @@ service RelayService {
   // dans le SNI d'une connexion entrante ; NotFound si le nom n'est pas
   // ouvert.
   rpc ResolvePublicName(PublicNameRequest) returns (PublicNameTarget);
+  // Exposition publique (ADR 0021, lot 5) : le relais est prévenu dès
+  // qu'une adresse publique peut avoir changé (fermée, suspendue, retirée,
+  // offre ou règles changées) ; il oublie alors les noms gardés et fait
+  // vérifier ses connexions ouvertes (CheckPublicConnections).
+  rpc WatchPublicChanges(google.protobuf.Empty) returns (stream PublicChange);
+  rpc CheckPublicConnections(PublicNodeList) returns (PublicCutList);
 
   // V2
   rpc DrainRelay(DrainRelayRequest) returns (RelayNode);
@@ -1116,6 +1139,30 @@ message RelayHeartbeat {
   // Connexions publiques servies (ADR 0021) depuis le battement
   // précédent, par appareil ; 1000 au plus.
   repeated PublicUsage public_usage = 10;
+  // Appareils qui ont des connexions publiques ouvertes sur ce relais
+  // (ADR 0021, lot 4), 256 au plus : le control rend ceux à couper.
+  repeated PublicNode public_open = 11;
+}
+
+message PublicNode {
+  string tenant_id = 1;
+  string node_id = 2;
+}
+
+// PublicChange : une adresse publique peut avoir changé (sans détail).
+message PublicChange {
+  int64 at_unix_ms = 1;
+}
+
+// PublicNodeList : appareils qui ont des connexions publiques ouvertes
+// sur le relais, 256 au plus.
+message PublicNodeList {
+  repeated PublicNode nodes = 1;
+}
+
+// PublicCutList : appareils dont les connexions publiques sont à couper.
+message PublicCutList {
+  repeated string node_ids = 1;
 }
 
 message PublicUsage {
@@ -1137,6 +1184,9 @@ message RelayDirective {
   repeated RevokedNodeCertificate revoked_node_certificates = 5;
   // À renvoyer dans le prochain battement (revocations_since_unix_ms).
   int64 revocations_as_of_unix_ms = 6;
+  // Parmi public_open, appareils dont l'adresse publique ne sert plus
+  // (fermée, suspendue, retirée, hors offre) : connexions coupées.
+  repeated string public_cut_node_ids = 7;
 }
 
 // Certificat de nœud révoqué, gardé par le relais jusqu'à sa fin.

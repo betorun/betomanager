@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,4 +53,21 @@ func TestTransportCredentials(t *testing.T) {
 	// Le certificat client reste obligatoire (mTLS).
 	_, err = transportCredentials(configs.BisonetConfig{CertFile: cert}, "x:1")
 	require.Error(t, err)
+}
+
+// DialPlatform : certificat du back-office s'il est donné, celui de la
+// console sinon (fichiers absents : l'erreur nomme celui qui est lu).
+func TestDialPlatformCertificate(t *testing.T) {
+	cfg := configs.BisonetConfig{Endpoint: "control.test:8443", CertFile: "/nope/console.crt", KeyFile: "/nope/console.key"}
+	if _, err := DialPlatform(cfg); err == nil {
+		t.Fatal("certificat absent accepté")
+	}
+	cfg.PlatformCertFile, cfg.PlatformKeyFile = "/nope/ops.crt", "/nope/ops.key"
+	_, err := DialPlatform(cfg)
+	if err == nil || !strings.Contains(err.Error(), "ops.crt") {
+		t.Fatalf("certificat du back-office non lu : %v", err)
+	}
+	if _, err := Dial(cfg); err == nil || !strings.Contains(err.Error(), "console.crt") {
+		t.Fatalf("la console lit son propre certificat : %v", err)
+	}
 }

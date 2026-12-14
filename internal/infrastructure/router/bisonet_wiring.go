@@ -72,6 +72,37 @@ func (a *App) newBisonetAdminController() *bisonetmod.AdminController {
 	return &bisonetmod.AdminController{Admin: client.Admin, Network: client.Network, Policy: client.Policy, IAM: a.IAM}
 }
 
+// newBisonetPlatformController : gestes de l'équipe (back-office), avec le
+// certificat du back-office (bisonet.platform_cert_file) ; nil si Bisonet
+// n'est pas configuré.
+func (a *App) newBisonetPlatformController() *bisonetmod.PlatformController {
+	if a.Config == nil || !a.Config.Bisonet.Enabled() {
+		return nil
+	}
+	client, err := bisonet.DialPlatform(a.Config.Bisonet)
+	if err != nil {
+		a.Logger.Errorw("bisonet back-office disabled: invalid configuration", zap.Error(err))
+		return nil
+	}
+	h := &bisonetmod.PlatformController{Admin: client.Admin,
+		Plans: &bisonetSvc.Plans{Admin: client.Admin, Tiers: a.Config.Bisonet.Plans}}
+	if db := a.DB; db != nil {
+		h.OrgNames = func(ctx context.Context, ids []string) (map[string]string, error) {
+			var rows []struct{ ID, Name string }
+			if err := db.WithContext(ctx).Raw(`SELECT id::text AS id, display_name AS name FROM organizations WHERE id::text IN ?`, ids).
+				Scan(&rows).Error; err != nil {
+				return nil, err
+			}
+			out := make(map[string]string, len(rows))
+			for _, r := range rows {
+				out[r.ID] = r.Name
+			}
+			return out, nil
+		}
+	}
+	return h
+}
+
 // newBisonetDeviceController : `bisonet up` sans clé (code d'appareil, accord
 // dans la console Bisonet) ; nil sans Bisonet, STS, Redis ou application
 // web « mesh » (frontend.apps) pour la page de validation.
@@ -104,6 +135,34 @@ func addBisonetRoutes(app *App) {
 
 	addBisonetAdminRoutes(grp, g, app.Controllers.BisonetAdmin)
 	addBisonetDeviceRoutes(grp, g, app.Controllers.BisonetDevice)
+	addBisonetPlatformRoutes(g, app.Controllers.BisonetPlatform)
+}
+
+// addBisonetPlatformRoutes : back-office (équipe). La recherche couvre
+// toutes les organisations ; les routes d'une organisation sont inscrites
+// à son journal (Staff), comme tout accès de l'équipe.
+func addBisonetPlatformRoutes(g guards, h *bisonetmod.PlatformController) {
+	if h == nil {
+		return
+	}
+	adm := RootGroup.NewGroup("/admin/bisonet", "Admin — réseau Bisonet des clients (ADR 0021 de Bisonet)").Internal()
+	adm.AddRoute("/public-exposures", http.MethodGet,
+		"Chercher une adresse publique Bisonet dans toutes les organisations (nom complet, adresse https ou début du nom)",
+		g.Perm(iam.BisonetPublicExposuresList, security.PlatformResource), tonic.Handler(h.SearchPublicExposures, http.StatusOK))
+
+	org := RootGroup.NewGroup("/admin/organizations/:id/bisonet", "Admin — réseau Bisonet d'une organisation").Internal()
+	org.AddRoute("/public-exposures/:node/suspension", http.MethodPut,
+		"Suspendre l'adresse publique d'un appareil (abus), avec un motif montré à l'organisation, ou la rétablir",
+		g.Perm(iam.BisonetPublicExposuresSuspend, security.PlatformResource).Staff(security.StaffOrganization("id")),
+		tonic.Handler(h.SuspendPublicExposure, http.StatusOK))
+	org.AddRoute("/plan", http.MethodGet,
+		"Offre Bisonet d'une organisation : débit relayé, adresses publiques",
+		g.Perm(iam.BisonetTenantPlansGet, security.PlatformResource).Staff(security.StaffOrganization("id")),
+		tonic.Handler(h.GetTenantPlan, http.StatusOK))
+	org.AddRoute("/plan", http.MethodPut,
+		"Changer l'offre Bisonet d'une organisation (free, standard, premium), avec ses valeurs de la configuration",
+		g.Perm(iam.BisonetTenantPlansUpdate, security.PlatformResource).Staff(security.StaffOrganization("id")),
+		tonic.Handler(h.SetTenantPlan, http.StatusOK))
 }
 
 // addBisonetDeviceRoutes : connexion d'un appareil par le navigateur. Les

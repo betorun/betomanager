@@ -517,6 +517,15 @@ services:
       KUBEMANAGER_BISONET_ENDPOINT: ${BISONET_ENDPOINT:-}
       KUBEMANAGER_BISONET_CERT_FILE: /etc/betorun/bisonet/bisocloud.crt
       KUBEMANAGER_BISONET_KEY_FILE: /etc/betorun/bisonet/bisocloud.key
+      # Back-office (suspension d'une adresse publique, offre Bisonet) :
+      # certificat de service propre (« bisocloud-ops », pki.platform_services
+      # du control), dans le même dossier, ex. /etc/betorun/bisonet/bisocloud-ops.crt ;
+      # vides : celui de la console.
+      KUBEMANAGER_BISONET_PLATFORM_CERT_FILE: ${BISONET_PLATFORM_CERT_FILE:-}
+      KUBEMANAGER_BISONET_PLATFORM_KEY_FILE: ${BISONET_PLATFORM_KEY_FILE:-}
+      # Offres Bisonet en JSON ({"standard":{"max_public_nodes":1},…}) ;
+      # vide : débit par défaut des relais, aucune adresse publique.
+      KUBEMANAGER_BISONET_PLANS: ${BISONET_PLANS:-}
     # Volumes communs, plus le certificat client Bisonet (api et worker seulement).
     volumes:
       - ${BETORUN_SECRETS_DIR:?}/registry/token.crt:/etc/betorun/registry/token.crt:ro

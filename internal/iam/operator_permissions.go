@@ -41,6 +41,14 @@ const (
 	NetworkPublicPortsList Permission = "network.publicPorts.list"
 	NetworkPublicPortsCut  Permission = "network.publicPorts.cut"
 
+	// bisonet : réseau maillé des clients (ADR 0021 de Bisonet). Voir les
+	// adresses publiques de toutes les organisations, en suspendre une
+	// (abus) ; voir et changer l'offre Bisonet d'une organisation.
+	BisonetPublicExposuresList    Permission = "bisonet.publicExposures.list"
+	BisonetPublicExposuresSuspend Permission = "bisonet.publicExposures.suspend"
+	BisonetTenantPlansGet         Permission = "bisonet.tenantPlans.get"
+	BisonetTenantPlansUpdate      Permission = "bisonet.tenantPlans.update"
+
 	// compute : flotte des VPS de tous les clients.
 	ComputeFleetGet               Permission = "compute.fleet.get"
 	ComputeFleetReconcile         Permission = "compute.fleet.reconcile"
@@ -169,6 +177,11 @@ var operatorCatalog = map[Permission]PermissionInfo{
 	NetworkClusterEgressUpdate: {Title: "Déclarer ou retirer une adresse de sortie d'un cluster", Sensitive: true, Guard: GuardElevation, DataAccess: DataAccessNone},
 	NetworkPublicPortsList:     {Title: "Voir les ports publics de tous les clients et l'occupation de la plage", Guard: GuardNone, DataAccess: DataAccessMetadata},
 	NetworkPublicPortsCut:      {Title: "Couper le port public d'un client (abus, incident)", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+
+	BisonetPublicExposuresList:    {Title: "Chercher les adresses publiques Bisonet de toutes les organisations", Guard: GuardNone, DataAccess: DataAccessMetadata},
+	BisonetPublicExposuresSuspend: {Title: "Suspendre ou rétablir l'adresse publique Bisonet d'un client (abus)", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
+	BisonetTenantPlansGet:         {Title: "Voir l'offre Bisonet d'une organisation", Guard: GuardNone, DataAccess: DataAccessMetadata},
+	BisonetTenantPlansUpdate:      {Title: "Changer l'offre Bisonet d'une organisation (débit relayé, adresses publiques)", Sensitive: true, Guard: GuardNone, DataAccess: DataAccessMetadata},
 
 	ComputeFleetGet:               {Title: "Voir les VPS de tous les clients, le relevé du fournisseur et les limites", Guard: GuardNone, DataAccess: DataAccessMetadata},
 	ComputeFleetReconcile:         {Title: "Lancer un rapprochement avec le fournisseur, relever sa boîte, le tester", Guard: GuardNone, DataAccess: DataAccessNone},
