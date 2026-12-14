@@ -26,6 +26,7 @@ type VirtualService struct {
 	IPv4        string        `json:"ipv4" description:"Adresse IPv4 propre au service"`
 	IPv6        string        `json:"ipv6" description:"Adresse IPv6 propre au service"`
 	DNSName     string        `json:"dns_name" description:"<nom>.svc.<domaine du réseau> ; vide si les noms d'appareils (MagicDNS) sont coupés"`
+	TLSCAPEM    string        `json:"tls_ca_pem" description:"Autorités de certification (PEM) du certificat servi par le service, pour que les clients le vérifient ; vide s'il n'en publie pas"`
 	Hosts       []ServiceHost `json:"hosts"`
 	CreatedAt   *time.Time    `json:"created_at"`
 }
@@ -63,6 +64,9 @@ type ServiceFields struct {
 	Description string   `json:"description" validate:"max=200" description:"Une ligne, 200 caractères au plus"`
 	Ports       []string `json:"ports" validate:"min=1,max=16" description:"1 à 16 ports uniques : « tcp:443 », « udp:53 »"`
 	Reason      string   `json:"reason" validate:"max=500" description:"Motif inscrit au journal"`
+	// TLSCAPEM : autorités du certificat servi (ADR 0020 de Bisonet, lot 3) ;
+	// posées par l'opérateur, vérifiées par Bisonet (1 à 4 certificats).
+	TLSCAPEM string `json:"tls_ca_pem" validate:"max=16384" description:"Autorités de certification (PEM, 1 à 4 certificats, 16 Kio au plus) du certificat servi par le service ; vide à la modification : inchangées"`
 }
 
 // CreateServiceInput : nouveau service.
@@ -137,7 +141,7 @@ func (h *AdminController) CreateService(c *gin.Context, in *CreateServiceInput) 
 	}
 	return runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (*VirtualService, error) {
 		return serviceResult(h.Admin.CreateService(ctx, &bisonetv2.ServiceSpec{TenantId: org, Name: in.Name,
-			Description: in.Description, Ports: in.Ports, Reason: in.Reason}))
+			Description: in.Description, Ports: in.Ports, Reason: in.Reason, TlsCaPem: in.TLSCAPEM}))
 	})
 }
 
@@ -148,7 +152,7 @@ func (h *AdminController) UpdateService(c *gin.Context, in *UpdateServiceInput) 
 	}
 	return runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (*VirtualService, error) {
 		return serviceResult(h.Admin.UpdateService(ctx, &bisonetv2.ServiceSpec{TenantId: org, Name: in.Name,
-			Description: in.Description, Ports: in.Ports, Reason: in.Reason}))
+			Description: in.Description, Ports: in.Ports, Reason: in.Reason, TlsCaPem: in.TLSCAPEM}))
 	})
 }
 
@@ -197,7 +201,7 @@ func serviceOut(s *bisonetv2.VirtualService) VirtualService {
 			Healthy: x.GetHealthy(), HealthDetail: x.GetHealthDetail(), HealthCheckedAt: optTime(x.GetHealthCheckedAt()), Serving: x.GetServing()})
 	}
 	return VirtualService{Name: s.GetName(), Description: s.GetDescription(), Ports: orEmpty(s.GetPorts()),
-		IPv4: s.GetVirtualIpv4(), IPv6: s.GetVirtualIpv6(), DNSName: s.GetDnsName(), Hosts: hosts, CreatedAt: optTime(s.GetCreatedAt())}
+		IPv4: s.GetVirtualIpv4(), IPv6: s.GetVirtualIpv6(), DNSName: s.GetDnsName(), TLSCAPEM: s.GetTlsCaPem(), Hosts: hosts, CreatedAt: optTime(s.GetCreatedAt())}
 }
 
 // approvedBy : « rules » (autoApprovers) ou « user:<id> », comme les routes.

@@ -4186,5 +4186,13 @@
  {
   "fr": "Fermer l'adresse publique d'un appareil (il ne peut plus la rouvrir) ou la réautoriser",
   "en": "Close a device's public address (it can no longer reopen it) or allow it again"
+ },
+ {
+  "fr": "Autorités de certification (PEM) du certificat servi par le service, pour que les clients le vérifient ; vide s'il n'en publie pas",
+  "en": "Certificate authorities (PEM) of the certificate served by the service, so that clients can verify it; empty if it publishes none"
+ },
+ {
+  "fr": "Autorités de certification (PEM, 1 à 4 certificats, 16 Kio au plus) du certificat servi par le service ; vide à la modification : inchangées",
+  "en": "Certificate authorities (PEM, 1 to 4 certificates, 16 KiB at most) of the certificate served by the service; empty on update: unchanged"
  }
 ]

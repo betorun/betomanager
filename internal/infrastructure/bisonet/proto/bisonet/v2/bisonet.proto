@@ -255,6 +255,20 @@ message NetmapUpdate {
   // l'offre et le réglage du control (ADR 0021, lot 5) ; avec
   // self_public_name seulement.
   bool self_public_warning = 18;
+  // Appareil qui sert le proxy de l'API d'un cluster Kubernetes (ADR 0020,
+  // lot 3) : identité de chacun de ses clients (section kubernetes des
+  // règles). Vide : le proxy refuse tout le monde.
+  repeated KubernetesRule kubernetes_rules = 19;
+}
+
+// KubernetesRule : un client du proxy de l'API d'un cluster. sources :
+// ses adresses (/32, /128) ; user : bisonet:user:<uuid> ou
+// bisonet:tag:<nom> ; groups : groupes Kubernetes donnés par les règles.
+message KubernetesRule {
+  string service = 1;
+  repeated string sources = 2;
+  string user = 3;
+  repeated string groups = 4;
 }
 
 // PublicExposureRequest : l'appareil ouvre (enabled) ou ferme son adresse
@@ -335,6 +349,10 @@ message ServiceSpec {
   string description = 3;
   repeated string ports = 4;
   string reason = 5;
+  // tls_ca_pem : autorité (PEM) du certificat que présente le service
+  // (proxy de l'API Kubernetes, ADR 0020 lot 3), pour que la console la
+  // donne aux clients ; vide au changement : inchangée.
+  string tls_ca_pem = 6;
 }
 
 // ServiceRef : un service, par son nom.
@@ -365,6 +383,8 @@ message VirtualService {
   string dns_name = 7;
   repeated ServiceHost hosts = 8;
   google.protobuf.Timestamp created_at = 9;
+  // tls_ca_pem : voir ServiceSpec ; vide : aucune.
+  string tls_ca_pem = 10;
 }
 
 // ServiceHost : machine qui propose le service. advertised : elle

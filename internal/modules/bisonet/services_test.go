@@ -112,3 +112,25 @@ func TestServices(t *testing.T) {
 	_, err = h.CreateService(ctx(person(uuid.New())), &CreateServiceInput{OrganizationPath: op, Name: "x"})
 	require.True(t, betoerrors.Is(err, betoerrors.CodeUnprocessable), "%v", err)
 }
+
+// Autorités du certificat servi (ADR 0020 de Bisonet, lot 3 : proxy de
+// l'API Kubernetes) : relayées à la création, à la modification et en
+// lecture.
+func TestServicesTLSCA(t *testing.T) {
+	adm := &fakeServiceAdmin{}
+	h := &AdminController{Admin: adm, IAM: &fakeIAM{grant: true}}
+	org := uuid.NewString()
+	pem := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+	fields := ServiceFields{Ports: []string{"tcp:443"}, TLSCAPEM: pem}
+
+	_, err := h.CreateService(ctx(person(uuid.New())), &CreateServiceInput{OrganizationPath: OrganizationPath{org}, Name: "k8s-prod", ServiceFields: fields})
+	require.NoError(t, err)
+	assert.Equal(t, pem, adm.spec.GetTlsCaPem())
+
+	_, err = h.UpdateService(ctx(person(uuid.New())), &UpdateServiceInput{ServicePath: ServicePath{OrganizationPath{org}, "k8s-prod"}, ServiceFields: fields})
+	require.NoError(t, err)
+	assert.Equal(t, pem, adm.spec.GetTlsCaPem())
+
+	out := serviceOut(&bisonetv2.VirtualService{Name: "k8s-prod", TlsCaPem: pem})
+	assert.Equal(t, pem, out.TLSCAPEM)
+}

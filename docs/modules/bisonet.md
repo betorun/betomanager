@@ -155,6 +155,13 @@ navigateur vers le control.
   `bisonet-operator: <cluster>/<espace>/<service>`. Le control le borne à ce
   qu'il a créé. Tout le reste (règles, DNS, journal, étiquettes, retrait
   d'une machine d'un service…) reste aux personnes : 403.
+  Sortie (lot 2) : rien de neuf côté API. Proxy de l'API Kubernetes (lot 3,
+  description `bisonet-operator: <cluster>/kubernetes-api`, service
+  `k8s-<cluster>`) : les services portent `tls_ca_pem` (autorités PEM du
+  certificat servi, 1 à 4, 16 Kio au plus ; vide à la modification :
+  inchangées), en entrée de la création et de la modification et en
+  sortie ; la console Bisonet en fait le kubeconfig. La section
+  `kubernetes` des règles passe telle quelle (validée par Bisonet).
 - Appel limité à 15 s ; connexion paresseuse (un control absent au démarrage
   ne bloque pas l'API).
 
