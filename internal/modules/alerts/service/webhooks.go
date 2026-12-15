@@ -45,7 +45,7 @@ const MaxWebhooks = 5
 // Erreurs des webhooks.
 var (
 	ErrWebhookURL      = errors.New("the webhook address must be a public https:// URL")
-	ErrWebhookKind     = errors.New("webhook type must be slack, telegram, discord, mattermost, email or json")
+	ErrWebhookKind     = errors.New("webhook type must be slack, telegram, whatsapp, discord, mattermost, email or json")
 	ErrWebhookDiscord  = errors.New("a Discord webhook address starts with https://discord.com/api/webhooks/")
 	ErrWebhookMatter   = errors.New("a Mattermost webhook address looks like https://<server>/hooks/<id>")
 	ErrWebhookName     = errors.New("webhook name must be 1 to 60 characters")
@@ -93,13 +93,20 @@ func (webhookRow) TableName() string { return "alert_webhooks" }
 // CreateWebhookRequest : nouveau webhook.
 type CreateWebhookRequest struct {
 	Name string `json:"name" binding:"required" description:"Nom affiché (1 à 60 caractères)"`
-	Kind string `json:"kind" binding:"required" description:"slack, telegram, discord, mattermost, email ou json"`
+	Kind string `json:"kind" binding:"required" description:"slack, telegram, whatsapp, discord, mattermost, email ou json"`
 	URL  string `json:"url" description:"Slack, Discord, Mattermost ou json : adresse https:// publique (webhook entrant, ou votre service)"`
 	// Telegram : jeton du bot (@BotFather) et discussion (id ou @canal).
 	BotToken string `json:"bot_token" description:"Telegram : jeton du bot, jamais renvoyé"`
 	ChatID   string `json:"chat_id" description:"Telegram : discussion (identifiant, ou @nom d'un canal public)"`
 	// E-mail : adresse à confirmer.
 	Email string `json:"email" description:"E-mail : adresse qui recevra les alertes après confirmation"`
+	// WhatsApp : compte WhatsApp Business du client (whatsapp.go).
+	PhoneNumberID string `json:"phone_number_id" description:"WhatsApp : identifiant du numéro de l'entreprise (Phone number ID chez Meta)"`
+	AccessToken   string `json:"access_token" description:"WhatsApp : jeton d'accès (jeton d'utilisateur système conseillé), jamais renvoyé"`
+	To            string `json:"to" description:"WhatsApp : numéro qui reçoit les alertes, avec l'indicatif (ex. +237612345678)"`
+	Template      string `json:"template" description:"WhatsApp : nom d'un modèle de message approuvé"`
+	Language      string `json:"language" description:"WhatsApp : langue du modèle (ex. fr, en_US) ; vide : celle de la console"`
+	Variables     int    `json:"variables" description:"WhatsApp : variables du corps du modèle : 0 ; 1 (titre, texte et lien) ; 2 (titre, puis texte et lien) ; 3 (titre, texte, lien)"`
 }
 
 // CreatedWebhook : le secret de signature (sorte json) n'est montré qu'ici.
@@ -227,7 +234,7 @@ func (s *WebhookService) create(ctx context.Context, sc scope, by string, in Cre
 		return nil, ErrWebhookName
 	}
 	switch in.Kind {
-	case WebhookSlack, WebhookJSON, WebhookTelegram, WebhookDiscord, WebhookMattermost:
+	case WebhookSlack, WebhookJSON, WebhookTelegram, WebhookWhatsApp, WebhookDiscord, WebhookMattermost:
 	case WebhookEmail:
 		// Les propriétaires et éditeurs d'une organisation reçoivent déjà
 		// les alertes par e-mail ; une adresse en plus : seulement pour un
@@ -238,9 +245,20 @@ func (s *WebhookService) create(ctx context.Context, sc scope, by string, in Cre
 	default:
 		return nil, ErrWebhookKind
 	}
+	locale := "fr"
+	if i18n.From(ctx) == i18n.EN {
+		locale = "en"
+	}
 	// Adresse à chiffrer et libellé affiché.
-	var target, urlHint string
-	if in.Kind == WebhookEmail {
+	var target, urlHint, waToken string
+	switch in.Kind {
+	case WebhookWhatsApp:
+		t, h, tok, err := s.whatsAppTarget(ctx, in, locale)
+		if err != nil {
+			return nil, err
+		}
+		target, urlHint, waToken = t, h, tok
+	case WebhookEmail:
 		if !s.emailReady() {
 			return nil, ErrEmailUnavailable
 		}
@@ -249,14 +267,14 @@ func (s *WebhookService) create(ctx context.Context, sc scope, by string, in Cre
 			return nil, err
 		}
 		target, urlHint = "mailto:"+addr, maskEmail(addr)
-	} else if in.Kind == WebhookTelegram {
+	case WebhookTelegram:
 		// Adresse construite ici (API de Telegram) ; jeton et discussion vérifiés.
 		t, h, err := s.telegramTarget(ctx, in.BotToken, in.ChatID)
 		if err != nil {
 			return nil, err
 		}
 		target, urlHint = t, h
-	} else {
+	default:
 		u, err := validateWebhookURL(in.URL)
 		if err != nil {
 			return nil, err
@@ -272,10 +290,6 @@ func (s *WebhookService) create(ctx context.Context, sc scope, by string, in Cre
 	}
 	if count >= MaxWebhooks {
 		return nil, ErrWebhookLimit
-	}
-	locale := "fr"
-	if i18n.From(ctx) == i18n.EN {
-		locale = "en"
 	}
 	row := webhookRow{Webhook: Webhook{ID: uuid.New(), Name: name, Kind: in.Kind, URLHint: urlHint,
 		Locale: locale, CreatedAt: s.now()}, CreatedBy: by}
@@ -297,6 +311,11 @@ func (s *WebhookService) create(ctx context.Context, sc scope, by string, in Cre
 		return nil, err
 	}
 	out := &CreatedWebhook{Webhook: row.Webhook}
+	if in.Kind == WebhookWhatsApp {
+		if row.SecretSealed, err = s.Sealer.Seal([]byte(waToken), sealContext(row.ID, "secret")); err != nil {
+			return nil, err
+		}
+	}
 	if in.Kind == WebhookJSON {
 		b := make([]byte, 32)
 		if _, err := rand.Read(b); err != nil {
@@ -424,6 +443,9 @@ func (s *WebhookService) deliver(ctx context.Context, row webhookRow, ev Webhook
 func (s *WebhookService) post(ctx context.Context, row webhookRow, ev WebhookEvent) string {
 	if row.Kind == WebhookEmail {
 		return s.sendEmailAlert(ctx, row, ev)
+	}
+	if row.Kind == WebhookWhatsApp {
+		return s.postWhatsApp(ctx, row, ev)
 	}
 	rawURL, err := s.Sealer.Open(row.URLSealed, sealContext(row.ID, "url"))
 	if err != nil {

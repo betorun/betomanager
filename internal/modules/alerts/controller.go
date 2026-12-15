@@ -121,11 +121,13 @@ func webhookError(err error) error {
 	switch {
 	case errors.Is(err, service.ErrWebhookURL), errors.Is(err, service.ErrWebhookKind), errors.Is(err, service.ErrWebhookName),
 		errors.Is(err, service.ErrWebhookDiscord), errors.Is(err, service.ErrWebhookMatter), errors.Is(err, service.ErrWebhookEvents),
-		errors.Is(err, service.ErrTelegramToken), errors.Is(err, service.ErrTelegramChat), errors.Is(err, service.ErrTelegramHooked):
+		errors.Is(err, service.ErrTelegramToken), errors.Is(err, service.ErrTelegramChat), errors.Is(err, service.ErrTelegramHooked),
+		errors.Is(err, service.ErrWhatsAppPhone), errors.Is(err, service.ErrWhatsAppToken), errors.Is(err, service.ErrWhatsAppTo),
+		errors.Is(err, service.ErrWhatsAppTemplate), errors.Is(err, service.ErrWhatsAppVars):
 		return betoerrors.New(betoerrors.CodeInvalidInput, err.Error())
 	case errors.Is(err, service.ErrEmailAddress), errors.Is(err, service.ErrEmailLink):
 		return betoerrors.New(betoerrors.CodeInvalidInput, err.Error())
-	case errors.Is(err, service.ErrTelegramFailure), errors.Is(err, service.ErrEmailUnavailable):
+	case errors.Is(err, service.ErrTelegramFailure), errors.Is(err, service.ErrWhatsAppFailure), errors.Is(err, service.ErrEmailUnavailable):
 		return betoerrors.New(betoerrors.CodeServiceUnavailable, err.Error())
 	case errors.Is(err, service.ErrWebhookLimit):
 		return betoerrors.New(betoerrors.CodeUnprocessable, err.Error())
