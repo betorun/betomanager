@@ -56,6 +56,9 @@ type ErrorBody struct {
 	// Reason : code machine stable (jamais traduit) quand deux refus
 	// partagent le même code ; le client compare celui-ci, jamais message.
 	Reason string `json:"reason,omitempty"`
+	// Issues : causes détaillées d'un refus (apierr.WithIssues), par exemple
+	// les erreurs situées des règles d'accès Bisonet.
+	Issues any `json:"issues,omitempty" description:"Causes détaillées du refus (par exemple ligne et colonne des erreurs des règles d'accès)"`
 }
 
 type sentinelMapping struct {
@@ -585,6 +588,7 @@ func classifyError(err error) (int, ErrorBody) {
 		status, _ := betoerrors.ToHTTPError(typed)
 		b := body(typed.Code, typed.Message)
 		b.Reason = apierr.Reason(err)
+		b.Issues = apierr.Issues(err)
 		return status, b
 	}
 	for _, m := range sentinelErrors {

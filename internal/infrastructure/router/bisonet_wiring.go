@@ -360,6 +360,26 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdatePolicy, http.StatusOK))
 	grp.AddRoute("/acl/validate", http.MethodPost, "Vérifier des règles d'accès sans les enregistrer",
 		g.PersonPerm(iam.BisonetPolicyGet, org), tonic.Handler(h.ValidatePolicy, http.StatusOK))
+	// Historique, retour arrière, test et aperçu (ADR 0030 de Bisonet). Un
+	// brouillon (« policy ») n'est envoyé que par la personne.
+	grp.AddRoute("/acl/versions", http.MethodGet, "Historique des règles d'accès : versions, auteur et date, sans les textes",
+		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.ListPolicyVersions, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "list_bisonet_acl_versions"})
+	grp.AddRoute("/acl/versions/:version", http.MethodGet, "Texte d'une version des règles d'accès",
+		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.GetPolicyVersion, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "get_bisonet_acl_version"})
+	grp.AddRoute("/acl/rollback", http.MethodPost, "Remettre en vigueur une ancienne version des règles d'accès (refus si elles ont changé entre-temps)",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.RollbackPolicy, http.StatusOK))
+	grp.AddRoute("/acl/evaluate", http.MethodGet, "Tester si une personne, une étiquette ou un appareil peut joindre une destination (règles en vigueur)",
+		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.EvaluateCurrent, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "check_bisonet_access"})
+	grp.AddRoute("/acl/evaluate", http.MethodPost, "Tester si une personne, une étiquette ou un appareil peut joindre une destination, sur les règles en vigueur ou un brouillon",
+		g.PersonPerm(iam.BisonetPolicyGet, org), tonic.Handler(h.EvaluateAccess, http.StatusOK))
+	grp.AddRoute("/acl/preview", http.MethodGet, "Aperçu : ce qu'une personne, une étiquette ou un projet peut joindre, et qui peut le joindre (règles en vigueur)",
+		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.PreviewCurrent, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "preview_bisonet_access"})
+	grp.AddRoute("/acl/preview", http.MethodPost, "Aperçu de ce qu'un sujet peut joindre, sur les règles en vigueur ou un brouillon",
+		g.PersonPerm(iam.BisonetPolicyGet, org), tonic.Handler(h.PreviewAccess, http.StatusOK))
 
 	grp.AddRoute("/dns", http.MethodGet, "Réglages DNS du réseau Bisonet : noms des appareils, serveurs, enregistrements",
 		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.GetDNS, http.StatusOK)).

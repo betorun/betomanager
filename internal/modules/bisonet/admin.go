@@ -672,9 +672,146 @@ type ValidateInput struct {
 
 // Validation : résultat de la vérification.
 type Validation struct {
-	Valid    bool     `json:"valid"`
-	Errors   []string `json:"errors"`
-	Warnings []string `json:"warnings"`
+	Valid    bool          `json:"valid"`
+	Errors   []string      `json:"errors"`
+	Warnings []string      `json:"warnings"`
+	Issues   []PolicyIssue `json:"issues" description:"Erreurs puis avertissements, situés dans le texte"`
+}
+
+// PolicyIssue : une erreur ou un avertissement des règles, situé dans le
+// texte (ADR 0030 de Bisonet). Rendu aussi dans le champ « issues » des
+// refus d'enregistrement, de retour arrière, de test et d'aperçu.
+type PolicyIssue struct {
+	Severity string `json:"severity" enum:"error,warning"`
+	Message  string `json:"message"`
+	Line     int32  `json:"line" description:"Ligne, à partir de 1 ; 0 : non située"`
+	Column   int32  `json:"column" description:"Colonne en caractères, à partir de 1 ; 0 : non située"`
+	Path     string `json:"path" description:"Élément en cause, par exemple rules[2].dst[0] ; vide si inconnu"`
+}
+
+func issuesOut(in []*bisonetv2.PolicyIssue) []PolicyIssue {
+	out := make([]PolicyIssue, len(in))
+	for i, x := range in {
+		out[i] = PolicyIssue{Severity: x.GetSeverity(), Message: x.GetMessage(), Line: x.GetLine(), Column: x.GetColumn(), Path: x.GetPath()}
+	}
+	return out
+}
+
+// PolicyVersion : une version enregistrée des règles, sans son texte.
+type PolicyVersion struct {
+	Version       uint64     `json:"version"`
+	CreatedAt     *time.Time `json:"created_at"`
+	CreatedBy     string     `json:"created_by" description:"Auteur : user:<id> d'une personne, sinon le service"`
+	Reason        string     `json:"reason" description:"Raison donnée (retour arrière)"`
+	SourceVersion uint64     `json:"source_version" description:"Version recopiée par un retour arrière ; 0 sinon"`
+	RuleCount     int32      `json:"rule_count" description:"Nombre de règles d'accès réseau"`
+	SizeBytes     int32      `json:"size_bytes"`
+	Current       bool       `json:"current" description:"Version en vigueur"`
+}
+
+// PolicyVersions : une page de l'historique.
+type PolicyVersions struct {
+	Versions      []PolicyVersion `json:"versions" description:"De la plus récente à la plus ancienne"`
+	NextPageToken string          `json:"next_page_token" description:"Jeton de la page suivante ; vide à la fin"`
+}
+
+// PolicyVersionsInput : page demandée.
+type PolicyVersionsInput struct {
+	OrganizationPath
+	PageSize  int32  `query:"page_size" description:"Versions par page (20 par défaut, 100 au plus)"`
+	PageToken string `query:"page_token" description:"Jeton de la page suivante"`
+}
+
+// PolicyVersionPath : une version.
+type PolicyVersionPath struct {
+	OrganizationPath
+	Version uint64 `path:"version" description:"Numéro de version"`
+}
+
+// RollbackInput : retour à une version.
+type RollbackInput struct {
+	OrganizationPath
+	Version         uint64 `json:"version" validate:"required" description:"Version à remettre en vigueur (recopiée dans une nouvelle version)"`
+	ExpectedVersion uint64 `json:"expected_version" validate:"required" description:"Version en vigueur lue par l'écran : refus si elle a changé depuis"`
+	Reason          string `json:"reason" validate:"max=500" description:"Raison, visible dans l'historique"`
+}
+
+// EvaluateInput : « src peut-il joindre dst ? ».
+type EvaluateInput struct {
+	OrganizationPath
+	Src      string `json:"src" validate:"required,max=128" description:"Source : user:<id>, group:<nom>, tag:<nom>, project:<id>, ou identifiant d'appareil"`
+	Dst      string `json:"dst" validate:"required,max=128" description:"Destination : tag:<nom>, user:<id>, project:<id>, app:<nom>, identifiant ou adresse d'appareil"`
+	Protocol string `json:"protocol" enum:"tcp,udp,icmp," description:"tcp (par défaut), udp ou icmp"`
+	Port     int32  `json:"port" validate:"min=0,max=65535" description:"Port (sans objet pour icmp)"`
+	Policy   string `json:"policy" validate:"max=1048576" description:"Brouillon des règles ; absent : règles en vigueur"`
+}
+
+// EvaluateQuery : même question, en GET, sur les règles en vigueur.
+type EvaluateQuery struct {
+	OrganizationPath
+	Src      string `query:"src" validate:"required,max=128" description:"Source : user:<id>, group:<nom>, tag:<nom>, project:<id>, ou identifiant d'appareil"`
+	Dst      string `query:"dst" validate:"required,max=128" description:"Destination : tag:<nom>, user:<id>, project:<id>, app:<nom>, identifiant ou adresse d'appareil"`
+	Protocol string `query:"protocol" enum:"tcp,udp,icmp," description:"tcp (par défaut), udp ou icmp"`
+	Port     int32  `query:"port" validate:"min=0,max=65535" description:"Port (sans objet pour icmp)"`
+}
+
+// EvaluateCurrent : GET de EvaluateAccess, sans brouillon.
+func (h *AdminController) EvaluateCurrent(c *gin.Context, in *EvaluateQuery) (*AccessDecision, error) {
+	return h.EvaluateAccess(c, &EvaluateInput{OrganizationPath: in.OrganizationPath, Src: in.Src, Dst: in.Dst, Protocol: in.Protocol, Port: in.Port})
+}
+
+// AccessDecision : réponse à une question d'accès.
+type AccessDecision struct {
+	Allowed       bool   `json:"allowed"`
+	RuleID        string `json:"rule_id" description:"Règle qui autorise ; vide si refusé"`
+	Reason        string `json:"reason" enum:"matched_rule,no_rule,source_not_found,target_not_found"`
+	PolicyVersion uint64 `json:"policy_version" description:"Version évaluée ; 0 pour un brouillon"`
+}
+
+// PreviewInput : aperçu de ce qu'un sujet peut joindre.
+type PreviewInput struct {
+	OrganizationPath
+	Subject string `json:"subject" validate:"required,max=128" description:"user:<id>, tag:<nom> ou project:<id>"`
+	Policy  string `json:"policy" validate:"max=1048576" description:"Brouillon des règles ; absent : règles en vigueur"`
+}
+
+// PreviewQuery : aperçu en GET, sur les règles en vigueur.
+type PreviewQuery struct {
+	OrganizationPath
+	Subject string `query:"subject" validate:"required,max=128" description:"user:<id>, tag:<nom> ou project:<id>"`
+}
+
+// PreviewCurrent : GET de PreviewAccess, sans brouillon.
+func (h *AdminController) PreviewCurrent(c *gin.Context, in *PreviewQuery) (*Preview, error) {
+	return h.PreviewAccess(c, &PreviewInput{OrganizationPath: in.OrganizationPath, Subject: in.Subject})
+}
+
+// Preview : ce que le sujet peut joindre et qui peut le joindre. Ce que les
+// règles permettent, pas ce qui est joignable (appareil hors ligne, port
+// fermé non vus).
+type Preview struct {
+	Subject       string         `json:"subject"`
+	Outbound      []PreviewEntry `json:"outbound" description:"Ce que le sujet peut joindre"`
+	Inbound       []PreviewEntry `json:"inbound" description:"Qui peut joindre le sujet"`
+	PolicyVersion uint64         `json:"policy_version" description:"0 pour un brouillon"`
+}
+
+// PreviewEntry : une règle qui s'applique au sujet.
+type PreviewEntry struct {
+	RuleID       string          `json:"rule_id"`
+	RuleName     string          `json:"rule_name"`
+	Selectors    []string        `json:"selectors" description:"L'autre côté de la règle, tel qu'écrit"`
+	Protocol     string          `json:"protocol" description:"Vide : tous"`
+	Ports        []string        `json:"ports" description:"Vide : tous"`
+	Devices      []PreviewDevice `json:"devices" description:"Appareils approuvés désignés aujourd'hui (50 au plus)"`
+	DevicesTotal int32           `json:"devices_total"`
+}
+
+// PreviewDevice : un appareil désigné par une règle.
+type PreviewDevice struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Addresses []string `json:"addresses"`
 }
 
 // GetPolicy : règles d'accès en vigueur.
@@ -698,15 +835,143 @@ func (h *AdminController) ValidatePolicy(c *gin.Context, in *ValidateInput) (*Va
 		if err != nil {
 			return nil, err
 		}
-		return &Validation{Valid: r.GetValid(), Errors: orEmpty(r.GetErrors()), Warnings: orEmpty(r.GetWarnings())}, nil
+		return &Validation{Valid: r.GetValid(), Errors: orEmpty(r.GetErrors()), Warnings: orEmpty(r.GetWarnings()),
+			Issues: issuesOut(r.GetIssues())}, nil
 	})
+}
+
+// ListPolicyVersions : historique des règles, sans les textes.
+func (h *AdminController) ListPolicyVersions(c *gin.Context, in *PolicyVersionsInput) (*PolicyVersions, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*PolicyVersions, error) {
+		r, err := h.Policy.ListPolicyVersions(ctx, &bisonetv2.ListPolicyVersionsRequest{TenantId: org, PageSize: in.PageSize, PageToken: in.PageToken})
+		if err != nil {
+			return nil, err
+		}
+		out := &PolicyVersions{Versions: []PolicyVersion{}, NextPageToken: r.GetNextPageToken()}
+		for _, v := range r.GetVersions() {
+			out.Versions = append(out.Versions, PolicyVersion{
+				Version: v.GetVersion(), CreatedAt: optTime(v.GetCreatedAt()), CreatedBy: author(v.GetCreatedBy()),
+				Reason: v.GetReason(), SourceVersion: v.GetSourceVersion(), RuleCount: v.GetRuleCount(),
+				SizeBytes: v.GetSizeBytes(), Current: v.GetCurrent(),
+			})
+		}
+		return out, nil
+	})
+}
+
+// GetPolicyVersion : texte d'une ancienne version.
+func (h *AdminController) GetPolicyVersion(c *gin.Context, in *PolicyVersionPath) (*Policy, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Policy, error) {
+		return policyResult(h.Policy.GetPolicyVersion(ctx, &bisonetv2.GetPolicyVersionRequest{TenantId: org, Version: in.Version}))
+	})
+}
+
+// RollbackPolicy : remettre une ancienne version en vigueur (recopiée dans
+// une nouvelle version, revalidée contre les appareils d'aujourd'hui).
+func (h *AdminController) RollbackPolicy(c *gin.Context, in *RollbackInput) (*Policy, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Policy, error) {
+		return policyResult(h.Policy.RollbackPolicy(ctx, &bisonetv2.PolicyRollbackRequest{TenantId: org,
+			TargetVersion: in.Version, ExpectedVersion: in.ExpectedVersion, Reason: in.Reason}))
+	})
+}
+
+// EvaluateAccess : « src peut-il joindre dst ? », sur les règles en vigueur
+// ou sur un brouillon.
+func (h *AdminController) EvaluateAccess(c *gin.Context, in *EvaluateInput) (*AccessDecision, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*AccessDecision, error) {
+		q := accessQuestion(org, in)
+		var d *bisonetv2.AccessDecision
+		if in.Policy != "" {
+			r, err := h.Policy.SimulatePolicy(ctx, &bisonetv2.PolicySimulationRequest{TenantId: org,
+				CandidatePolicy: &bisonetv2.ACLPolicy{TenantId: org, PolicyJson: in.Policy}, TestCases: []*bisonetv2.AccessDecisionRequest{q}})
+			if err != nil {
+				return nil, err
+			}
+			if len(r.GetResults()) != 1 {
+				return nil, betoerrors.New(betoerrors.CodeInternal, "Bisonet request failed")
+			}
+			d = r.GetResults()[0]
+		} else {
+			var err error
+			if d, err = h.Policy.EvaluateAccess(ctx, q); err != nil {
+				return nil, err
+			}
+		}
+		return &AccessDecision{Allowed: d.GetAction() == bisonetv2.PolicyAction_POLICY_ACTION_ALLOW, RuleID: d.GetMatchedRuleId(),
+			Reason: d.GetReasonCode(), PolicyVersion: d.GetPolicyVersion()}, nil
+	})
+}
+
+// accessQuestion : un sélecteur (avec « : ») ou un appareil, de chaque côté.
+func accessQuestion(org string, in *EvaluateInput) *bisonetv2.AccessDecisionRequest {
+	q := &bisonetv2.AccessDecisionRequest{TenantId: org, Protocol: in.Protocol, Port: in.Port}
+	if isSelector(in.Src) {
+		q.SourceSelector = in.Src
+	} else {
+		q.SourceNodeId = in.Src
+	}
+	if isSelector(in.Dst) {
+		q.DestinationSelector = in.Dst
+	} else {
+		q.DestinationTarget = in.Dst
+	}
+	return q
+}
+
+// isSelector : user:, group:, tag:, project: ou app: (une adresse IPv6 a
+// aussi des « : », d'où les préfixes).
+func isSelector(s string) bool {
+	for _, p := range []string{"user:", "group:", "tag:", "project:", "app:"} {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// PreviewAccess : ce qu'un sujet peut joindre et qui peut le joindre.
+func (h *AdminController) PreviewAccess(c *gin.Context, in *PreviewInput) (*Preview, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Preview, error) {
+		req := &bisonetv2.PreviewAccessRequest{TenantId: org, Subject: in.Subject}
+		if in.Policy != "" {
+			req.CandidatePolicy = &bisonetv2.ACLPolicy{TenantId: org, PolicyJson: in.Policy}
+		}
+		r, err := h.Policy.PreviewAccess(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		return &Preview{Subject: r.GetSubject(), Outbound: previewOut(r.GetOutbound()), Inbound: previewOut(r.GetInbound()),
+			PolicyVersion: r.GetPolicyVersion()}, nil
+	})
+}
+
+func previewOut(in []*bisonetv2.PreviewEntry) []PreviewEntry {
+	out := make([]PreviewEntry, 0, len(in))
+	for _, e := range in {
+		p := PreviewEntry{RuleID: e.GetRuleId(), RuleName: e.GetRuleName(), Selectors: orEmpty(e.GetSelectors()),
+			Protocol: e.GetProtocol(), Ports: orEmpty(e.GetPorts()), Devices: []PreviewDevice{}, DevicesTotal: e.GetDevicesTotal()}
+		for _, d := range e.GetDevices() {
+			p.Devices = append(p.Devices, PreviewDevice{ID: d.GetNodeId(), Name: d.GetName(), Addresses: orEmpty(d.GetAddresses())})
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// author : « user:<id> via <service> » → « user:<id> » ; le service ne
+// regarde pas la console.
+func author(by string) string {
+	if strings.HasPrefix(by, "user:") {
+		by, _, _ = strings.Cut(by, " ")
+	}
+	return by
 }
 
 func policyResult(p *bisonetv2.ACLPolicy, err error) (*Policy, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Policy{Version: p.GetVersion(), Policy: p.GetPolicyJson(), UpdatedBy: p.GetUpdatedBy(), UpdatedAt: optTime(p.GetUpdatedAt())}, nil
+	return &Policy{Version: p.GetVersion(), Policy: p.GetPolicyJson(), UpdatedBy: author(p.GetUpdatedBy()), UpdatedAt: optTime(p.GetUpdatedAt())}, nil
 }
 
 // ── DNS ──────────────────────────────────────────────────────────────────

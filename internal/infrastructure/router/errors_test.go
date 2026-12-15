@@ -1,15 +1,18 @@
 package router
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	betoerrors "github.com/thekrauss/beto-shared/pkg/errors"
 	"gorm.io/gorm"
 
+	"github.com/thekrauss/kubemanager/internal/core/apierr"
 	"github.com/thekrauss/kubemanager/internal/modules/assistance"
 	authSvc "github.com/thekrauss/kubemanager/internal/modules/auth/service"
 	billingDomain "github.com/thekrauss/kubemanager/internal/modules/billing/domain"
@@ -60,5 +63,21 @@ func TestClassifyError_Reason(t *testing.T) {
 	}
 	if _, plain := classifyError(betoerrors.New(betoerrors.CodeConflict, "x")); plain.Reason != "" {
 		t.Fatalf("raison inventée : %+v", plain)
+	}
+}
+
+func TestClassifyError_Issues(t *testing.T) {
+	issues := []map[string]any{{"line": 4, "path": "rules[0].dst[0]"}}
+	err := apierr.WithIssues(betoerrors.New(betoerrors.CodeInvalidInput, "Règles d'accès refusées"), issues)
+	status, body := classifyError(fmt.Errorf("update: %w", err))
+	if status != http.StatusBadRequest || body.Code != betoerrors.CodeInvalidInput || body.Issues == nil {
+		t.Fatalf("%d %+v", status, body)
+	}
+	raw, _ := json.Marshal(body)
+	if !strings.Contains(string(raw), `"issues":[{"line":4,"path":"rules[0].dst[0]"}]`) {
+		t.Fatalf("issues absentes du corps : %s", raw)
+	}
+	if raw, _ := json.Marshal(func() ErrorBody { _, b := classifyError(betoerrors.New(betoerrors.CodeInvalidInput, "x")); return b }()); strings.Contains(string(raw), "issues") {
+		t.Fatalf("issues sans cause : %s", raw)
 	}
 }

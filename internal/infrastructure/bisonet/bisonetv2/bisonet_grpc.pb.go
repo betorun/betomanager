@@ -3323,11 +3323,14 @@ var TenantSharingService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	PolicyEngineService_EvaluateAccess_FullMethodName = "/bisonet.v2.PolicyEngineService/EvaluateAccess"
-	PolicyEngineService_ValidatePolicy_FullMethodName = "/bisonet.v2.PolicyEngineService/ValidatePolicy"
-	PolicyEngineService_CompilePolicy_FullMethodName  = "/bisonet.v2.PolicyEngineService/CompilePolicy"
-	PolicyEngineService_SimulatePolicy_FullMethodName = "/bisonet.v2.PolicyEngineService/SimulatePolicy"
-	PolicyEngineService_RollbackPolicy_FullMethodName = "/bisonet.v2.PolicyEngineService/RollbackPolicy"
+	PolicyEngineService_EvaluateAccess_FullMethodName     = "/bisonet.v2.PolicyEngineService/EvaluateAccess"
+	PolicyEngineService_ValidatePolicy_FullMethodName     = "/bisonet.v2.PolicyEngineService/ValidatePolicy"
+	PolicyEngineService_CompilePolicy_FullMethodName      = "/bisonet.v2.PolicyEngineService/CompilePolicy"
+	PolicyEngineService_SimulatePolicy_FullMethodName     = "/bisonet.v2.PolicyEngineService/SimulatePolicy"
+	PolicyEngineService_RollbackPolicy_FullMethodName     = "/bisonet.v2.PolicyEngineService/RollbackPolicy"
+	PolicyEngineService_ListPolicyVersions_FullMethodName = "/bisonet.v2.PolicyEngineService/ListPolicyVersions"
+	PolicyEngineService_GetPolicyVersion_FullMethodName   = "/bisonet.v2.PolicyEngineService/GetPolicyVersion"
+	PolicyEngineService_PreviewAccess_FullMethodName      = "/bisonet.v2.PolicyEngineService/PreviewAccess"
 )
 
 // PolicyEngineServiceClient is the client API for PolicyEngineService service.
@@ -3341,6 +3344,15 @@ type PolicyEngineServiceClient interface {
 	// V2
 	SimulatePolicy(ctx context.Context, in *PolicySimulationRequest, opts ...grpc.CallOption) (*PolicySimulationResult, error)
 	RollbackPolicy(ctx context.Context, in *PolicyRollbackRequest, opts ...grpc.CallOption) (*ACLPolicy, error)
+	// Historique des règles (ADR 0030) : versions de la plus récente à la
+	// plus ancienne, sans leur texte ; GetPolicyVersion en lit une.
+	ListPolicyVersions(ctx context.Context, in *ListPolicyVersionsRequest, opts ...grpc.CallOption) (*ListPolicyVersionsResponse, error)
+	GetPolicyVersion(ctx context.Context, in *GetPolicyVersionRequest, opts ...grpc.CallOption) (*ACLPolicy, error)
+	// PreviewAccess : ce qu'une personne, une étiquette ou un projet peut
+	// joindre, et qui peut le joindre, sur la politique en vigueur ou une
+	// candidate (ADR 0030 § 4). Ce que la politique permet, pas ce qui est
+	// joignable.
+	PreviewAccess(ctx context.Context, in *PreviewAccessRequest, opts ...grpc.CallOption) (*PreviewAccessResponse, error)
 }
 
 type policyEngineServiceClient struct {
@@ -3401,6 +3413,36 @@ func (c *policyEngineServiceClient) RollbackPolicy(ctx context.Context, in *Poli
 	return out, nil
 }
 
+func (c *policyEngineServiceClient) ListPolicyVersions(ctx context.Context, in *ListPolicyVersionsRequest, opts ...grpc.CallOption) (*ListPolicyVersionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPolicyVersionsResponse)
+	err := c.cc.Invoke(ctx, PolicyEngineService_ListPolicyVersions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *policyEngineServiceClient) GetPolicyVersion(ctx context.Context, in *GetPolicyVersionRequest, opts ...grpc.CallOption) (*ACLPolicy, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ACLPolicy)
+	err := c.cc.Invoke(ctx, PolicyEngineService_GetPolicyVersion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *policyEngineServiceClient) PreviewAccess(ctx context.Context, in *PreviewAccessRequest, opts ...grpc.CallOption) (*PreviewAccessResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PreviewAccessResponse)
+	err := c.cc.Invoke(ctx, PolicyEngineService_PreviewAccess_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PolicyEngineServiceServer is the server API for PolicyEngineService service.
 // All implementations must embed UnimplementedPolicyEngineServiceServer
 // for forward compatibility.
@@ -3412,6 +3454,15 @@ type PolicyEngineServiceServer interface {
 	// V2
 	SimulatePolicy(context.Context, *PolicySimulationRequest) (*PolicySimulationResult, error)
 	RollbackPolicy(context.Context, *PolicyRollbackRequest) (*ACLPolicy, error)
+	// Historique des règles (ADR 0030) : versions de la plus récente à la
+	// plus ancienne, sans leur texte ; GetPolicyVersion en lit une.
+	ListPolicyVersions(context.Context, *ListPolicyVersionsRequest) (*ListPolicyVersionsResponse, error)
+	GetPolicyVersion(context.Context, *GetPolicyVersionRequest) (*ACLPolicy, error)
+	// PreviewAccess : ce qu'une personne, une étiquette ou un projet peut
+	// joindre, et qui peut le joindre, sur la politique en vigueur ou une
+	// candidate (ADR 0030 § 4). Ce que la politique permet, pas ce qui est
+	// joignable.
+	PreviewAccess(context.Context, *PreviewAccessRequest) (*PreviewAccessResponse, error)
 	mustEmbedUnimplementedPolicyEngineServiceServer()
 }
 
@@ -3436,6 +3487,15 @@ func (UnimplementedPolicyEngineServiceServer) SimulatePolicy(context.Context, *P
 }
 func (UnimplementedPolicyEngineServiceServer) RollbackPolicy(context.Context, *PolicyRollbackRequest) (*ACLPolicy, error) {
 	return nil, status.Error(codes.Unimplemented, "method RollbackPolicy not implemented")
+}
+func (UnimplementedPolicyEngineServiceServer) ListPolicyVersions(context.Context, *ListPolicyVersionsRequest) (*ListPolicyVersionsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPolicyVersions not implemented")
+}
+func (UnimplementedPolicyEngineServiceServer) GetPolicyVersion(context.Context, *GetPolicyVersionRequest) (*ACLPolicy, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPolicyVersion not implemented")
+}
+func (UnimplementedPolicyEngineServiceServer) PreviewAccess(context.Context, *PreviewAccessRequest) (*PreviewAccessResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PreviewAccess not implemented")
 }
 func (UnimplementedPolicyEngineServiceServer) mustEmbedUnimplementedPolicyEngineServiceServer() {}
 func (UnimplementedPolicyEngineServiceServer) testEmbeddedByValue()                             {}
@@ -3548,6 +3608,60 @@ func _PolicyEngineService_RollbackPolicy_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PolicyEngineService_ListPolicyVersions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPolicyVersionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyEngineServiceServer).ListPolicyVersions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyEngineService_ListPolicyVersions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyEngineServiceServer).ListPolicyVersions(ctx, req.(*ListPolicyVersionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PolicyEngineService_GetPolicyVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPolicyVersionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyEngineServiceServer).GetPolicyVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyEngineService_GetPolicyVersion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyEngineServiceServer).GetPolicyVersion(ctx, req.(*GetPolicyVersionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PolicyEngineService_PreviewAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PreviewAccessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyEngineServiceServer).PreviewAccess(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyEngineService_PreviewAccess_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyEngineServiceServer).PreviewAccess(ctx, req.(*PreviewAccessRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PolicyEngineService_ServiceDesc is the grpc.ServiceDesc for PolicyEngineService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -3574,6 +3688,18 @@ var PolicyEngineService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RollbackPolicy",
 			Handler:    _PolicyEngineService_RollbackPolicy_Handler,
+		},
+		{
+			MethodName: "ListPolicyVersions",
+			Handler:    _PolicyEngineService_ListPolicyVersions_Handler,
+		},
+		{
+			MethodName: "GetPolicyVersion",
+			Handler:    _PolicyEngineService_GetPolicyVersion_Handler,
+		},
+		{
+			MethodName: "PreviewAccess",
+			Handler:    _PolicyEngineService_PreviewAccess_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

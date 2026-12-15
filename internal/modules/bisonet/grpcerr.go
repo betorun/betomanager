@@ -4,6 +4,9 @@ import (
 	betoerrors "github.com/thekrauss/beto-shared/pkg/errors"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	"github.com/thekrauss/kubemanager/internal/core/apierr"
+	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet/bisonetv2"
 )
 
 // fromGRPC : erreur du control traduite pour l'API. Le message du control
@@ -19,6 +22,13 @@ func fromGRPC(err error) error {
 	msg := st.Message()
 	switch st.Code() {
 	case codes.InvalidArgument, codes.OutOfRange:
+		// Règles d'accès refusées : causes situées jointes (ADR 0030 de
+		// Bisonet), pour que l'éditeur pointe la ligne.
+		for _, d := range st.Details() {
+			if r, ok := d.(*bisonetv2.PolicyValidationResult); ok && len(r.GetIssues()) > 0 {
+				return apierr.WithIssues(betoerrors.New(betoerrors.CodeInvalidInput, msg), issuesOut(r.GetIssues()))
+			}
+		}
 		return betoerrors.New(betoerrors.CodeInvalidInput, msg)
 	case codes.NotFound:
 		return betoerrors.New(betoerrors.CodeNotFound, msg)

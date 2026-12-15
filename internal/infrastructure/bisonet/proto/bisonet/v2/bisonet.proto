@@ -1522,14 +1522,31 @@ service PolicyEngineService {
   // V2
   rpc SimulatePolicy(PolicySimulationRequest) returns (PolicySimulationResult);
   rpc RollbackPolicy(PolicyRollbackRequest) returns (ACLPolicy);
+  // Historique des règles (ADR 0030) : versions de la plus récente à la
+  // plus ancienne, sans leur texte ; GetPolicyVersion en lit une.
+  rpc ListPolicyVersions(ListPolicyVersionsRequest) returns (ListPolicyVersionsResponse);
+  rpc GetPolicyVersion(GetPolicyVersionRequest) returns (ACLPolicy);
+  // PreviewAccess : ce qu'une personne, une étiquette ou un projet peut
+  // joindre, et qui peut le joindre, sur la politique en vigueur ou une
+  // candidate (ADR 0030 § 4). Ce que la politique permet, pas ce qui est
+  // joignable.
+  rpc PreviewAccess(PreviewAccessRequest) returns (PreviewAccessResponse);
 }
 
+// AccessDecisionRequest : source = source_node_id (appareil) ou
+// source_selector (user:, group:, tag:, project:) ; destination =
+// destination_target (appareil ou adresse) ou destination_selector (tag:,
+// user:, project:, app:). Avec un sélecteur, la réponse se calcule sur la
+// politique seule, comme une vérification « tests » ; un groupe n'est
+// autorisé que si chacun de ses membres l'est (ADR 0030 § 3).
 message AccessDecisionRequest {
   string tenant_id = 1;
   string source_node_id = 2;
   string destination_target = 3;
   string protocol = 4;
   int32 port = 5;
+  string source_selector = 6;
+  string destination_selector = 7;
 }
 
 message AccessDecision {
@@ -1544,6 +1561,21 @@ message PolicyValidationResult {
   bool valid = 1;
   repeated string errors = 2;
   repeated string warnings = 3;
+  // issues : errors puis warnings, situés dans le texte (ADR 0030 § 5).
+  // Aussi en détail du refus InvalidArgument de UpdateACLPolicy et de
+  // RollbackPolicy.
+  repeated PolicyIssue issues = 4;
+}
+
+// PolicyIssue : une erreur ou un avertissement. line et column à partir de
+// 1 (colonne en caractères) ; 0 : non situé. path : élément en cause
+// (rules[2].dst[0], groups.group:dev, tagOwners…), vide si inconnu.
+message PolicyIssue {
+  string severity = 1;
+  string message = 2;
+  int32 line = 3;
+  int32 column = 4;
+  string path = 5;
 }
 
 message PolicyCompileRequest {
@@ -1569,10 +1601,81 @@ message PolicySimulationResult {
   repeated AccessDecision results = 1;
 }
 
+// PolicyRollbackRequest : expected_version (facultatif) : version courante
+// lue par l'appelant ; refus Aborted si une autre est passée entre-temps.
 message PolicyRollbackRequest {
   string tenant_id = 1;
   uint64 target_version = 2;
   string reason = 3;
+  uint64 expected_version = 4;
+}
+
+// ListPolicyVersionsRequest : page_size 20 par défaut, 100 au plus ;
+// page_token : next_page_token de la page précédente.
+message ListPolicyVersionsRequest {
+  string tenant_id = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListPolicyVersionsResponse {
+  repeated PolicyVersionSummary versions = 1;
+  string next_page_token = 2;
+}
+
+// PolicyVersionSummary : une version enregistrée, sans son texte.
+// source_version : version recopiée par un retour arrière (0 sinon) ;
+// rule_count : nombre de règles d'accès réseau ; current : la plus haute.
+message PolicyVersionSummary {
+  uint64 version = 1;
+  google.protobuf.Timestamp created_at = 2;
+  string created_by = 3;
+  string reason = 4;
+  uint64 source_version = 5;
+  int32 rule_count = 6;
+  int32 size_bytes = 7;
+  bool current = 8;
+}
+
+message GetPolicyVersionRequest {
+  string tenant_id = 1;
+  uint64 version = 2;
+}
+
+// PreviewAccessRequest : subject = user:<uuid>, tag:<nom> ou
+// project:<uuid> ; candidate_policy absente : politique en vigueur.
+message PreviewAccessRequest {
+  string tenant_id = 1;
+  string subject = 2;
+  ACLPolicy candidate_policy = 3;
+}
+
+// PreviewAccessResponse : outbound = ce que le sujet peut joindre ;
+// inbound = qui peut le joindre. policy_version : 0 pour une candidate.
+message PreviewAccessResponse {
+  string subject = 1;
+  repeated PreviewEntry outbound = 2;
+  repeated PreviewEntry inbound = 3;
+  uint64 policy_version = 4;
+}
+
+// PreviewEntry : une règle qui s'applique au sujet. selectors : l'autre
+// côté tel qu'écrit ; devices : appareils approuvés qu'il désigne
+// aujourd'hui (50 au plus, devices_total en tout).
+message PreviewEntry {
+  string rule_id = 1;
+  string rule_name = 2;
+  repeated string selectors = 3;
+  string protocol = 4;
+  repeated string ports = 5;
+  repeated PreviewDevice devices = 6;
+  int32 devices_total = 7;
+}
+
+message PreviewDevice {
+  string node_id = 1;
+  string name = 2;
+  repeated string addresses = 3;
 }
 
 

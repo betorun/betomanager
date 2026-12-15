@@ -32,3 +32,30 @@ func Reason(err error) string {
 	}
 	return ""
 }
+
+type withIssues struct {
+	err    error
+	issues any
+}
+
+func (e *withIssues) Error() string { return e.err.Error() }
+func (e *withIssues) Unwrap() error { return e.err }
+func (e *withIssues) Issues() any   { return e.issues }
+
+// WithIssues : err avec des causes détaillées, rendues dans le champ
+// "issues" de la réponse (par exemple les erreurs situées des règles
+// d'accès Bisonet : ligne, colonne, chemin). issues doit être sérialisable
+// en JSON et sûr à montrer.
+func WithIssues(err error, issues any) error {
+	return &withIssues{err: err, issues: issues}
+}
+
+// Issues : les causes portées par err ou une erreur qu'il enveloppe ; nil
+// sinon.
+func Issues(err error) any {
+	var r interface{ Issues() any }
+	if errors.As(err, &r) {
+		return r.Issues()
+	}
+	return nil
+}
