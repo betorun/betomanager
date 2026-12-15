@@ -117,6 +117,11 @@ type Node struct {
 	IPv4BlockedBy      string     `json:"ipv4_blocked_by" enum:"tailscale,firewall,route," description:"Ce qui bloque l'IPv4 entrante, vide sinon"`
 	IPv4RouteConflicts uint32     `json:"ipv4_route_conflicts" description:"Nombre d'appareils vers lesquels l'IPv4 part par un autre réseau privé (joints en IPv6)"`
 	IPv4ConflictVia    string     `json:"ipv4_conflict_via" description:"Interface de l'autre réseau en cause (ex. wt0), vide sinon"`
+	// AdvertiseConnector, ConnectorApps : connecteur d'applications (ADR 0024
+	// de Bisonet) ; renseignés par la liste et la fiche, pas par les
+	// réponses des modifications.
+	AdvertiseConnector bool     `json:"advertise_connector" description:"L'appareil se déclare connecteur d'applications"`
+	ConnectorApps      []string `json:"connector_apps" description:"Applications servies par l'appareil d'après les règles en vigueur, triées ; vide s'il n'en sert aucune"`
 }
 
 // NodeRelay : relais tenu par un appareil de l'organisation (ADR 0015 de Bisonet).
@@ -344,8 +349,9 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		KeyExpiryDisabled: n.GetKeyExpiryDisabled(), LastSeenAt: optTime(n.GetLastSeenAt()),
 		IPv4Inbound: ipv4InboundNames[n.GetIpv4Inbound()], IPv4BlockedBy: n.GetIpv4BlockedBy(),
 		IPv4RouteConflicts: n.GetIpv4RouteConflicts(), IPv4ConflictVia: n.GetIpv4ConflictVia(),
-		RouteApprovedBy: approvers(n.GetRouteApprovedBy()),
-		Relay:           relayOut(n.GetRelay()),
+		RouteApprovedBy:    approvers(n.GetRouteApprovedBy()),
+		Relay:              relayOut(n.GetRelay()),
+		AdvertiseConnector: n.GetAdvertiseConnector(), ConnectorApps: orEmpty(n.GetConnectorApps()),
 	}
 }
 

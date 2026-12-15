@@ -119,6 +119,11 @@ navigateur vers le control.
   `approved_by` simplifié comme `route_approved_by`. Absent quand l'appareil
   n'annonce rien et n'est pas approuvé. Plafond de 16 relais par
   organisation : 422 avec le message de Bisonet.
+- `advertise_connector`, `connector_apps` d'un appareil (ADR 0024 de
+  Bisonet, connecteurs d'applications) : l'appareil se déclare connecteur,
+  et les applications qu'il sert d'après les règles en vigueur (triées,
+  liste vide sinon). Renseignés par `GET nodes` et `GET nodes/{node}`
+  seulement ; les réponses des modifications les laissent à faux et vide.
 - Appel limité à 15 s ; connexion paresseuse (un control absent au démarrage
   ne bloque pas l'API).
 
