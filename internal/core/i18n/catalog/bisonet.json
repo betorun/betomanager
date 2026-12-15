@@ -116,7 +116,11 @@
   "en": "the maximum number of log streams is already reached"
  },
  {
-  "fr": "Le journal des flux réseau n'est pas encore disponible",
-  "en": "the network flow log is not available yet"
+  "fr": "Le journal des flux réseau n'est pas activé pour cette organisation",
+  "en": "the network flow log is not enabled for this organization"
+ },
+ {
+  "fr": "Le réseau Bisonet est injoignable",
+  "en": "the Bisonet network could not be reached"
  }
 ]

@@ -4480,10 +4480,6 @@
   "en": "Exported log"
  },
  {
-  "fr": "Journal exporté : configuration (journal de l'organisation) ; network : bientôt",
-  "en": "Exported log: configuration (the organization's log); network: coming soon"
- },
- {
   "fr": "Point d'accès (vide : AWS)",
   "en": "Endpoint (empty: AWS)"
  },
@@ -4546,5 +4542,25 @@
  {
   "fr": "Âge du plus ancien événement pas encore envoyé (approché pendant un rattrapage) ; 0 à jour",
   "en": "Age of the oldest event not sent yet (approximate while catching up); 0 when up to date"
+ },
+ {
+  "fr": "Journal des flux réseau Bisonet (qui joint quoi, par minute) : activé ou non",
+  "en": "Bisonet network flow log (who reaches what, per minute): enabled or not"
+ },
+ {
+  "fr": "Activer ou couper le journal des flux réseau Bisonet (désactivé par défaut ; exportable par log-streams)",
+  "en": "Turn the Bisonet network flow log on or off (off by default; exportable through log-streams)"
+ },
+ {
+  "fr": "Journal des flux réseau activé",
+  "en": "Network flow log enabled"
+ },
+ {
+  "fr": "Activer (true) ou couper (false) le journal des flux réseau",
+  "en": "Turn the network flow log on (true) or off (false)"
+ },
+ {
+  "fr": "Journal exporté : configuration (journal de l'organisation) ; network (flux réseau, une fois activés par network-flow-logs)",
+  "en": "Exported log: configuration (organization log); network (network flows, once enabled through network-flow-logs)"
  }
 ]

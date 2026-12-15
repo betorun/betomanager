@@ -45,7 +45,7 @@ const (
 var (
 	ErrName        = errors.New("log stream name must be 1 to 60 characters")
 	ErrKind        = errors.New("log kind must be configuration or network")
-	ErrNetwork     = errors.New("the network flow log is not available yet")
+	ErrNetwork     = errors.New("the network flow log is not enabled for this organization")
 	ErrDestination = errors.New("destination type must be webhook or s3")
 	ErrWebhook     = alerts.ErrWebhookURL
 	ErrS3Endpoint  = errors.New("the S3 endpoint must be a public host name (empty: AWS)")
@@ -166,6 +166,9 @@ type Service struct {
 	// PutObject : envoi d'un objet S3 (putS3 par défaut).
 	PutObject func(ctx context.Context, s S3Settings, keys secrets, key string, body []byte, meta map[string]string) error
 	Now       func() time.Time
+	// FlowLogs : journal des flux réseau activé pour l'organisation
+	// (AdminService.GetFlowLogs, pour la personne by) ; nil : jamais.
+	FlowLogs func(ctx context.Context, org uuid.UUID, by string) (bool, error)
 }
 
 func (s *Service) now() time.Time {

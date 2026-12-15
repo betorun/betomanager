@@ -32,6 +32,7 @@ const (
 	AgentService_AdvertiseServices_FullMethodName   = "/bisonet.v2.AgentService/AdvertiseServices"
 	AgentService_ReportServiceHealth_FullMethodName = "/bisonet.v2.AgentService/ReportServiceHealth"
 	AgentService_ReportAppEvents_FullMethodName     = "/bisonet.v2.AgentService/ReportAppEvents"
+	AgentService_ReportFlowLogs_FullMethodName      = "/bisonet.v2.AgentService/ReportFlowLogs"
 	AgentService_SetPublicExposure_FullMethodName   = "/bisonet.v2.AgentService/SetPublicExposure"
 	AgentService_SetACMEChallenge_FullMethodName    = "/bisonet.v2.AgentService/SetACMEChallenge"
 	AgentService_DeregisterNode_FullMethodName      = "/bisonet.v2.AgentService/DeregisterNode"
@@ -70,6 +71,10 @@ type AgentServiceClient interface {
 	// applications de l'appareil (proxy MCP, passerelle vers les modèles),
 	// par minute, au journal d'audit de l'organisation. Jamais le contenu.
 	ReportAppEvents(ctx context.Context, in *AppEventsReport, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Journal des flux réseau (ADR 0031, lot 3) : flux vus par le tunnel de
+	// l'appareil pendant une minute, envoyés seulement quand l'organisation
+	// l'a activé (NetmapUpdate.flow_logs). Jamais le contenu des paquets.
+	ReportFlowLogs(ctx context.Context, in *FlowLogsReport, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// Exposition publique (ADR 0021) : l'appareil demande ou retire son
 	// adresse publique ; le control dit si les règles et l'offre la
 	// permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -214,6 +219,16 @@ func (c *agentServiceClient) ReportAppEvents(ctx context.Context, in *AppEventsR
 	return out, nil
 }
 
+func (c *agentServiceClient) ReportFlowLogs(ctx context.Context, in *FlowLogsReport, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, AgentService_ReportFlowLogs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentServiceClient) SetPublicExposure(ctx context.Context, in *PublicExposureRequest, opts ...grpc.CallOption) (*PublicExposureState, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PublicExposureState)
@@ -304,6 +319,10 @@ type AgentServiceServer interface {
 	// applications de l'appareil (proxy MCP, passerelle vers les modèles),
 	// par minute, au journal d'audit de l'organisation. Jamais le contenu.
 	ReportAppEvents(context.Context, *AppEventsReport) (*emptypb.Empty, error)
+	// Journal des flux réseau (ADR 0031, lot 3) : flux vus par le tunnel de
+	// l'appareil pendant une minute, envoyés seulement quand l'organisation
+	// l'a activé (NetmapUpdate.flow_logs). Jamais le contenu des paquets.
+	ReportFlowLogs(context.Context, *FlowLogsReport) (*emptypb.Empty, error)
 	// Exposition publique (ADR 0021) : l'appareil demande ou retire son
 	// adresse publique ; le control dit si les règles et l'offre la
 	// permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -360,6 +379,9 @@ func (UnimplementedAgentServiceServer) ReportServiceHealth(context.Context, *Ser
 }
 func (UnimplementedAgentServiceServer) ReportAppEvents(context.Context, *AppEventsReport) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportAppEvents not implemented")
+}
+func (UnimplementedAgentServiceServer) ReportFlowLogs(context.Context, *FlowLogsReport) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportFlowLogs not implemented")
 }
 func (UnimplementedAgentServiceServer) SetPublicExposure(context.Context, *PublicExposureRequest) (*PublicExposureState, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetPublicExposure not implemented")
@@ -605,6 +627,24 @@ func _AgentService_ReportAppEvents_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_ReportFlowLogs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FlowLogsReport)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).ReportFlowLogs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_ReportFlowLogs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).ReportFlowLogs(ctx, req.(*FlowLogsReport))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AgentService_SetPublicExposure_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(PublicExposureRequest)
 	if err := dec(in); err != nil {
@@ -763,6 +803,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportAppEvents",
 			Handler:    _AgentService_ReportAppEvents_Handler,
+		},
+		{
+			MethodName: "ReportFlowLogs",
+			Handler:    _AgentService_ReportFlowLogs_Handler,
 		},
 		{
 			MethodName: "SetPublicExposure",
@@ -1139,6 +1183,8 @@ const (
 	AdminService_SearchPublicExposures_FullMethodName    = "/bisonet.v2.AdminService/SearchPublicExposures"
 	AdminService_GetOfflineAlerts_FullMethodName         = "/bisonet.v2.AdminService/GetOfflineAlerts"
 	AdminService_UpdateOfflineAlerts_FullMethodName      = "/bisonet.v2.AdminService/UpdateOfflineAlerts"
+	AdminService_GetFlowLogs_FullMethodName              = "/bisonet.v2.AdminService/GetFlowLogs"
+	AdminService_UpdateFlowLogs_FullMethodName           = "/bisonet.v2.AdminService/UpdateFlowLogs"
 	AdminService_ConfigureAuditSink_FullMethodName       = "/bisonet.v2.AdminService/ConfigureAuditSink"
 )
 
@@ -1192,6 +1238,10 @@ type AdminServiceClient interface {
 	// réservée aux administrateurs ; auditée.
 	GetOfflineAlerts(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*OfflineAlertConfig, error)
 	UpdateOfflineAlerts(ctx context.Context, in *OfflineAlertConfig, opts ...grpc.CallOption) (*OfflineAlertConfig, error)
+	// Journal des flux réseau (ADR 0031 § 3) : désactivé par défaut. Lecture
+	// pour tout membre, modification réservée aux administrateurs ; auditée.
+	GetFlowLogs(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*FlowLogsConfig, error)
+	UpdateFlowLogs(ctx context.Context, in *FlowLogsConfig, opts ...grpc.CallOption) (*FlowLogsConfig, error)
 	// V2
 	ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error)
 }
@@ -1484,6 +1534,26 @@ func (c *adminServiceClient) UpdateOfflineAlerts(ctx context.Context, in *Offlin
 	return out, nil
 }
 
+func (c *adminServiceClient) GetFlowLogs(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*FlowLogsConfig, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FlowLogsConfig)
+	err := c.cc.Invoke(ctx, AdminService_GetFlowLogs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) UpdateFlowLogs(ctx context.Context, in *FlowLogsConfig, opts ...grpc.CallOption) (*FlowLogsConfig, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FlowLogsConfig)
+	err := c.cc.Invoke(ctx, AdminService_UpdateFlowLogs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *adminServiceClient) ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AuditSinkConfig)
@@ -1544,6 +1614,10 @@ type AdminServiceServer interface {
 	// réservée aux administrateurs ; auditée.
 	GetOfflineAlerts(context.Context, *TenantRequest) (*OfflineAlertConfig, error)
 	UpdateOfflineAlerts(context.Context, *OfflineAlertConfig) (*OfflineAlertConfig, error)
+	// Journal des flux réseau (ADR 0031 § 3) : désactivé par défaut. Lecture
+	// pour tout membre, modification réservée aux administrateurs ; auditée.
+	GetFlowLogs(context.Context, *TenantRequest) (*FlowLogsConfig, error)
+	UpdateFlowLogs(context.Context, *FlowLogsConfig) (*FlowLogsConfig, error)
 	// V2
 	ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error)
 	mustEmbedUnimplementedAdminServiceServer()
@@ -1639,6 +1713,12 @@ func (UnimplementedAdminServiceServer) GetOfflineAlerts(context.Context, *Tenant
 }
 func (UnimplementedAdminServiceServer) UpdateOfflineAlerts(context.Context, *OfflineAlertConfig) (*OfflineAlertConfig, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateOfflineAlerts not implemented")
+}
+func (UnimplementedAdminServiceServer) GetFlowLogs(context.Context, *TenantRequest) (*FlowLogsConfig, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetFlowLogs not implemented")
+}
+func (UnimplementedAdminServiceServer) UpdateFlowLogs(context.Context, *FlowLogsConfig) (*FlowLogsConfig, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateFlowLogs not implemented")
 }
 func (UnimplementedAdminServiceServer) ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error) {
 	return nil, status.Error(codes.Unimplemented, "method ConfigureAuditSink not implemented")
@@ -2168,6 +2248,42 @@ func _AdminService_UpdateOfflineAlerts_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AdminService_GetFlowLogs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).GetFlowLogs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_GetFlowLogs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).GetFlowLogs(ctx, req.(*TenantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_UpdateFlowLogs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FlowLogsConfig)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).UpdateFlowLogs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_UpdateFlowLogs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).UpdateFlowLogs(ctx, req.(*FlowLogsConfig))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AdminService_ConfigureAuditSink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AuditSinkConfig)
 	if err := dec(in); err != nil {
@@ -2304,6 +2420,14 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateOfflineAlerts",
 			Handler:    _AdminService_UpdateOfflineAlerts_Handler,
+		},
+		{
+			MethodName: "GetFlowLogs",
+			Handler:    _AdminService_GetFlowLogs_Handler,
+		},
+		{
+			MethodName: "UpdateFlowLogs",
+			Handler:    _AdminService_UpdateFlowLogs_Handler,
 		},
 		{
 			MethodName: "ConfigureAuditSink",

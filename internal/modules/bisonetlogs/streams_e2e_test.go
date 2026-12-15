@@ -71,6 +71,7 @@ func (r redirect) RoundTrip(req *http.Request) (*http.Response, error) {
 type fakeSource struct {
 	mu     sync.Mutex
 	events []*bisonetv2.AuditEvent
+	flows  []*bisonetv2.FlowLog
 	purged int64
 }
 
@@ -78,6 +79,15 @@ func (f *fakeSource) ReadLogStream(_ context.Context, in *bisonetv2.LogStreamReq
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := &bisonetv2.LogStreamPage{LastSeq: in.GetAfterSeq(), PurgedSeq: f.purged}
+	if in.GetKind() == bisonetv2.LogKind_LOG_KIND_NETWORK {
+		for _, e := range f.flows {
+			if e.GetTenantId() == in.GetTenantId() && e.GetSeq() > in.GetAfterSeq() && len(out.Network) < int(in.GetLimit()) {
+				out.Network = append(out.Network, e)
+				out.LastSeq = e.GetSeq()
+			}
+		}
+		return out, nil
+	}
 	for _, e := range f.events {
 		if e.GetTenantId() == in.GetTenantId() && e.GetSeq() > in.GetAfterSeq() && len(out.Configuration) < int(in.GetLimit()) {
 			out.Configuration = append(out.Configuration, e)
@@ -296,4 +306,69 @@ func streamOf(t *testing.T, s *Service, org, id uuid.UUID) Stream {
 	}
 	t.Fatalf("destination %s absente", id)
 	return Stream{}
+}
+
+// Journal des flux réseau (ADR 0031 de Bisonet, lot 3) : refusé tant que
+// l'organisation ne l'a pas activé ; activé, chaque flux part en événement
+// NetworkFlow.
+func TestE2E_NetworkFlowStream(t *testing.T) {
+	db := e2eDB(t)
+	ctx := context.Background()
+	org := uuid.New()
+	require.NoError(t, db.Exec(`INSERT INTO organizations (id, display_name) VALUES (?, 'flux')`, org).Error)
+	t.Cleanup(func() { db.Exec(`DELETE FROM organizations WHERE id = ?`, org) })
+
+	var mu sync.Mutex
+	var got []webhookBody
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b webhookBody
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		mu.Lock()
+		got = append(got, b)
+		mu.Unlock()
+	}))
+	defer srv.Close()
+	to, _ := url.Parse(srv.URL)
+	enabled := false
+	svc := &Service{DB: db, Sealer: plainSealer{}, HTTP: &http.Client{Transport: redirect{to}}, Now: time.Now}
+	in := CreateRequest{Name: "flux", Kind: KindNetwork, DestinationType: DestWebhook,
+		Webhook: &WebhookInput{URL: "https://siem.example.com/flux"}}
+
+	_, err := svc.Create(ctx, org, "", in)
+	assert.ErrorIs(t, err, ErrNetwork, "sans lien vers Bisonet : refusé")
+	svc.FlowLogs = func(_ context.Context, o uuid.UUID, by string) (bool, error) {
+		assert.Equal(t, org, o)
+		assert.Equal(t, "user:awa", by)
+		return enabled, nil
+	}
+	_, err = svc.Create(ctx, org, "user:awa", in)
+	assert.ErrorIs(t, err, ErrNetwork, "désactivé : refusé")
+	enabled = true
+	c, err := svc.Create(ctx, org, "user:awa", in)
+	require.NoError(t, err)
+	assert.Equal(t, KindNetwork, c.Kind)
+
+	start := time.Now().Add(-2 * time.Minute).UTC().Truncate(time.Second)
+	src := &fakeSource{flows: []*bisonetv2.FlowLog{{
+		Seq: 4, Id: uuid.NewString(), TenantId: org.String(), ReporterNodeId: "n-a", SrcNodeId: "n-a", DstNodeId: "n-b",
+		SrcAddr: "100.64.0.1", DstAddr: "100.64.0.2", Protocol: 6, DstPort: 443,
+		TxBytes: 1200, TxPackets: 10, RxBytes: 5400, RxPackets: 8, Path: "relay", Dropped: 3,
+		WindowStart: timestamppb.New(start), WindowEnd: timestamppb.New(start.Add(time.Minute)),
+	}}}
+	(&Sender{Service: svc, Source: src}).Cycle(ctx)
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, got, 1)
+	assert.Equal(t, KindNetwork, got[0].Kind)
+	require.Len(t, got[0].Events, 1)
+	e := got[0].Events[0]
+	assert.Equal(t, EventNetworkFlow, e.Type)
+	assert.Equal(t, int64(4), e.Seq)
+	assert.Equal(t, "n-a", e.NodeID)
+	assert.True(t, e.OccurredAt.Equal(start.Add(time.Minute)), "date : fin de la fenêtre")
+	require.NotNil(t, e.Flow)
+	assert.Equal(t, Flow{SrcNodeID: "n-a", DstNodeID: "n-b", SrcAddr: "100.64.0.1", DstAddr: "100.64.0.2",
+		Protocol: "tcp", ProtocolNumber: 6, DstPort: 443, TxBytes: 1200, TxPackets: 10, RxBytes: 5400, RxPackets: 8,
+		Path: "relay", WindowStart: e.Flow.WindowStart, WindowEnd: e.Flow.WindowEnd, Dropped: 3}, *e.Flow)
+	assert.True(t, e.Flow.WindowStart.Equal(start))
 }

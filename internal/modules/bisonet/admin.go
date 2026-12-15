@@ -1088,6 +1088,45 @@ func offlineResult(r *bisonetv2.OfflineAlertConfig, err error) (*OfflineAlerts, 
 		UpdatedAt: optTime(r.GetUpdatedAt())}, nil
 }
 
+// ── Journal des flux réseau ──────────────────────────────────────────────
+
+// FlowLogs : journal des flux réseau (ADR 0031 de Bisonet) : désactivé par
+// défaut ; activé, chaque appareil rapporte chaque minute qui il a joint
+// (adresses, protocole, port, octets), exportable par les destinations
+// network de log-streams. Jamais le contenu.
+type FlowLogs struct {
+	Enabled   bool       `json:"enabled" description:"Journal des flux réseau activé"`
+	UpdatedBy string     `json:"updated_by,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// FlowLogsInput : nouveau réglage.
+type FlowLogsInput struct {
+	OrganizationPath
+	Enabled bool `json:"enabled" description:"Activer (true) ou couper (false) le journal des flux réseau"`
+}
+
+// GetFlowLogs : journal des flux réseau activé ou non.
+func (h *AdminController) GetFlowLogs(c *gin.Context, in *OrganizationPath) (*FlowLogs, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*FlowLogs, error) {
+		return flowLogsResult(h.Admin.GetFlowLogs(ctx, &bisonetv2.TenantRequest{TenantId: org}))
+	})
+}
+
+// UpdateFlowLogs : activer ou couper le journal des flux réseau.
+func (h *AdminController) UpdateFlowLogs(c *gin.Context, in *FlowLogsInput) (*FlowLogs, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*FlowLogs, error) {
+		return flowLogsResult(h.Admin.UpdateFlowLogs(ctx, &bisonetv2.FlowLogsConfig{TenantId: org, Enabled: in.Enabled}))
+	})
+}
+
+func flowLogsResult(r *bisonetv2.FlowLogsConfig, err error) (*FlowLogs, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &FlowLogs{Enabled: r.GetEnabled(), UpdatedBy: r.GetUpdatedBy(), UpdatedAt: optTime(r.GetUpdatedAt())}, nil
+}
+
 // ── Journal ──────────────────────────────────────────────────────────────
 
 // AuditInput : filtres du journal.
