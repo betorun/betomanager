@@ -949,6 +949,12 @@ message NodeDetail {
   // sans adresse.
   string public_name = 26;
   string public_status = 27;
+  // L'appareil se déclare connecteur d'applications (ADR 0024,
+  // RouteAdvertiseRequest.advertise_connector) ; connector_apps : celles
+  // qu'il sert d'après les règles en vigueur (section apps qui cite une de
+  // ses étiquettes), triées ; vide s'il n'en sert aucune.
+  bool advertise_connector = 28;
+  repeated string connector_apps = 29;
 }
 
 message ApproveNodeRequest {

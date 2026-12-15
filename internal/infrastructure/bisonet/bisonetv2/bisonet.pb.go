@@ -5645,10 +5645,16 @@ type NodeDetail struct {
 	// public_status : active (servie), plan (offre pleine ou sans adresse),
 	// forbidden (section funnel des règles), expired (clé échue) ; vide
 	// sans adresse.
-	PublicName    string `protobuf:"bytes,26,opt,name=public_name,json=publicName,proto3" json:"public_name,omitempty"`
-	PublicStatus  string `protobuf:"bytes,27,opt,name=public_status,json=publicStatus,proto3" json:"public_status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PublicName   string `protobuf:"bytes,26,opt,name=public_name,json=publicName,proto3" json:"public_name,omitempty"`
+	PublicStatus string `protobuf:"bytes,27,opt,name=public_status,json=publicStatus,proto3" json:"public_status,omitempty"`
+	// L'appareil se déclare connecteur d'applications (ADR 0024,
+	// RouteAdvertiseRequest.advertise_connector) ; connector_apps : celles
+	// qu'il sert d'après les règles en vigueur (section apps qui cite une de
+	// ses étiquettes), triées ; vide s'il n'en sert aucune.
+	AdvertiseConnector bool     `protobuf:"varint,28,opt,name=advertise_connector,json=advertiseConnector,proto3" json:"advertise_connector,omitempty"`
+	ConnectorApps      []string `protobuf:"bytes,29,rep,name=connector_apps,json=connectorApps,proto3" json:"connector_apps,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *NodeDetail) Reset() {
@@ -5868,6 +5874,20 @@ func (x *NodeDetail) GetPublicStatus() string {
 		return x.PublicStatus
 	}
 	return ""
+}
+
+func (x *NodeDetail) GetAdvertiseConnector() bool {
+	if x != nil {
+		return x.AdvertiseConnector
+	}
+	return false
+}
+
+func (x *NodeDetail) GetConnectorApps() []string {
+	if x != nil {
+		return x.ConnectorApps
+	}
+	return nil
 }
 
 type ApproveNodeRequest struct {
@@ -12993,7 +13013,8 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x05nodes\x18\x01 \x03(\v2\x16.bisonet.v2.NodeDetailR\x05nodes\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +
 	"\n" +
-	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\xd0\t\n" +
+	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\xa8\n" +
+	"\n" +
 	"\n" +
 	"NodeDetail\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
@@ -13026,7 +13047,9 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x05relay\x18\x19 \x01(\v2\x1b.bisonet.v2.NodeRelayRecordR\x05relay\x12\x1f\n" +
 	"\vpublic_name\x18\x1a \x01(\tR\n" +
 	"publicName\x12#\n" +
-	"\rpublic_status\x18\x1b \x01(\tR\fpublicStatus\x1aB\n" +
+	"\rpublic_status\x18\x1b \x01(\tR\fpublicStatus\x12/\n" +
+	"\x13advertise_connector\x18\x1c \x01(\bR\x12advertiseConnector\x12%\n" +
+	"\x0econnector_apps\x18\x1d \x03(\tR\rconnectorApps\x1aB\n" +
 	"\x14RouteApprovedByEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"b\n" +

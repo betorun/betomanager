@@ -155,6 +155,11 @@ type Node struct {
 	// Kubernetes (annotation bisonet.io/public-url).
 	PublicName   string `json:"public_name" description:"Adresse publique de l'appareil (nom complet), vide s'il n'en a pas"`
 	PublicStatus string `json:"public_status" enum:"active,plan,forbidden,expired,disabled,blocked,suspended," description:"État de l'adresse publique, vide sans adresse"`
+	// AdvertiseConnector, ConnectorApps : connecteur d'applications (ADR 0024
+	// de Bisonet) ; renseignés par la liste et la fiche, pas par les
+	// réponses des modifications.
+	AdvertiseConnector bool     `json:"advertise_connector" description:"L'appareil se déclare connecteur d'applications"`
+	ConnectorApps      []string `json:"connector_apps" description:"Applications servies par l'appareil d'après les règles en vigueur, triées ; vide s'il n'en sert aucune"`
 }
 
 // NodeRelay : relais tenu par un appareil de l'organisation (ADR 0015 de Bisonet).
@@ -458,6 +463,7 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		RouteApprovedBy: approvers(n.GetRouteApprovedBy()),
 		Relay:           relayOut(n.GetRelay()),
 		PublicName:      n.GetPublicName(), PublicStatus: n.GetPublicStatus(),
+		AdvertiseConnector: n.GetAdvertiseConnector(), ConnectorApps: orEmpty(n.GetConnectorApps()),
 	}
 }
 

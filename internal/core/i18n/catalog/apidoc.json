@@ -4398,5 +4398,13 @@
  {
   "fr": "Vide : tous",
   "en": "Empty: all"
+ },
+ {
+  "fr": "L'appareil se déclare connecteur d'applications",
+  "en": "The device declares itself an app connector"
+ },
+ {
+  "fr": "Applications servies par l'appareil d'après les règles en vigueur, triées ; vide s'il n'en sert aucune",
+  "en": "Apps served by the device under the current rules, sorted; empty if it serves none"
  }
 ]
