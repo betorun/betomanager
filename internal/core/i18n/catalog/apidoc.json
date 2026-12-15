@@ -4198,5 +4198,141 @@
  {
   "fr": "Applications servies par l'appareil d'après les règles en vigueur, triées ; vide s'il n'en sert aucune",
   "en": "Apps served by the device under the current rules, sorted; empty if it serves none"
+ },
+ {
+  "fr": "4 derniers caractères de la clé d'accès",
+  "en": "Last 4 characters of the access key"
+ },
+ {
+  "fr": "Adresse https:// publique qui reçoit les lots (POST JSON signé)",
+  "en": "Public https:// address that receives the batches (signed JSON POST)"
+ },
+ {
+  "fr": "Adresse masquée (hôte et fin du chemin)",
+  "en": "Masked address (host and end of the path)"
+ },
+ {
+  "fr": "Bucket existant",
+  "en": "Existing bucket"
+ },
+ {
+  "fr": "Clé d'accès (droit d'écriture sur le bucket), jamais renvoyée",
+  "en": "Access key (write permission on the bucket), never returned"
+ },
+ {
+  "fr": "Clé secrète, jamais renvoyée",
+  "en": "Secret key, never returned"
+ },
+ {
+  "fr": "Derniers lots envoyés à une destination de l'export du journal Bisonet",
+  "en": "Latest batches sent to a Bisonet log stream destination"
+ },
+ {
+  "fr": "Derniers lots envoyés à une destination de l'export du journal Bisonet (date, nombre, statut)",
+  "en": "Latest batches sent to a Bisonet log stream destination (date, count, status)"
+ },
+ {
+  "fr": "Dernière erreur d'envoi (ok si last_success_at est plus récent)",
+  "en": "Last sending error (fine if last_success_at is more recent)"
+ },
+ {
+  "fr": "Des événements plus anciens ont été purgés par la rétention avant d'être envoyés",
+  "en": "Older events were purged by retention before being sent"
+ },
+ {
+  "fr": "Destinations de l'export du journal du réseau Bisonet",
+  "en": "Bisonet network log stream destinations"
+ },
+ {
+  "fr": "Destinations de l'export du journal du réseau Bisonet (webhook, S3 ; sans secret), avec l'état de l'envoi",
+  "en": "Bisonet network log stream destinations (webhook, S3; without secrets), with the sending state"
+ },
+ {
+  "fr": "Envoyer le journal du réseau Bisonet vers un webhook JSON signé ou un stockage S3",
+  "en": "Send the Bisonet network log to a signed JSON webhook or S3 storage"
+ },
+ {
+  "fr": "Envoyer le journal du réseau Bisonet vers un webhook JSON signé ou un stockage S3 (secret de signature montré une fois)",
+  "en": "Send the Bisonet network log to a signed JSON webhook or S3 storage (signing secret shown once)"
+ },
+ {
+  "fr": "Envoyer un événement d'essai à une destination de l'export du journal Bisonet",
+  "en": "Send a test event to a Bisonet log stream destination"
+ },
+ {
+  "fr": "ID de la destination",
+  "en": "Destination ID"
+ },
+ {
+  "fr": "Journal exporté",
+  "en": "Exported log"
+ },
+ {
+  "fr": "Journal exporté : configuration (journal de l'organisation) ; network : bientôt",
+  "en": "Exported log: configuration (the organization's log); network: coming soon"
+ },
+ {
+  "fr": "Point d'accès (vide : AWS)",
+  "en": "Endpoint (empty: AWS)"
+ },
+ {
+  "fr": "Point d'accès, nom d'hôte public (ex. s3.fr-par.scw.cloud) ; vide : AWS",
+  "en": "Endpoint, public host name (e.g. s3.fr-par.scw.cloud); empty: AWS"
+ },
+ {
+  "fr": "Pour destination_type s3",
+  "en": "For destination_type s3"
+ },
+ {
+  "fr": "Pour destination_type webhook",
+  "en": "For destination_type webhook"
+ },
+ {
+  "fr": "Préfixe des objets (ex. bisonet) ; vide : à la racine",
+  "en": "Object prefix (e.g. bisonet); empty: at the root"
+ },
+ {
+  "fr": "Préfixe des objets (vide : à la racine)",
+  "en": "Object prefix (empty: at the root)"
+ },
+ {
+  "fr": "Renommer, suspendre, reprendre ou changer la destination d'un export du journal Bisonet",
+  "en": "Rename, pause, resume or change the destination of a Bisonet log stream"
+ },
+ {
+  "fr": "Région (ex. eu-west-3) ; vide : celle du bucket",
+  "en": "Region (e.g. eu-west-3); empty: the bucket's region"
+ },
+ {
+  "fr": "Secret de signature HMAC-SHA256 (webhook), montré une seule fois",
+  "en": "HMAC-SHA256 signing secret (webhook), shown only once"
+ },
+ {
+  "fr": "Supprimer une destination de l'export du journal Bisonet",
+  "en": "Delete a Bisonet log stream destination"
+ },
+ {
+  "fr": "Tout le journal disponible a été envoyé",
+  "en": "All the available log has been sent"
+ },
+ {
+  "fr": "failing : 24 h d'échecs, envoi suspendu jusqu'à une modification ou une réactivation",
+  "en": "failing: 24 h of failures, sending paused until a change or a re-enable"
+ },
+ {
+  "fr": "false : envoi suspendu (la position est gardée) ; true : reprise, et fin d'une suspension après échecs",
+  "en": "false: sending paused (the position is kept); true: resume, and end of a pause after failures"
+ },
+ {
+  "fr": "ok, HTTP <code>, unreachable, private address refused, s3: <erreur>…",
+  "en": "ok, HTTP <code>, unreachable, private address refused, s3: <error>…"
+ },
+ {
+  "fr": "ok, HTTP <code>, unreachable, private address refused ou s3 (détail dans error)",
+  "en": "ok, HTTP <code>, unreachable, private address refused or s3 (details in error)"
+ },
+ {
+  "fr": "Âge du plus ancien événement pas encore envoyé (approché pendant un rattrapage) ; 0 à jour",
+  "en": "Age of the oldest event not sent yet (approximate while catching up); 0 when up to date"
  }
 ]

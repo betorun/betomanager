@@ -11,13 +11,16 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
+	"github.com/thekrauss/kubemanager/internal/auth"
 	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
 	"github.com/thekrauss/kubemanager/internal/modules/alerts"
+	alertsSvc "github.com/thekrauss/kubemanager/internal/modules/alerts/service"
 	bisonetmod "github.com/thekrauss/kubemanager/internal/modules/bisonet"
 	bisonetRepo "github.com/thekrauss/kubemanager/internal/modules/bisonet/repository"
 	bisonetSvc "github.com/thekrauss/kubemanager/internal/modules/bisonet/service"
+	"github.com/thekrauss/kubemanager/internal/modules/bisonetlogs"
 	orgRepo "github.com/thekrauss/kubemanager/internal/modules/organizations/repository"
 )
 
@@ -124,6 +127,73 @@ func addBisonetRoutes(app *App) {
 	addBisonetAdminRoutes(grp, g, app.Controllers.BisonetAdmin)
 	addBisonetWebhookRoutes(grp, g, app.Controllers.Alerts)
 	addBisonetDeviceRoutes(grp, g, app.Controllers.BisonetDevice)
+	addBisonetLogStreamRoutes(grp, g, app.Controllers.BisonetLogs)
+}
+
+// bisonetLogsService : destinations de l'export du journal ; nil sans
+// Bisonet ou sans clé de chiffrement des secrets.
+func (a *App) bisonetLogsService() *bisonetlogs.Service {
+	if a.Config == nil || !a.Config.Bisonet.Enabled() || a.DB == nil {
+		return nil
+	}
+	sealer, err := auth.NewSealer(a.Config.IAM.STSKeyEncryptionKey)
+	if err != nil {
+		return nil
+	}
+	return &bisonetlogs.Service{DB: a.DB, Sealer: sealer, HTTP: alertsSvc.PublicHTTPClient()}
+}
+
+// newBisonetLogsController : routes de l'export du journal (nil : désactivé).
+func (a *App) newBisonetLogsController() *bisonetlogs.Controller {
+	svc := a.bisonetLogsService()
+	if svc == nil {
+		return nil
+	}
+	return &bisonetlogs.Controller{Service: svc}
+}
+
+// startBisonetLogStreams : envoi du journal aux destinations (worker) ; une
+// seule instance envoie (verrou Postgres).
+func (a *App) startBisonetLogStreams(ctx context.Context) {
+	svc := a.bisonetLogsService()
+	if svc == nil {
+		return
+	}
+	client, err := bisonet.Dial(a.Config.Bisonet)
+	if err != nil {
+		a.Logger.Errorw("bisonet log streams disabled: invalid configuration", zap.Error(err))
+		return
+	}
+	s := &bisonetlogs.Sender{Service: svc, Source: client.CloudSync, Locker: &bisonetRepo.Store{DB: a.DB},
+		Logger: a.Logger.With("component", "bisonet-log-streams")}
+	a.goWith(ctx, "bisonet-log-streams", func(ctx context.Context) {
+		defer func() { _ = client.Close() }()
+		s.Run(ctx)
+	})
+}
+
+// addBisonetLogStreamRoutes : export du journal du réseau vers un outil du
+// client (ADR 0031 de Bisonet). Lecture : outils du Copilot ; le reste dans
+// l'application Bisonet, par la personne (adresses et clés secrètes).
+func addBisonetLogStreamRoutes(grp *RouteGroup, g guards, h *bisonetlogs.Controller) {
+	if h == nil {
+		return
+	}
+	org := security.OrganizationParam("id")
+	grp.AddRoute("/log-streams", http.MethodGet, "Destinations de l'export du journal du réseau Bisonet (webhook, S3 ; sans secret), avec l'état de l'envoi",
+		g.Perm(iam.BisonetAuditRead, org), tonic.Handler(h.List, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "list_bisonet_log_streams"})
+	grp.AddRoute("/log-streams", http.MethodPost, "Envoyer le journal du réseau Bisonet vers un webhook JSON signé ou un stockage S3 (secret de signature montré une fois)",
+		g.PersonPerm(iam.BisonetLogStreamsManage, org), tonic.Handler(h.Create, http.StatusCreated))
+	grp.AddRoute("/log-streams/:streamID", http.MethodPatch, "Renommer, suspendre, reprendre ou changer la destination d'un export du journal Bisonet",
+		g.PersonPerm(iam.BisonetLogStreamsManage, org), tonic.Handler(h.Update, http.StatusOK))
+	grp.AddRoute("/log-streams/:streamID", http.MethodDelete, "Supprimer une destination de l'export du journal Bisonet",
+		g.PersonPerm(iam.BisonetLogStreamsManage, org), tonic.Handler(h.Delete, http.StatusNoContent))
+	grp.AddRoute("/log-streams/:streamID/test", http.MethodPost, "Envoyer un événement d'essai à une destination de l'export du journal Bisonet",
+		g.PersonPerm(iam.BisonetLogStreamsManage, org), tonic.Handler(h.Test, http.StatusOK))
+	grp.AddRoute("/log-streams/:streamID/deliveries", http.MethodGet, "Derniers lots envoyés à une destination de l'export du journal Bisonet (date, nombre, statut)",
+		g.Perm(iam.BisonetAuditRead, org), tonic.Handler(h.Deliveries, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "list_bisonet_log_stream_deliveries"})
 }
 
 // addBisonetWebhookRoutes : alertes du réseau envoyées aussi vers Slack,

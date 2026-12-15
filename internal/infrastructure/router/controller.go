@@ -10,6 +10,7 @@ import (
 	authSvc "github.com/thekrauss/kubemanager/internal/modules/auth/service"
 	"github.com/thekrauss/kubemanager/internal/modules/billing"
 	bisonetmod "github.com/thekrauss/kubemanager/internal/modules/bisonet"
+	"github.com/thekrauss/kubemanager/internal/modules/bisonetlogs"
 	"github.com/thekrauss/kubemanager/internal/modules/builds"
 	"github.com/thekrauss/kubemanager/internal/modules/clusters"
 	clustersSvc "github.com/thekrauss/kubemanager/internal/modules/clusters/service"
@@ -128,6 +129,9 @@ type ControllerContainer struct {
 	// BisonetDevice : connexion d'un appareil par le navigateur (bisonet up
 	// sans clé) ; nil sans Bisonet, sans Redis ou sans application « mesh ».
 	BisonetDevice *bisonetmod.DeviceController
+	// BisonetLogs : export du journal Bisonet (ADR 0031 de Bisonet) ; nil
+	// sans Bisonet ou sans clé de chiffrement.
+	BisonetLogs *bisonetlogs.Controller
 	// Assistance : accès d'assistance de l'équipe chez un client (ADR 0017).
 	Assistance *assistance.Controller
 	// Staff : personnel de l'exploitant (ADR 0021 §8).

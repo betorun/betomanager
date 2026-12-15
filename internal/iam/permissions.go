@@ -109,6 +109,9 @@ const (
 	BisonetPolicyUpdate Permission = "bisonet.policy.update"
 	// BisonetAuditRead : lire le journal du réseau Bisonet.
 	BisonetAuditRead Permission = "bisonet.audit.read"
+	// BisonetLogStreamsManage : envoyer le journal du réseau vers un outil
+	// du client (webhook, S3 ; ADR 0031 de Bisonet).
+	BisonetLogStreamsManage Permission = "bisonet.logStreams.manage"
 
 	// IP de sortie dédiée du projet (ADR 0014) : la voir ; la demander ou la
 	// rendre (facturée au mois).
@@ -339,6 +342,7 @@ var catalog = map[Permission]PermissionInfo{
 	BisonetPolicyGet:        {Title: "Lire les règles d'accès et le DNS du réseau Bisonet", CustomRoles: true},
 	BisonetPolicyUpdate:     {Title: "Modifier les règles d'accès et le DNS du réseau Bisonet", CustomRoles: true},
 	BisonetAuditRead:        {Title: "Lire le journal du réseau Bisonet", CustomRoles: true},
+	BisonetLogStreamsManage: {Title: "Envoyer le journal du réseau Bisonet vers un webhook ou un stockage S3", CustomRoles: true},
 	DatabasesStop:           {Title: "Arrêter et relancer une base de données (ses données sont gardées)", CustomRoles: true},
 	StorageBucketsList:      {Title: "Lister les buckets de stockage", CustomRoles: true},
 	StorageBucketsGet:       {Title: "Voir un bucket de stockage", CustomRoles: true},

@@ -158,6 +158,23 @@ func validateWebhookURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+// PublicURL : adresse https:// publique (mêmes règles qu'un webhook) et son
+// libellé masqué ; pour les autres envois vers le client (export du journal
+// Bisonet).
+func PublicURL(raw string) (u *url.URL, masked string, err error) {
+	if u, err = validateWebhookURL(raw); err != nil {
+		return nil, "", err
+	}
+	return u, hint(u), nil
+}
+
+// PublicHost : nom d'hôte qu'on accepte d'appeler (ni adresse privée, ni
+// nom local) ; la connexion vérifie de nouveau l'adresse (DNS).
+func PublicHost(host string) bool {
+	_, err := validateWebhookURL("https://" + host + "/")
+	return err == nil
+}
+
 // hint : hôte et fin du chemin (« hooks.slack.com/…/AbCd »).
 func hint(u *url.URL) string {
 	path := strings.Trim(u.EscapedPath(), "/")
