@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -253,11 +254,17 @@ func webhookBody(kind string, ev WebhookEvent) []byte {
 }
 
 // markdownEscape : texte affiché tel quel par Mattermost (pas de lien, de
-// mention ni de mise en forme venus d'un nom choisi par le client).
+// mention ni de mise en forme venus d'un nom choisi par le client). Une
+// adresse e-mail reste intacte (mentionRe).
 func markdownEscape(s string) string {
-	return strings.NewReplacer(`\`, `\\`, "[", `\[`, "]", `\]`, "(", `\(`, ")", `\)`, "*", `\*`, "_", `\_`,
-		"`", "\\`", "#", `\#`, "@", "@\u200b", "<", `\<`, ">", `\>`, "~", `\~`).Replace(s)
+	s = strings.NewReplacer(`\`, `\\`, "[", `\[`, "]", `\]`, "*", `\*`, "_", `\_`,
+		"`", "\\`", "#", `\#`, "<", `\<`, ">", `\>`, "~", `\~`).Replace(s)
+	return mentionRe.ReplaceAllString(s, "${1}@\u200b")
 }
+
+// mentionRe : « @ » qui n'est pas collé à une lettre ou un chiffre (une
+// adresse e-mail l'est).
+var mentionRe = regexp.MustCompile(`(^|[^\p{L}\p{N}_.])@`)
 
 func cut(s string, n int) string {
 	r := []rune(s)

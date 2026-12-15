@@ -110,7 +110,7 @@ func TestPost_DiscordMattermostAndOrgJSON(t *testing.T) {
 	require.Equal(t, "ok", s.post(context.Background(), row, ev))
 	var mm map[string]string
 	require.NoError(t, json.Unmarshal(body, &mm))
-	assert.Equal(t, "#### « srv » est hors ligne\n@\u200beveryone \\[clic\\]\\(https://x\\) \\*gras\\*\n[Bomba](https://mesh/app)", mm["text"],
+	assert.Equal(t, "#### « srv » est hors ligne\n@\u200beveryone \\[clic\\](https://x) \\*gras\\*\n[Bomba](https://mesh/app)", mm["text"],
 		"texte du client affiché tel quel : ni mention, ni lien, ni mise en forme")
 
 	row.Kind, row.SecretSealed = WebhookJSON, []byte("whsec_org")
@@ -128,6 +128,7 @@ func TestPost_DiscordMattermostAndOrgJSON(t *testing.T) {
 	assert.Equal(t, "srv", j["device"])
 	assert.Equal(t, "https://mesh/app", j["link"])
 	assert.NotContains(t, j, "project_id", "forme d'organisation, sans projet")
+	assert.Equal(t, "par awa@betorun.test, @\u200bici (@\u200bhere)", markdownEscape("par awa@betorun.test, @ici (@here)"), "adresse e-mail intacte")
 }
 
 // Une alerte Bisonet part aussi vers les webhooks de l'organisation, une
