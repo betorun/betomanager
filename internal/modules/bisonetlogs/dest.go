@@ -173,6 +173,18 @@ func (s *Service) deliver(ctx context.Context, r *row, b batch, test bool) error
 		}
 		return s.putBatch(ctx, r, *st.S3, sec, b, test)
 	}
+	var st Settings
+	_ = json.Unmarshal(r.Settings, &st)
+	switch {
+	case r.DestinationType == DestSplunk && st.Splunk != nil:
+		return s.splunk(ctx, r, *st.Splunk, sec, b)
+	case r.DestinationType == DestDatadog && st.Datadog != nil:
+		return s.datadog(ctx, r, *st.Datadog, sec, b)
+	case r.DestinationType == DestAxiom && st.Axiom != nil:
+		return s.axiom(ctx, *st.Axiom, sec, b)
+	case r.DestinationType == DestElasticsearch && st.Elasticsearch != nil:
+		return s.elasticsearch(ctx, *st.Elasticsearch, sec, b)
+	}
 	return &sendError{status: "error", err: ErrDestination}
 }
 
@@ -289,7 +301,7 @@ func putS3(ctx context.Context, st S3Settings, sec secrets, key string, body []b
 // TestResult : réponse de la destination à un lot d'essai.
 type TestResult struct {
 	OK     bool   `json:"ok"`
-	Status string `json:"status" description:"ok, HTTP <code>, unreachable, private address refused ou s3 (détail dans error)"`
+	Status string `json:"status" description:"ok, partial (événements refusés par la destination), HTTP <code>, unreachable, private address refused, s3 ou elasticsearch (détail dans error)"`
 	Error  string `json:"error"`
 }
 
@@ -305,6 +317,10 @@ func (s *Service) Test(ctx context.Context, org, id uuid.UUID) (*TestResult, err
 	err = s.deliver(ctx, r, batch{Events: []Event{ev}}, true)
 	if err == nil {
 		return &TestResult{OK: true, Status: "ok"}, nil
+	}
+	var pe *partialError
+	if errors.As(err, &pe) {
+		return &TestResult{Status: "partial", Error: pe.Error()}, nil
 	}
 	var se *sendError
 	if errors.As(err, &se) {

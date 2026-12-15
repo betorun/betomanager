@@ -4456,16 +4456,8 @@
   "en": "Bisonet network log stream destinations"
  },
  {
-  "fr": "Destinations de l'export du journal du réseau Bisonet (webhook, S3 ; sans secret), avec l'état de l'envoi",
-  "en": "Bisonet network log stream destinations (webhook, S3; without secrets), with the sending state"
- },
- {
   "fr": "Envoyer le journal du réseau Bisonet vers un webhook JSON signé ou un stockage S3",
   "en": "Send the Bisonet network log to a signed JSON webhook or S3 storage"
- },
- {
-  "fr": "Envoyer le journal du réseau Bisonet vers un webhook JSON signé ou un stockage S3 (secret de signature montré une fois)",
-  "en": "Send the Bisonet network log to a signed JSON webhook or S3 storage (signing secret shown once)"
  },
  {
   "fr": "Envoyer un événement d'essai à une destination de l'export du journal Bisonet",
@@ -4562,5 +4554,121 @@
  {
   "fr": "Journal exporté : configuration (journal de l'organisation) ; network (flux réseau, une fois activés par network-flow-logs)",
   "en": "Exported log: configuration (organization log); network (network flows, once enabled through network-flow-logs)"
+ },
+ {
+  "fr": "4 derniers caractères de la clé d'API",
+  "en": "Last 4 characters of the API key"
+ },
+ {
+  "fr": "4 derniers caractères du jeton d'API",
+  "en": "Last 4 characters of the API token"
+ },
+ {
+  "fr": "4 derniers caractères du jeton HEC",
+  "en": "Last 4 characters of the HEC token"
+ },
+ {
+  "fr": "Adresse https:// publique du cluster (ex. Elastic Cloud)",
+  "en": "Public https:// address of the cluster (e.g. Elastic Cloud)"
+ },
+ {
+  "fr": "Adresse https:// publique du collecteur HEC (ex. https://http-inputs-acme.splunkcloud.com) ; sans chemin : /services/collector/event",
+  "en": "Public https:// address of the HEC collector (e.g. https://http-inputs-acme.splunkcloud.com); without a path: /services/collector/event"
+ },
+ {
+  "fr": "Adresse masquée du cluster",
+  "en": "Masked cluster address"
+ },
+ {
+  "fr": "Adresse masquée du collecteur HEC",
+  "en": "Masked HEC collector address"
+ },
+ {
+  "fr": "Clé d'API Datadog, jamais renvoyée",
+  "en": "Datadog API key, never returned"
+ },
+ {
+  "fr": "Clé d'API encodée (champ encoded d'Elasticsearch), jamais renvoyée",
+  "en": "Encoded API key (Elasticsearch encoded field), never returned"
+ },
+ {
+  "fr": "Index ou flux de données (data stream)",
+  "en": "Index or data stream"
+ },
+ {
+  "fr": "Index ou flux de données (minuscules)",
+  "en": "Index or data stream (lowercase)"
+ },
+ {
+  "fr": "Index Splunk (vide : celui du jeton)",
+  "en": "Splunk index (empty: the token's default)"
+ },
+ {
+  "fr": "Index Splunk ; vide : celui du jeton",
+  "en": "Splunk index; empty: the token's default"
+ },
+ {
+  "fr": "Jeton d'API Axiom (droit d'ingestion), jamais renvoyé",
+  "en": "Axiom API token (ingest permission), never returned"
+ },
+ {
+  "fr": "Jeton HEC, jamais renvoyé",
+  "en": "HEC token, never returned"
+ },
+ {
+  "fr": "Jeu de données (dataset) existant",
+  "en": "Existing dataset"
+ },
+ {
+  "fr": "Jeu de données existant",
+  "en": "Existing dataset"
+ },
+ {
+  "fr": "ok, partial (événements refusés par la destination), HTTP <code>, unreachable, private address refused, s3 ou elasticsearch (détail dans error)",
+  "en": "ok, partial (events refused by the destination), HTTP <code>, unreachable, private address refused, s3 or elasticsearch (details in error)"
+ },
+ {
+  "fr": "ok, partial (événements refusés par la destination, la position avance), HTTP <code>, unreachable, private address refused, s3, elasticsearch…",
+  "en": "ok, partial (events refused by the destination, the position moves on), HTTP <code>, unreachable, private address refused, s3, elasticsearch…"
+ },
+ {
+  "fr": "Pour destination_type axiom",
+  "en": "For destination_type axiom"
+ },
+ {
+  "fr": "Pour destination_type datadog",
+  "en": "For destination_type datadog"
+ },
+ {
+  "fr": "Pour destination_type elasticsearch",
+  "en": "For destination_type elasticsearch"
+ },
+ {
+  "fr": "Pour destination_type splunk",
+  "en": "For destination_type splunk"
+ },
+ {
+  "fr": "Région du compte Axiom ; vide : us-east-1",
+  "en": "Axiom account region; empty: us-east-1"
+ },
+ {
+  "fr": "Région (edge deployment) du compte Axiom",
+  "en": "Axiom account region (edge deployment)"
+ },
+ {
+  "fr": "Site Datadog (datadoghq.com, datadoghq.eu…)",
+  "en": "Datadog site (datadoghq.com, datadoghq.eu…)"
+ },
+ {
+  "fr": "Site Datadog du compte",
+  "en": "Datadog site of the account"
+ },
+ {
+  "fr": "Destinations de l'export du journal du réseau Bisonet (webhook, S3, Splunk, Datadog, Axiom, Elasticsearch ; sans secret), avec l'état de l'envoi",
+  "en": "Bisonet network log stream destinations (webhook, S3, Splunk, Datadog, Axiom, Elasticsearch; without secrets), with the sending state"
+ },
+ {
+  "fr": "Envoyer le journal du réseau Bisonet vers un webhook JSON signé, un stockage S3, Splunk HEC, Datadog, Axiom ou Elasticsearch (secret de signature du webhook montré une fois)",
+  "en": "Send the Bisonet network log to a signed JSON webhook, S3 storage, Splunk HEC, Datadog, Axiom or Elasticsearch (webhook signing secret shown once)"
  }
 ]

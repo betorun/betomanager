@@ -60,7 +60,9 @@ func apiError(err error) error {
 		return nil
 	case errors.Is(err, ErrName), errors.Is(err, ErrKind), errors.Is(err, ErrDestination), errors.Is(err, ErrWebhook),
 		errors.Is(err, ErrS3Endpoint), errors.Is(err, ErrS3Bucket), errors.Is(err, ErrS3Prefix), errors.Is(err, ErrS3Region),
-		errors.Is(err, ErrS3Keys):
+		errors.Is(err, ErrS3Keys), errors.Is(err, ErrSplunkURL), errors.Is(err, ErrSplunkIndex), errors.Is(err, ErrDatadogSite),
+		errors.Is(err, ErrAxiomRegion), errors.Is(err, ErrAxiomData), errors.Is(err, ErrElasticURL), errors.Is(err, ErrElasticIdx),
+		errors.Is(err, ErrToken):
 		return betoerrors.New(betoerrors.CodeInvalidInput, err.Error())
 	case errors.Is(err, ErrNetwork):
 		return betoerrors.New(betoerrors.CodeConflict, err.Error())

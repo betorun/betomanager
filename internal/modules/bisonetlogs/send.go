@@ -127,6 +127,10 @@ func (s *Sender) drain(ctx context.Context, r *row) {
 		for _, b := range split(evs, gap) {
 			err := s.Service.deliver(ctx, r, b, false)
 			s.record(ctx, r, b, err)
+			var pe *partialError
+			if errors.As(err, &pe) {
+				err = nil // refus propres aux événements : un nouvel essai n'y changerait rien
+			}
 			if err != nil {
 				s.fail(ctx, r, b, err)
 				return
@@ -146,7 +150,10 @@ func (s *Sender) record(ctx context.Context, r *row, b batch, err error) {
 	d := deliveryRow{StreamID: r.ID, Delivery: Delivery{At: s.Service.now(), Events: len(b.Events),
 		FirstSeq: b.first(), LastSeq: b.last(), Status: "ok", Gap: b.Gap}}
 	var se *sendError
-	if errors.As(err, &se) {
+	var pe *partialError
+	if errors.As(err, &pe) {
+		d.Status, d.Error = "partial", truncate(pe.Error())
+	} else if errors.As(err, &se) {
 		d.Status = se.status
 		if se.err != nil {
 			d.Error = truncate(se.err.Error())
