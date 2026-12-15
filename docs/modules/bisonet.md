@@ -131,7 +131,7 @@ navigateur vers le control.
 
 Le journal du réseau part en continu vers un outil du client. Code :
 `internal/modules/bisonetlogs`, tables `bisonet_log_streams` et
-`bisonet_log_deliveries` (migration 108).
+`bisonet_log_deliveries` (migrations 108 et 109).
 
 | Route (sous `/organizations/{id}/bisonet`) | Permission | Copilot |
 |---|---|---|
@@ -144,9 +144,18 @@ Le journal du réseau part en continu vers un outil du client. Code :
 | `GET network-flow-logs` | `bisonet.policy.get` | `get_bisonet_network_flow_logs` |
 | `PUT network-flow-logs` | personne, `bisonet.logStreams.manage` | hors Copilot |
 
-- **Création** : `{"name", "kind": "configuration"|"network", "destination_type":
-  "webhook"|"s3", "webhook": {"url"}, "s3": {"endpoint", "region", "bucket",
-  "prefix", "access_key_id", "secret_access_key"}}`.
+- **Création** : `{"name", "kind": "configuration"|"network", "destination_type",
+  <réglages de la sorte>}`, une seule sorte de réglages par requête :
+
+  | `destination_type` | Réglages | Montré dans la liste |
+  |---|---|---|
+  | `webhook` | `webhook: {url}` | `url_hint` |
+  | `s3` | `s3: {endpoint, region, bucket, prefix, access_key_id, secret_access_key}` | sans la clé secrète, `access_key_hint` |
+  | `splunk` | `splunk: {url, index, token}` (adresse HEC ; sans chemin : `/services/collector/event`) | `url_hint`, `index`, `token_hint` |
+  | `datadog` | `datadog: {site, api_key}` (`datadoghq.com`, `us3.`, `us5.`, `datadoghq.eu`, `ap1.`, `ap2.`, `ddog-gov.com`) | `site`, `api_key_hint` |
+  | `axiom` | `axiom: {region, dataset, token}` (`us-east-1` par défaut, ou `eu-central-1`) | `region`, `dataset`, `token_hint` |
+  | `elasticsearch` | `elasticsearch: {url, index, api_key}` (clé encodée) | `url_hint`, `index`, `api_key_hint` |
+
   - La réponse porte `signing_secret` (webhook) une seule fois.
   - Les adresses et les clés sont chiffrées et ne sont jamais relues : la
     liste montre `webhook.url_hint` et `s3.access_key_hint`.
@@ -169,6 +178,27 @@ Le journal du réseau part en continu vers un outil du client. Code :
     d'alertes ;
   - S3 : objet `<prefix>/<kind>/AAAA/MM/JJ/HH/<premier>-<dernier>.ndjson.gz`
     (une ligne JSON par événement), métadonnées `stream-id` et `gap` ;
+  - Splunk : `POST` HEC, `Authorization: Splunk <jeton>`, un objet par
+    événement (`time`, `host: bisonet`, `source: bisonet`,
+    `sourcetype: bisonet:<kind>`, `index` s'il est donné, `event`) ;
+    attention : un index inexistant est accepté par HEC et les
+    événements sont jetés (vu à l'essai réel) ;
+  - Datadog : `POST https://http-intake.logs.<site>/api/v2/logs`,
+    `DD-API-KEY` ; par événement `ddsource`/`service: bisonet`, `hostname`
+    (appareil, sinon `bisonet`), `ddtags` (`kind`, `organization`,
+    `stream`), `message` (type), `timestamp` (ms) et l'événement sous
+    `bisonet` ;
+  - Axiom : `POST https://<région>.aws.edge.axiom.co/v1/ingest/<dataset>`,
+    `Bearer` ; l'événement avec `_time` ;
+  - Elasticsearch : `POST <url>/_bulk` en `create` avec `_id` = `id` de
+    l'événement (un renvoi répond 409 : compté comme reçu),
+    `Authorization: ApiKey`, `@timestamp`, `payload` en texte (sa forme
+    change d'un type d'événement à l'autre et casserait le mapping) ;
+  - `partial` : Axiom (`failed`) ou Elasticsearch (refus propre à un
+    document, 4xx hors 401/403/404/409/429) ont refusé une partie du lot :
+    noté avec le nombre et le type d'erreur, la position avance quand
+    même. Surcharge (429), panne (5xx), droits ou index absent : le lot
+    entier est renvoyé plus tard ;
   - échec : nouvel essai après 10 s, puis attente doublée jusqu'à 10 min ;
     après 24 h d'échecs, `paused_reason: failing` (reprise par un `PATCH`) ;
   - `gap: true` : des événements après la position ont été purgés par la

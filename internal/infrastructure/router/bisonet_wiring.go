@@ -202,10 +202,10 @@ func addBisonetLogStreamRoutes(grp *RouteGroup, g guards, h *bisonetlogs.Control
 		return
 	}
 	org := security.OrganizationParam("id")
-	grp.AddRoute("/log-streams", http.MethodGet, "Destinations de l'export du journal du réseau Bisonet (webhook, S3 ; sans secret), avec l'état de l'envoi",
+	grp.AddRoute("/log-streams", http.MethodGet, "Destinations de l'export du journal du réseau Bisonet (webhook, S3, Splunk, Datadog, Axiom, Elasticsearch ; sans secret), avec l'état de l'envoi",
 		g.Perm(iam.BisonetAuditRead, org), tonic.Handler(h.List, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "list_bisonet_log_streams"})
-	grp.AddRoute("/log-streams", http.MethodPost, "Envoyer le journal du réseau Bisonet vers un webhook JSON signé ou un stockage S3 (secret de signature montré une fois)",
+	grp.AddRoute("/log-streams", http.MethodPost, "Envoyer le journal du réseau Bisonet vers un webhook JSON signé, un stockage S3, Splunk HEC, Datadog, Axiom ou Elasticsearch (secret de signature du webhook montré une fois)",
 		g.PersonPerm(iam.BisonetLogStreamsManage, org), tonic.Handler(h.Create, http.StatusCreated))
 	grp.AddRoute("/log-streams/:streamID", http.MethodPatch, "Renommer, suspendre, reprendre ou changer la destination d'un export du journal Bisonet",
 		g.PersonPerm(iam.BisonetLogStreamsManage, org), tonic.Handler(h.Update, http.StatusOK))

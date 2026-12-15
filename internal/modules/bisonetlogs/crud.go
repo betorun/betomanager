@@ -28,11 +28,107 @@ type S3Input struct {
 
 // CreateRequest : nouvelle destination.
 type CreateRequest struct {
-	Name            string        `json:"name" binding:"required" description:"Nom affiché (1 à 60 caractères)"`
-	Kind            string        `json:"kind" binding:"required" enum:"configuration,network" description:"Journal exporté : configuration (journal de l'organisation) ; network (flux réseau, une fois activés par network-flow-logs)"`
-	DestinationType string        `json:"destination_type" binding:"required" enum:"webhook,s3"`
-	Webhook         *WebhookInput `json:"webhook" description:"Pour destination_type webhook"`
-	S3              *S3Input      `json:"s3" description:"Pour destination_type s3"`
+	Name            string              `json:"name" binding:"required" description:"Nom affiché (1 à 60 caractères)"`
+	Kind            string              `json:"kind" binding:"required" enum:"configuration,network" description:"Journal exporté : configuration (journal de l'organisation) ; network (flux réseau, une fois activés par network-flow-logs)"`
+	DestinationType string              `json:"destination_type" binding:"required" enum:"webhook,s3,splunk,datadog,axiom,elasticsearch"`
+	Webhook         *WebhookInput       `json:"webhook" description:"Pour destination_type webhook"`
+	S3              *S3Input            `json:"s3" description:"Pour destination_type s3"`
+	Splunk          *SplunkInput        `json:"splunk" description:"Pour destination_type splunk"`
+	Datadog         *DatadogInput       `json:"datadog" description:"Pour destination_type datadog"`
+	Axiom           *AxiomInput         `json:"axiom" description:"Pour destination_type axiom"`
+	Elasticsearch   *ElasticsearchInput `json:"elasticsearch" description:"Pour destination_type elasticsearch"`
+}
+
+// inputs : réglages donnés, une sorte au plus.
+type inputs struct {
+	Webhook       *WebhookInput
+	S3            *S3Input
+	Splunk        *SplunkInput
+	Datadog       *DatadogInput
+	Axiom         *AxiomInput
+	Elasticsearch *ElasticsearchInput
+}
+
+// only : la sorte des réglages donnés ("" : aucun ; "?" : plusieurs).
+func (in inputs) only() string {
+	kind := ""
+	for t, set := range map[string]bool{DestWebhook: in.Webhook != nil, DestS3: in.S3 != nil, DestSplunk: in.Splunk != nil,
+		DestDatadog: in.Datadog != nil, DestAxiom: in.Axiom != nil, DestElasticsearch: in.Elasticsearch != nil} {
+		if !set {
+			continue
+		}
+		if kind != "" {
+			return "?"
+		}
+		kind = t
+	}
+	return kind
+}
+
+// apply : réglages de la sorte typ, in par-dessus st et sec. Une adresse
+// de webhook validée ici ; son secret de signature est créé par Create.
+func apply(typ string, st *Settings, sec *secrets, in inputs) error {
+	if k := in.only(); k != typ {
+		switch {
+		case k == "" && typ == DestWebhook:
+			return ErrWebhook
+		case k == "" && typ == DestS3:
+			return ErrS3Bucket
+		}
+		return ErrDestination
+	}
+	var err error
+	switch typ {
+	case DestWebhook:
+		u, masked, e := alerts.PublicURL(in.Webhook.URL)
+		if e != nil {
+			return ErrWebhook
+		}
+		sec.URL, st.Webhook = u.String(), &WebhookSettings{URLHint: masked}
+	case DestS3:
+		cur := S3Settings{}
+		if st.S3 != nil {
+			cur = *st.S3
+		}
+		var v S3Settings
+		v, *sec, err = applyS3(cur, *sec, in.S3)
+		st.S3 = &v
+	case DestSplunk:
+		cur := SplunkSettings{}
+		if st.Splunk != nil {
+			cur = *st.Splunk
+		}
+		var v SplunkSettings
+		v, *sec, err = applySplunk(cur, *sec, in.Splunk)
+		st.Splunk = &v
+	case DestDatadog:
+		cur := DatadogSettings{}
+		if st.Datadog != nil {
+			cur = *st.Datadog
+		}
+		var v DatadogSettings
+		v, *sec, err = applyDatadog(cur, *sec, in.Datadog)
+		st.Datadog = &v
+	case DestAxiom:
+		cur := AxiomSettings{}
+		if st.Axiom != nil {
+			cur = *st.Axiom
+		}
+		var v AxiomSettings
+		v, *sec, err = applyAxiom(cur, *sec, in.Axiom)
+		st.Axiom = &v
+	case DestElasticsearch:
+		cur := ElasticsearchSettings{}
+		if st.Elasticsearch != nil {
+			cur = *st.Elasticsearch
+		}
+		var v ElasticsearchSettings
+		v, *sec, err = applyElasticsearch(cur, *sec, in.Elasticsearch)
+		st.Elasticsearch = &v
+	default:
+		return ErrDestination
+	}
+	return err
 }
 
 // Created : la destination, et le secret de signature (webhook) montré
@@ -44,10 +140,14 @@ type Created struct {
 
 // UpdateRequest : champs absents inchangés ; un secret absent reste le même.
 type UpdateRequest struct {
-	Name    *string       `json:"name"`
-	Enabled *bool         `json:"enabled" description:"false : envoi suspendu (la position est gardée) ; true : reprise, et fin d'une suspension après échecs"`
-	Webhook *WebhookInput `json:"webhook"`
-	S3      *S3Input      `json:"s3"`
+	Name          *string             `json:"name"`
+	Enabled       *bool               `json:"enabled" description:"false : envoi suspendu (la position est gardée) ; true : reprise, et fin d'une suspension après échecs"`
+	Webhook       *WebhookInput       `json:"webhook"`
+	S3            *S3Input            `json:"s3"`
+	Splunk        *SplunkInput        `json:"splunk"`
+	Datadog       *DatadogInput       `json:"datadog"`
+	Axiom         *AxiomInput         `json:"axiom"`
+	Elasticsearch *ElasticsearchInput `json:"elasticsearch"`
 }
 
 // StreamList : destinations de l'organisation.
@@ -147,31 +247,14 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, by string, in Creat
 	var st Settings
 	var sec secrets
 	out := &Created{}
-	switch in.DestinationType {
-	case DestWebhook:
-		if in.Webhook == nil {
-			return nil, ErrWebhook
-		}
-		u, masked, err := alerts.PublicURL(in.Webhook.URL)
-		if err != nil {
-			return nil, ErrWebhook
-		}
+	if err := apply(in.DestinationType, &st, &sec, inputs{in.Webhook, in.S3, in.Splunk, in.Datadog, in.Axiom, in.Elasticsearch}); err != nil {
+		return nil, err
+	}
+	if in.DestinationType == DestWebhook {
 		if sec.SigningSecret, err = newSigningSecret(); err != nil {
 			return nil, err
 		}
-		sec.URL, st.Webhook = u.String(), &WebhookSettings{URLHint: masked}
 		out.SigningSecret = sec.SigningSecret
-	case DestS3:
-		if in.S3 == nil {
-			return nil, ErrS3Bucket
-		}
-		s3, keys, err := applyS3(S3Settings{}, secrets{}, in.S3)
-		if err != nil {
-			return nil, err
-		}
-		sec, st.S3 = keys, &s3
-	default:
-		return nil, ErrDestination
 	}
 	if r.Settings, err = json.Marshal(st); err != nil {
 		return nil, err
@@ -229,36 +312,15 @@ func (s *Service) Update(ctx context.Context, org, id uuid.UUID, in UpdateReques
 	if in.Enabled != nil {
 		set["enabled"] = *in.Enabled
 	}
-	if in.Webhook != nil || in.S3 != nil {
+	if ins := (inputs{in.Webhook, in.S3, in.Splunk, in.Datadog, in.Axiom, in.Elasticsearch}); ins.only() != "" {
 		var st Settings
 		_ = json.Unmarshal(r.Settings, &st)
 		sec, err := s.open(r)
 		if err != nil {
 			return nil, err
 		}
-		switch r.DestinationType {
-		case DestWebhook:
-			if in.S3 != nil || in.Webhook == nil {
-				return nil, ErrDestination
-			}
-			u, masked, err := alerts.PublicURL(in.Webhook.URL)
-			if err != nil {
-				return nil, ErrWebhook
-			}
-			sec.URL, st.Webhook = u.String(), &WebhookSettings{URLHint: masked}
-		case DestS3:
-			if in.Webhook != nil || in.S3 == nil {
-				return nil, ErrDestination
-			}
-			cur := S3Settings{}
-			if st.S3 != nil {
-				cur = *st.S3
-			}
-			s3, keys, err := applyS3(cur, sec, in.S3)
-			if err != nil {
-				return nil, err
-			}
-			st.S3, sec = &s3, keys
+		if err := apply(r.DestinationType, &st, &sec, ins); err != nil {
+			return nil, err
 		}
 		b, err := json.Marshal(st)
 		if err != nil {

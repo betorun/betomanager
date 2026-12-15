@@ -52,10 +52,6 @@
   "en": "this code is unknown or has expired: run bisonet up again on the device"
  },
  {
-  "fr": "Le type de destination doit être webhook ou s3",
-  "en": "destination type must be webhook or s3"
- },
- {
   "fr": "Le journal doit être configuration ou network",
   "en": "log kind must be configuration or network"
  },
@@ -98,5 +94,41 @@
  {
   "fr": "Le réseau Bisonet est injoignable",
   "en": "the Bisonet network could not be reached"
+ },
+ {
+  "fr": "Le type de destination doit être webhook, s3, splunk, datadog, axiom ou elasticsearch, avec ses réglages",
+  "en": "destination type must be webhook, s3, splunk, datadog, axiom or elasticsearch, with its settings"
+ },
+ {
+  "fr": "Le nom du jeu de données Axiom n'est pas valide",
+  "en": "the Axiom dataset name is not valid"
+ },
+ {
+  "fr": "La région Axiom doit être us-east-1 ou eu-central-1",
+  "en": "the Axiom region must be us-east-1 or eu-central-1"
+ },
+ {
+  "fr": "Le site Datadog n'est pas valide",
+  "en": "the Datadog site is not valid"
+ },
+ {
+  "fr": "L'adresse Elasticsearch doit être une adresse https:// publique",
+  "en": "the Elasticsearch address must be a public https:// address"
+ },
+ {
+  "fr": "Le nom de l'index Elasticsearch n'est pas valide",
+  "en": "the Elasticsearch index name is not valid"
+ },
+ {
+  "fr": "L'adresse du collecteur Splunk HEC doit être une adresse https:// publique",
+  "en": "the Splunk HEC address must be a public https:// address"
+ },
+ {
+  "fr": "Le nom de l'index Splunk n'est pas valide",
+  "en": "the Splunk index name is not valid"
+ },
+ {
+  "fr": "Le jeton ou la clé d'API est obligatoire (512 caractères au plus)",
+  "en": "the token or API key is required (at most 512 characters)"
  }
 ]

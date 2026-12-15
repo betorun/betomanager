@@ -372,3 +372,78 @@ func TestE2E_NetworkFlowStream(t *testing.T) {
 		Path: "relay", WindowStart: e.Flow.WindowStart, WindowEnd: e.Flow.WindowEnd, Dropped: 3}, *e.Flow)
 	assert.True(t, e.Flow.WindowStart.Equal(start))
 }
+
+// Destinations du lot 4 : création (migration 109), modification partielle,
+// et lot partiellement refusé qui fait quand même avancer la position.
+func TestE2E_MoreDestinations(t *testing.T) {
+	db := e2eDB(t)
+	ctx := context.Background()
+	org := uuid.New()
+	require.NoError(t, db.Exec(`INSERT INTO organizations (id, display_name) VALUES (?, 'outils')`, org).Error)
+	t.Cleanup(func() { db.Exec(`DELETE FROM organizations WHERE id = ?`, org) })
+
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(b))
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"errors":true,"items":[{"create":{"status":201}},{"create":{"status":400,"error":{"type":"mapper_parsing_exception"}}}]}`))
+	}))
+	defer srv.Close()
+	to, _ := url.Parse(srv.URL)
+	svc := &Service{DB: db, Sealer: plainSealer{}, HTTP: &http.Client{Transport: redirect{to}}, Now: time.Now}
+
+	for _, in := range []CreateRequest{
+		{Name: "splunk", Kind: KindConfiguration, DestinationType: DestSplunk, Splunk: &SplunkInput{URL: ptr("https://splunk.example.com"), Token: ptr("hec-1234")}},
+		{Name: "datadog", Kind: KindConfiguration, DestinationType: DestDatadog, Datadog: &DatadogInput{Site: ptr("datadoghq.eu"), APIKey: ptr("dd-5678")}},
+		{Name: "axiom", Kind: KindConfiguration, DestinationType: DestAxiom, Axiom: &AxiomInput{Dataset: ptr("bisonet"), Token: ptr("xaat-9012")}},
+	} {
+		c, err := svc.Create(ctx, org, "user:awa", in)
+		require.NoError(t, err, in.Name)
+		assert.Empty(t, c.SigningSecret)
+	}
+	_, err := svc.Create(ctx, org, "", CreateRequest{Name: "x", Kind: KindConfiguration, DestinationType: DestSplunk,
+		Datadog: &DatadogInput{Site: ptr("datadoghq.com"), APIKey: ptr("k")}})
+	assert.ErrorIs(t, err, ErrDestination)
+
+	es, err := svc.Create(ctx, org, "", CreateRequest{Name: "elastic", Kind: KindConfiguration, DestinationType: DestElasticsearch,
+		Elasticsearch: &ElasticsearchInput{URL: ptr("https://es.example.com"), Index: ptr("bisonet"), APIKey: ptr("api-3456")}})
+	require.NoError(t, err)
+	assert.Equal(t, "…3456", es.Elasticsearch.APIKeyHint)
+	l, err := svc.List(ctx, org)
+	require.NoError(t, err)
+	b, _ := json.Marshal(l)
+	for _, secret := range []string{"hec-1234", "dd-5678", "xaat-9012", "api-3456"} {
+		assert.NotContains(t, string(b), secret, "jamais de secret dans la liste")
+	}
+
+	// Modification : index changé, clé gardée ; une autre sorte refusée.
+	up, err := svc.Update(ctx, org, es.ID, UpdateRequest{Elasticsearch: &ElasticsearchInput{Index: ptr("bisonet-v2")}})
+	require.NoError(t, err)
+	assert.Equal(t, "bisonet-v2", up.Elasticsearch.Index)
+	assert.Equal(t, "…3456", up.Elasticsearch.APIKeyHint)
+	_, err = svc.Update(ctx, org, es.ID, UpdateRequest{Splunk: &SplunkInput{Token: ptr("t")}})
+	assert.ErrorIs(t, err, ErrDestination)
+
+	// Envoi : seule la destination Elasticsearch est active.
+	require.NoError(t, db.Exec(`UPDATE bisonet_log_streams SET enabled = false WHERE organization_id = ? AND id <> ?`, org, es.ID).Error)
+	src := &fakeSource{}
+	src.add(org, 3, 4)
+	(&Sender{Service: svc, Source: src}).Cycle(ctx)
+	mu.Lock()
+	require.Len(t, bodies, 1)
+	assert.Contains(t, bodies[0], `"_index":"bisonet-v2"`)
+	mu.Unlock()
+	d, err := svc.Deliveries(ctx, org, es.ID)
+	require.NoError(t, err)
+	require.Len(t, d.Deliveries, 1)
+	assert.Equal(t, "partial", d.Deliveries[0].Status)
+	assert.Equal(t, "1 event(s) rejected: mapper_parsing_exception", d.Deliveries[0].Error)
+	var after int64
+	require.NoError(t, db.Raw(`SELECT after_seq FROM bisonet_log_streams WHERE id = ?`, es.ID).Scan(&after).Error)
+	assert.Equal(t, int64(4), after, "la position avance malgré le refus")
+	st := streamOf(t, svc, org, es.ID)
+	assert.Empty(t, st.LastError)
+}

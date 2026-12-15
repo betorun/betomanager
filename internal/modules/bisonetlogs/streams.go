@@ -1,6 +1,7 @@
 // Package bisonetlogs : export du journal Bisonet en continu (ADR 0031 de
-// Bisonet, lot 2). Une organisation choisit des destinations (webhook JSON
-// signé, stockage compatible S3) ; l'envoyeur du worker lit le journal dans
+// Bisonet, lots 2 à 4). Une organisation choisit des destinations (webhook
+// JSON signé, stockage compatible S3, Splunk HEC, Datadog, Axiom,
+// Elasticsearch) ; l'envoyeur du worker lit le journal dans
 // l'ordre (CloudSyncService.ReadLogStream) et l'y envoie par lots, au moins
 // une fois (la destination dédoublonne par id).
 package bisonetlogs
@@ -27,8 +28,12 @@ const (
 	KindConfiguration = "configuration"
 	KindNetwork       = "network"
 
-	DestWebhook = "webhook"
-	DestS3      = "s3"
+	DestWebhook       = "webhook"
+	DestS3            = "s3"
+	DestSplunk        = "splunk"
+	DestDatadog       = "datadog"
+	DestAxiom         = "axiom"
+	DestElasticsearch = "elasticsearch"
 )
 
 // Plafonds (ADR 0031 § 4).
@@ -46,7 +51,7 @@ var (
 	ErrName        = errors.New("log stream name must be 1 to 60 characters")
 	ErrKind        = errors.New("log kind must be configuration or network")
 	ErrNetwork     = errors.New("the network flow log is not enabled for this organization")
-	ErrDestination = errors.New("destination type must be webhook or s3")
+	ErrDestination = errors.New("destination type must be webhook, s3, splunk, datadog, axiom or elasticsearch, with its settings")
 	ErrWebhook     = alerts.ErrWebhookURL
 	ErrS3Endpoint  = errors.New("the S3 endpoint must be a public host name (empty: AWS)")
 	ErrS3Bucket    = errors.New("the S3 bucket name is not valid")
@@ -79,8 +84,12 @@ type S3Settings struct {
 
 // Settings : réglages non secrets d'une destination (colonne settings).
 type Settings struct {
-	Webhook *WebhookSettings `json:"webhook,omitempty"`
-	S3      *S3Settings      `json:"s3,omitempty"`
+	Webhook       *WebhookSettings       `json:"webhook,omitempty"`
+	S3            *S3Settings            `json:"s3,omitempty"`
+	Splunk        *SplunkSettings        `json:"splunk,omitempty"`
+	Datadog       *DatadogSettings       `json:"datadog,omitempty"`
+	Axiom         *AxiomSettings         `json:"axiom,omitempty"`
+	Elasticsearch *ElasticsearchSettings `json:"elasticsearch,omitempty"`
 }
 
 // secrets : partie chiffrée (colonne secrets_sealed).
@@ -89,24 +98,31 @@ type secrets struct {
 	SigningSecret string `json:"signing_secret,omitempty"`
 	AccessKeyID   string `json:"access_key_id,omitempty"`
 	SecretKey     string `json:"secret_access_key,omitempty"`
+	// Token : jeton HEC (Splunk), clé d'API (Datadog, Elasticsearch) ou
+	// jeton d'API (Axiom).
+	Token string `json:"token,omitempty"`
 }
 
 // Stream : une destination, telle que montrée dans la console.
 type Stream struct {
-	ID              uuid.UUID        `json:"id"`
-	Kind            string           `json:"kind" enum:"configuration,network" description:"Journal exporté"`
-	DestinationType string           `json:"destination_type" enum:"webhook,s3"`
-	Name            string           `json:"name"`
-	Enabled         bool             `json:"enabled"`
-	Webhook         *WebhookSettings `json:"webhook,omitempty"`
-	S3              *S3Settings      `json:"s3,omitempty"`
-	CreatedAt       time.Time        `json:"created_at"`
-	LastSuccessAt   *time.Time       `json:"last_success_at"`
-	LastErrorAt     *time.Time       `json:"last_error_at"`
-	LastError       string           `json:"last_error" description:"Dernière erreur d'envoi (ok si last_success_at est plus récent)"`
-	CaughtUp        bool             `json:"caught_up" description:"Tout le journal disponible a été envoyé"`
-	LagSeconds      int64            `json:"lag_seconds" description:"Âge du plus ancien événement pas encore envoyé (approché pendant un rattrapage) ; 0 à jour"`
-	PausedReason    string           `json:"paused_reason" enum:"failing," description:"failing : 24 h d'échecs, envoi suspendu jusqu'à une modification ou une réactivation"`
+	ID              uuid.UUID              `json:"id"`
+	Kind            string                 `json:"kind" enum:"configuration,network" description:"Journal exporté"`
+	DestinationType string                 `json:"destination_type" enum:"webhook,s3,splunk,datadog,axiom,elasticsearch"`
+	Name            string                 `json:"name"`
+	Enabled         bool                   `json:"enabled"`
+	Webhook         *WebhookSettings       `json:"webhook,omitempty"`
+	S3              *S3Settings            `json:"s3,omitempty"`
+	Splunk          *SplunkSettings        `json:"splunk,omitempty"`
+	Datadog         *DatadogSettings       `json:"datadog,omitempty"`
+	Axiom           *AxiomSettings         `json:"axiom,omitempty"`
+	Elasticsearch   *ElasticsearchSettings `json:"elasticsearch,omitempty"`
+	CreatedAt       time.Time              `json:"created_at"`
+	LastSuccessAt   *time.Time             `json:"last_success_at"`
+	LastErrorAt     *time.Time             `json:"last_error_at"`
+	LastError       string                 `json:"last_error" description:"Dernière erreur d'envoi (ok si last_success_at est plus récent)"`
+	CaughtUp        bool                   `json:"caught_up" description:"Tout le journal disponible a été envoyé"`
+	LagSeconds      int64                  `json:"lag_seconds" description:"Âge du plus ancien événement pas encore envoyé (approché pendant un rattrapage) ; 0 à jour"`
+	PausedReason    string                 `json:"paused_reason" enum:"failing," description:"failing : 24 h d'échecs, envoi suspendu jusqu'à une modification ou une réactivation"`
 }
 
 // row : ligne de bisonet_log_streams.
@@ -143,7 +159,7 @@ type Delivery struct {
 	Events   int       `json:"events"`
 	FirstSeq int64     `json:"first_seq"`
 	LastSeq  int64     `json:"last_seq"`
-	Status   string    `json:"status" description:"ok, HTTP <code>, unreachable, private address refused, s3: <erreur>…"`
+	Status   string    `json:"status" description:"ok, partial (événements refusés par la destination, la position avance), HTTP <code>, unreachable, private address refused, s3, elasticsearch…"`
 	Error    string    `json:"error"`
 	Gap      bool      `json:"gap" description:"Des événements plus anciens ont été purgés par la rétention avant d'être envoyés"`
 }
@@ -186,7 +202,7 @@ func (r *row) stream(now time.Time) Stream {
 		CaughtUp: r.CaughtUp, PausedReason: r.PausedReason}
 	var st Settings
 	_ = json.Unmarshal(r.Settings, &st)
-	out.Webhook, out.S3 = st.Webhook, st.S3
+	out.Webhook, out.S3, out.Splunk, out.Datadog, out.Axiom, out.Elasticsearch = st.Webhook, st.S3, st.Splunk, st.Datadog, st.Axiom, st.Elasticsearch
 	switch {
 	case r.CaughtUp:
 	case r.PendingSince != nil: // lot en échec : âge de son plus ancien événement
