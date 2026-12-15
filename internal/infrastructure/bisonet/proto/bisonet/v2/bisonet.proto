@@ -144,6 +144,10 @@ service AgentService {
   // applications de l'appareil (proxy MCP, passerelle vers les modèles),
   // par minute, au journal d'audit de l'organisation. Jamais le contenu.
   rpc ReportAppEvents(AppEventsReport) returns (google.protobuf.Empty);
+  // Journal des flux réseau (ADR 0031, lot 3) : flux vus par le tunnel de
+  // l'appareil pendant une minute, envoyés seulement quand l'organisation
+  // l'a activé (NetmapUpdate.flow_logs). Jamais le contenu des paquets.
+  rpc ReportFlowLogs(FlowLogsReport) returns (google.protobuf.Empty);
   // Exposition publique (ADR 0021) : l'appareil demande ou retire son
   // adresse publique ; le control dit si les règles et l'offre la
   // permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -279,6 +283,10 @@ message NetmapUpdate {
   // Applications que l'appareil sert comme connecteur ; son filtre porte
   // les entrées de destination app:<nom> (adresses apprises pour elle).
   repeated ConnectorApp connector_apps = 23;
+  // Journal des flux réseau activé par l'organisation (ADR 0031, lot 3) :
+  // l'appareil compte ses flux et les envoie chaque minute
+  // (ReportFlowLogs). Faux : il ne compte rien.
+  bool flow_logs = 24;
 }
 
 // AppRoute : application jointe par un connecteur. domains : « exemple.com »
@@ -420,6 +428,46 @@ message AppEventSummary {
   int64 cache_tokens = 14;
   double cost = 15;
   string currency = 16;
+}
+
+// FlowLogsReport : flux d'une fenêtre (une minute en général), 5 000 au
+// plus ; dropped : flux vus mais non rapportés (plafond de l'agent).
+message FlowLogsReport {
+  google.protobuf.Timestamp window_start = 1;
+  google.protobuf.Timestamp window_end = 2;
+  repeated FlowLog flows = 3;
+  int64 dropped = 4;
+}
+
+// FlowLog : un flux pendant une fenêtre, vu par l'appareil qui le
+// rapporte (chaque côté rapporte le sien). Un flux : adresse source (qui a
+// ouvert), adresse destination, protocole IP (6 TCP, 17 UDP, 1 ICMP, 58
+// ICMPv6…), port destination (0 sans port). tx : de la source vers la
+// destination, rx : l'inverse. path : direct, relay, ou vide (inconnu).
+// L'agent remplit adresses, protocole, port, compteurs et chemin ; le
+// control ajoute seq, id, organisation, appareils et fenêtre (src_node_id,
+// dst_node_id vides si l'adresse n'est pas un appareil : sous-réseau, nœud
+// de sortie, application). dropped : celui du rapport, répété sur chaque
+// ligne.
+message FlowLog {
+  int64 seq = 1;
+  string id = 2;
+  string tenant_id = 3;
+  string reporter_node_id = 4;
+  string src_node_id = 5;
+  string dst_node_id = 6;
+  string src_addr = 7;
+  string dst_addr = 8;
+  uint32 protocol = 9;
+  uint32 dst_port = 10;
+  int64 tx_bytes = 11;
+  int64 tx_packets = 12;
+  int64 rx_bytes = 13;
+  int64 rx_packets = 14;
+  string path = 15;
+  google.protobuf.Timestamp window_start = 16;
+  google.protobuf.Timestamp window_end = 17;
+  int64 dropped = 18;
 }
 
 // ServiceHealth : healthy faux : l'application ne répond plus ; detail :
@@ -748,7 +796,7 @@ message LogStreamRequest {
 // (une transaction encore ouverte ne laisse pas de trou derrière elle).
 message LogStreamPage {
   repeated AuditEvent configuration = 1;
-  // 2 : flux réseau (lot 3).
+  repeated FlowLog network = 2;
   int64 last_seq = 3;   // à repasser dans after_seq ; after_seq si rien de neuf
   int64 purged_seq = 4; // plus grand seq purgé (rétention) ; after_seq < purged_seq : trou
 }
@@ -850,6 +898,10 @@ service AdminService {
   // réservée aux administrateurs ; auditée.
   rpc GetOfflineAlerts(TenantRequest) returns (OfflineAlertConfig);
   rpc UpdateOfflineAlerts(OfflineAlertConfig) returns (OfflineAlertConfig);
+  // Journal des flux réseau (ADR 0031 § 3) : désactivé par défaut. Lecture
+  // pour tout membre, modification réservée aux administrateurs ; auditée.
+  rpc GetFlowLogs(TenantRequest) returns (FlowLogsConfig);
+  rpc UpdateFlowLogs(FlowLogsConfig) returns (FlowLogsConfig);
 
   // V2
   rpc ConfigureAuditSink(AuditSinkConfig) returns (AuditSinkConfig);
@@ -1203,6 +1255,14 @@ message OfflineAlertConfig {
   // Réponse seulement : dernière modification et son auteur.
   google.protobuf.Timestamp updated_at = 4;
   string updated_by = 5;
+}
+
+message FlowLogsConfig {
+  string tenant_id = 1;
+  bool enabled = 2;
+  // Réponse seulement : dernière modification et son auteur.
+  google.protobuf.Timestamp updated_at = 3;
+  string updated_by = 4;
 }
 
 message AuditSinkConfig {

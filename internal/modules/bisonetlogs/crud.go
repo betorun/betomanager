@@ -29,7 +29,7 @@ type S3Input struct {
 // CreateRequest : nouvelle destination.
 type CreateRequest struct {
 	Name            string        `json:"name" binding:"required" description:"Nom affiché (1 à 60 caractères)"`
-	Kind            string        `json:"kind" binding:"required" enum:"configuration,network" description:"Journal exporté : configuration (journal de l'organisation) ; network : bientôt"`
+	Kind            string        `json:"kind" binding:"required" enum:"configuration,network" description:"Journal exporté : configuration (journal de l'organisation) ; network (flux réseau, une fois activés par network-flow-logs)"`
 	DestinationType string        `json:"destination_type" binding:"required" enum:"webhook,s3"`
 	Webhook         *WebhookInput `json:"webhook" description:"Pour destination_type webhook"`
 	S3              *S3Input      `json:"s3" description:"Pour destination_type s3"`
@@ -127,7 +127,17 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, by string, in Creat
 	switch in.Kind {
 	case KindConfiguration:
 	case KindNetwork:
-		return nil, ErrNetwork
+		// Les flux ne remontent que si l'organisation les a activés.
+		if s.FlowLogs == nil {
+			return nil, ErrNetwork
+		}
+		on, err := s.FlowLogs(ctx, org, by)
+		if err != nil {
+			return nil, err
+		}
+		if !on {
+			return nil, ErrNetwork
+		}
 	default:
 		return nil, ErrKind
 	}

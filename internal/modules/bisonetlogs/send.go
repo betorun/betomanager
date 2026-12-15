@@ -109,9 +109,12 @@ func (s *Sender) drain(ctx context.Context, r *row) {
 			}
 			return
 		}
-		evs := make([]Event, 0, len(p.GetConfiguration()))
+		evs := make([]Event, 0, len(p.GetConfiguration())+len(p.GetNetwork()))
 		for _, e := range p.GetConfiguration() {
 			evs = append(evs, fromAudit(e))
+		}
+		for _, f := range p.GetNetwork() {
+			evs = append(evs, fromFlow(f))
 		}
 		if len(evs) == 0 {
 			s.caughtUp(ctx, r)

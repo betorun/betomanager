@@ -141,14 +141,18 @@ Le journal du réseau part en continu vers un outil du client. Code :
 | `DELETE log-streams/{stream}` | idem | hors Copilot |
 | `POST log-streams/{stream}/test` | idem | hors Copilot |
 | `GET log-streams/{stream}/deliveries` | `bisonet.audit.read` | `list_bisonet_log_stream_deliveries` |
+| `GET network-flow-logs` | `bisonet.policy.get` | `get_bisonet_network_flow_logs` |
+| `PUT network-flow-logs` | personne, `bisonet.logStreams.manage` | hors Copilot |
 
-- **Création** : `{"name", "kind": "configuration", "destination_type":
+- **Création** : `{"name", "kind": "configuration"|"network", "destination_type":
   "webhook"|"s3", "webhook": {"url"}, "s3": {"endpoint", "region", "bucket",
   "prefix", "access_key_id", "secret_access_key"}}`.
   - La réponse porte `signing_secret` (webhook) une seule fois.
   - Les adresses et les clés sont chiffrées et ne sont jamais relues : la
     liste montre `webhook.url_hint` et `s3.access_key_hint`.
-  - `kind: network` : 409 jusqu'au lot 3 de l'ADR 0031.
+  - `kind: network` : 409 tant que le journal des flux réseau n'est pas
+    activé pour l'organisation (`PUT network-flow-logs {"enabled": true}`) ;
+    503 si Bisonet est injoignable.
 - **Erreurs** : 400 réglages invalides (adresse non https ou privée,
   bucket, préfixe, région, clés manquantes) ; 404 ; 409 journal réseau ;
   422 plafond de 5 destinations par organisation.
@@ -173,6 +177,27 @@ Le journal du réseau part en continu vers un outil du client. Code :
   modification lève la suspension et relance l'envoi.
 - Création, modification et suppression entrent au journal d'audit de
   l'organisation (écritures d'une personne).
+
+### Journal des flux réseau (lot 3)
+
+- Désactivé par défaut. `GET`/`PUT network-flow-logs` lit ou change
+  `{"enabled"}` dans Bisonet (`AdminService.GetFlowLogs`/`UpdateFlowLogs`) ;
+  la réponse porte aussi `updated_by` et `updated_at`. Le changement est
+  audité dans le journal de Bisonet (`NetworkFlowLogsUpdated`), comme les
+  alertes hors ligne.
+- Activé, chaque appareil compte, par minute, ses flux dans le tunnel
+  (adresses, protocole, port, octets et paquets dans les deux sens, chemin
+  direct ou relais) ; jamais le contenu. Bisonet garde 7 jours.
+- Une destination `kind: network` reçoit un événement par flux :
+  `type: "NetworkFlow"`, `occurred_at` = fin de la minute, `node_id` =
+  appareil qui rapporte, et `flow` : `src_node_id`, `dst_node_id`,
+  `src_addr`, `dst_addr`, `protocol` (`tcp`, `udp`, `icmp`, `icmpv6` ou le
+  numéro), `protocol_number`, `dst_port`, `tx_bytes`, `tx_packets`,
+  `rx_bytes`, `rx_packets`, `path` (`direct`/`relay`), `window_start`,
+  `window_end`, `dropped` (flux non détaillés de la minute, au-delà de
+  5 000). Les deux bouts d'un même flux le rapportent chacun.
+- Couper le réglage arrête les rapports ; la destination reste et reprend
+  si on le rallume.
 
 ## Événements
 

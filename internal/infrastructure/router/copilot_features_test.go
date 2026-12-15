@@ -177,6 +177,11 @@ func TestCopilotFeatureMap(t *testing.T) {
 	assert.NotRegexp(t, `(?i)log-streams[^\n]*action card`, out)
 	out = find("les derniers envois du journal bisonet ont ils echoue")
 	assert.Contains(t, out, "list_bisonet_log_stream_deliveries")
+	// Journal des flux réseau (ADR 0031 de Bisonet, lot 3) : état lu par
+	// outil, activation dans l'application Bisonet.
+	out = find("le journal des flux reseau bisonet est il active")
+	assert.Contains(t, out, "get_bisonet_network_flow_logs")
+	assert.NotRegexp(t, `(?i)network-flow-logs[^\n]*action card`, out)
 
 	out = find("historique des regles d acces bisonet")
 	assert.Contains(t, out, "list_bisonet_acl_versions")

@@ -31,16 +31,65 @@ type Event struct {
 	OrganizationID string          `json:"organization_id"`
 	Type           string          `json:"type"`
 	OccurredAt     time.Time       `json:"occurred_at"`
-	ActorType      string          `json:"actor_type"`
-	Actor          string          `json:"actor"`
+	ActorType      string          `json:"actor_type,omitempty"`
+	Actor          string          `json:"actor,omitempty"`
 	NodeID         string          `json:"node_id,omitempty"`
 	ResourceType   string          `json:"resource_type,omitempty"`
 	ResourceID     string          `json:"resource_id,omitempty"`
-	Result         string          `json:"result"`
+	Result         string          `json:"result,omitempty"`
 	Reason         string          `json:"reason,omitempty"`
 	ClientIP       string          `json:"client_ip,omitempty"`
 	CorrelationID  string          `json:"correlation_id,omitempty"`
 	Payload        json.RawMessage `json:"payload,omitempty"`
+	// Flow : journal network seulement (type NetworkFlow).
+	Flow *Flow `json:"flow,omitempty"`
+}
+
+// Flow : un flux pendant une fenêtre, vu par l'appareil node_id (chaque
+// côté rapporte le sien). tx : de la source vers la destination ; rx :
+// l'inverse. Appareils vides : l'adresse n'est pas un appareil du réseau.
+type Flow struct {
+	SrcNodeID      string    `json:"src_node_id,omitempty"`
+	DstNodeID      string    `json:"dst_node_id,omitempty"`
+	SrcAddr        string    `json:"src_addr"`
+	DstAddr        string    `json:"dst_addr"`
+	Protocol       string    `json:"protocol"`
+	ProtocolNumber uint32    `json:"protocol_number"`
+	DstPort        uint32    `json:"dst_port"`
+	TxBytes        int64     `json:"tx_bytes"`
+	TxPackets      int64     `json:"tx_packets"`
+	RxBytes        int64     `json:"rx_bytes"`
+	RxPackets      int64     `json:"rx_packets"`
+	Path           string    `json:"path,omitempty"`
+	WindowStart    time.Time `json:"window_start"`
+	WindowEnd      time.Time `json:"window_end"`
+	Dropped        int64     `json:"dropped,omitempty"`
+}
+
+// EventNetworkFlow : type des événements du journal network.
+const EventNetworkFlow = "NetworkFlow"
+
+func fromFlow(f *bisonetv2.FlowLog) Event {
+	end := f.GetWindowEnd().AsTime().UTC()
+	return Event{ID: f.GetId(), Seq: f.GetSeq(), OrganizationID: f.GetTenantId(), Type: EventNetworkFlow, OccurredAt: end,
+		NodeID: f.GetReporterNodeId(), Flow: &Flow{SrcNodeID: f.GetSrcNodeId(), DstNodeID: f.GetDstNodeId(),
+			SrcAddr: f.GetSrcAddr(), DstAddr: f.GetDstAddr(), Protocol: protocolName(f.GetProtocol()), ProtocolNumber: f.GetProtocol(),
+			DstPort: f.GetDstPort(), TxBytes: f.GetTxBytes(), TxPackets: f.GetTxPackets(), RxBytes: f.GetRxBytes(), RxPackets: f.GetRxPackets(),
+			Path: f.GetPath(), WindowStart: f.GetWindowStart().AsTime().UTC(), WindowEnd: end, Dropped: f.GetDropped()}}
+}
+
+func protocolName(p uint32) string {
+	switch p {
+	case 1:
+		return "icmp"
+	case 6:
+		return "tcp"
+	case 17:
+		return "udp"
+	case 58:
+		return "icmpv6"
+	}
+	return strconv.FormatUint(uint64(p), 10)
 }
 
 func fromAudit(e *bisonetv2.AuditEvent) Event {

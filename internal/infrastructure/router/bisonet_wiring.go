@@ -5,6 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
+
+	betoerrors "github.com/thekrauss/beto-shared/pkg/errors"
 
 	"github.com/google/uuid"
 	"github.com/loopfz/gadgeto/tonic"
@@ -14,6 +17,7 @@ import (
 	"github.com/thekrauss/kubemanager/internal/auth"
 	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet"
+	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet/bisonetv2"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
 	"github.com/thekrauss/kubemanager/internal/modules/alerts"
 	alertsSvc "github.com/thekrauss/kubemanager/internal/modules/alerts/service"
@@ -140,7 +144,25 @@ func (a *App) bisonetLogsService() *bisonetlogs.Service {
 	if err != nil {
 		return nil
 	}
-	return &bisonetlogs.Service{DB: a.DB, Sealer: sealer, HTTP: alertsSvc.PublicHTTPClient()}
+	svc := &bisonetlogs.Service{DB: a.DB, Sealer: sealer, HTTP: alertsSvc.PublicHTTPClient()}
+	if client, err := bisonet.Dial(a.Config.Bisonet); err == nil {
+		// Destination network : seulement si l'organisation a activé le
+		// journal des flux (lu pour la personne qui la crée).
+		svc.FlowLogs = func(ctx context.Context, org uuid.UUID, by string) (bool, error) {
+			user, err := uuid.Parse(strings.TrimPrefix(by, "user:"))
+			if err != nil {
+				return false, nil
+			}
+			ctx, cancel := context.WithTimeout(bisonet.WithActingUser(ctx, user, bisonet.RoleMember), 10*time.Second)
+			defer cancel()
+			r, err := client.Admin.GetFlowLogs(ctx, &bisonetv2.TenantRequest{TenantId: org.String()})
+			if err != nil {
+				return false, betoerrors.Wrap(err, betoerrors.CodeServiceUnavailable, "the Bisonet network could not be reached")
+			}
+			return r.GetEnabled(), nil
+		}
+	}
+	return svc
 }
 
 // newBisonetLogsController : routes de l'export du journal (nil : désactivé).
@@ -325,6 +347,12 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 		ForCopilot(CopilotTool{Name: "get_bisonet_offline_alerts"})
 	grp.AddRoute("/offline-alerts", http.MethodPut, "Choisir les appareils surveillés (par étiquette) et le délai avant l'alerte « hors ligne »",
 		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdateOfflineAlerts, http.StatusOK))
+
+	grp.AddRoute("/network-flow-logs", http.MethodGet, "Journal des flux réseau Bisonet (qui joint quoi, par minute) : activé ou non",
+		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.GetFlowLogs, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "get_bisonet_network_flow_logs"})
+	grp.AddRoute("/network-flow-logs", http.MethodPut, "Activer ou couper le journal des flux réseau Bisonet (désactivé par défaut ; exportable par log-streams)",
+		g.PersonPerm(iam.BisonetLogStreamsManage, org), tonic.Handler(h.UpdateFlowLogs, http.StatusOK))
 
 	grp.AddRoute("/audit", http.MethodGet, "Journal du réseau Bisonet : inscriptions, approbations, règles, connexions refusées",
 		g.Perm(iam.BisonetAuditRead, org), tonic.Handler(h.QueryAudit, http.StatusOK)).
