@@ -169,6 +169,12 @@ func TestCopilotFeatureMap(t *testing.T) {
 	assert.Contains(t, out, "get_bisonet_offline_alerts")
 	assert.NotRegexp(t, `(?i)offline[^\n]*action card`, out)
 
+	// Webhooks d'organisation (ADR 0029 de Bisonet, lot 4) : liste par
+	// outil, ajout dans l'application Bisonet (adresse secrète).
+	out = find("recevoir les alertes bisonet sur discord")
+	assert.Contains(t, out, "list_bisonet_alert_webhooks")
+	assert.NotRegexp(t, `(?i)bisonet[^\n]*webhook[^\n]*action card`, out)
+
 	out = find("approuver une machine bisonet")
 	assert.NotContains(t, out, "action card")
 

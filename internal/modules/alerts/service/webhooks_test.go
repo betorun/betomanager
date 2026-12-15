@@ -101,8 +101,19 @@ func TestDeliver_SendsToWebhooksOnce(t *testing.T) {
 	assert.Equal(t, "disk.100", rec.kinds[0])
 }
 
-type recordingHooks struct{ kinds []string }
+type recordingHooks struct {
+	kinds    []string
+	orgKinds []string
+	devices  []string
+	texts    []map[i18n.Locale][2]string
+}
 
 func (r *recordingHooks) Send(_ context.Context, _ uuid.UUID, kind string, _ uuid.UUID, _, _ string, texts map[i18n.Locale][2]string) {
 	r.kinds = append(r.kinds, kind)
+}
+
+func (r *recordingHooks) SendOrg(_ context.Context, _ uuid.UUID, kind string, _ uuid.UUID, device, _, _ string, texts map[i18n.Locale][2]string) {
+	r.orgKinds = append(r.orgKinds, kind)
+	r.devices = append(r.devices, device)
+	r.texts = append(r.texts, texts)
 }

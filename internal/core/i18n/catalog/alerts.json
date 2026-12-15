@@ -24,8 +24,8 @@
   "en": "the webhook address must be a public https:// URL"
  },
  {
-  "fr": "Ce projet a déjà le nombre maximal de webhooks",
-  "en": "this project already has the maximum number of webhooks"
+  "fr": "Le nombre maximal de webhooks est déjà atteint",
+  "en": "the maximum number of webhooks is already reached"
  },
  {
   "fr": "Le nom du webhook doit faire de 1 à 60 caractères",
@@ -36,8 +36,8 @@
   "en": "webhook not found"
  },
  {
-  "fr": "Le type de webhook doit être slack, telegram, email ou json",
-  "en": "webhook type must be slack, telegram, email or json"
+  "fr": "Le type de webhook doit être slack, telegram, discord, mattermost, email ou json",
+  "en": "webhook type must be slack, telegram, discord, mattermost, email or json"
  },
  {
   "fr": "Le jeton du bot Telegram est invalide",
@@ -62,5 +62,17 @@
  {
   "fr": "Les alertes par e-mail ne sont pas disponibles sur cette plateforme",
   "en": "email alerts are not available on this platform"
+ },
+ {
+  "fr": "Une adresse de webhook Discord commence par https://discord.com/api/webhooks/",
+  "en": "a Discord webhook address starts with https://discord.com/api/webhooks/"
+ },
+ {
+  "fr": "Une adresse de webhook Mattermost ressemble à https://<serveur>/hooks/<id>",
+  "en": "a Mattermost webhook address looks like https://<server>/hooks/<id>"
+ },
+ {
+  "fr": "Alerte inconnue dans events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated)",
+  "en": "unknown alert in events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated)"
  }
 ]

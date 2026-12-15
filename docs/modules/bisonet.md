@@ -62,6 +62,8 @@ navigateur vers le control.
 | `GET ssh-checks/{check}`, `POST …/approve`, `POST …/deny` | `bisonet.nodes.list` (la personne elle-même) | lecteur |
 | `GET services` | `bisonet.nodes.list` | lecteur |
 | `POST services`, `PUT`/`DELETE services/{service}`, `PUT`/`DELETE services/{service}/hosts/{node}` | `bisonet.policy.update` | éditeur |
+| `GET alert-webhooks` | `bisonet.policy.get` | lecteur |
+| `POST alert-webhooks`, `POST …/telegram/chats`, `PUT …/{webhookID}/events`, `POST …/{webhookID}/test`, `DELETE …/{webhookID}` (module alerts, voir alerts.md) | `bisonet.policy.update` | éditeur |
 
 - Une **personne** seulement (`InternalUserID`) : Bisonet inscrit chaque
   action à son nom. Les changements refusent en plus un agent en son nom

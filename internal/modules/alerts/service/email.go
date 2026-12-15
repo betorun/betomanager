@@ -243,7 +243,9 @@ func (s *WebhookService) sendConfirmation(ctx context.Context, row webhookRow, p
 func (s *WebhookService) linkResult(ctx context.Context, row webhookRow) *EmailLinkResult {
 	out := &EmailLinkResult{Address: row.URLHint}
 	if s.ProjectName != nil {
-		out.Project, _ = s.ProjectName(ctx, row.ProjectID)
+		if row.ProjectID != nil {
+			out.Project, _ = s.ProjectName(ctx, *row.ProjectID)
+		}
 	}
 	return out
 }

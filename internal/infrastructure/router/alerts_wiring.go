@@ -93,8 +93,13 @@ func (a *App) billingContactKey() []byte {
 }
 
 func (a *App) newAlertsController() *alerts.Controller {
+	store := alertsRepo.NewStore(a.DB)
 	c := &alerts.Controller{Prefs: &alertsRepo.PreferenceStore{DB: a.DB}, Key: a.unsubscribeKey(),
-		Webhooks: a.alertWebhooks(), ProjectName: alertsRepo.NewStore(a.DB).ProjectName, ConsoleURL: a.Config.Frontend.BaseURL}
+		Webhooks: a.alertWebhooks(), ProjectName: store.ProjectName, ConsoleURL: a.Config.Frontend.BaseURL,
+		OrgName: store.OrgName}
+	if mesh, ok := a.Config.Frontend.FrontendApps()["mesh"]; ok {
+		c.MeshURL = mesh.BaseURL // lien du message d'essai des webhooks d'organisation
+	}
 	return c
 }
 
@@ -119,10 +124,10 @@ func addAlertPreferenceRoutes(app *App) {
 	guards := newGuards(app)
 	project := security.ProjectParam("id")
 	w := RootGroup.NewGroup("/projects/:id/alert-webhooks", "Webhooks d'alertes").
-		Named("Webhooks d'alertes", "Alertes du projet envoyées aussi vers Slack, Telegram, une adresse e-mail ou votre service (JSON signé).")
+		Named("Webhooks d'alertes", "Alertes du projet envoyées aussi vers Slack, Telegram, Discord, Mattermost, une adresse e-mail ou votre service (JSON signé).")
 	w.AddRoute("", http.MethodGet, "Webhooks d'alertes du projet (adresse masquée, dernier envoi)",
 		guards.Perm(iam.ProjectsGet, project), tonic.Handler(r.ListWebhooks, http.StatusOK))
-	w.AddRoute("", http.MethodPost, "Ajouter un webhook d'alertes (Slack, Telegram, e-mail confirmé ou JSON signé ; secret de signature montré une fois)",
+	w.AddRoute("", http.MethodPost, "Ajouter un webhook d'alertes (Slack, Telegram, Discord, Mattermost, e-mail confirmé ou JSON signé ; secret de signature montré une fois)",
 		guards.Perm(iam.ProjectsUpdate, project), tonic.Handler(r.CreateWebhook, http.StatusCreated))
 	w.AddRoute("/telegram/chats", http.MethodPost, "Discussions Telegram où le bot a été ajouté (jeton du bot ; rien n'est enregistré)",
 		guards.Perm(iam.ProjectsUpdate, project), tonic.Handler(r.TelegramChats, http.StatusOK))

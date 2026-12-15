@@ -236,21 +236,26 @@ func (n *Notifier) deliverBisonet(ctx context.Context, org, subject uuid.UUID, k
 		}
 		return
 	}
-	recipients, err := n.Store.OrgMembers(ctx, org)
-	if err != nil {
-		n.log().Warnw("bisonet alert recipients lookup failed", "kind", kind, "organization", org, zap.Error(err))
-		return
-	}
 	orgName, err := n.Store.OrgName(ctx, org)
 	if err != nil {
 		n.log().Warnw("bisonet alert organization lookup failed", "organization", org, zap.Error(err))
 		return
 	}
-	recipients = n.withoutMuted(ctx, recipients, domain.CategoryBisonet)
 	link := strings.TrimRight(n.MeshURL, "/") + page
 	if name != "" {
 		name = plainValue(name)
 	}
+	// Webhooks de l'organisation : mêmes limites d'envoi (après la
+	// réservation), même si chaque personne a coupé ses e-mails.
+	if n.Webhooks != nil {
+		n.Webhooks.SendOrg(ctx, org, kind, subject, name, plainValue(orgName), link, bisonetWebhookTexts(copies, plainValue(orgName), name, vars))
+	}
+	recipients, err := n.Store.OrgMembers(ctx, org)
+	if err != nil {
+		n.log().Warnw("bisonet alert recipients lookup failed", "kind", kind, "organization", org, zap.Error(err))
+		return
+	}
+	recipients = n.withoutMuted(ctx, recipients, domain.CategoryBisonet)
 	for _, r := range recipients {
 		localized := make(map[i18n.Locale]alertCopy, len(copies))
 		for lang, c := range copies {
@@ -274,6 +279,23 @@ func (n *Notifier) deliverBisonet(ctx context.Context, org, subject uuid.UUID, k
 			n.log().Warnw("bisonet alert email failed", "kind", kind, "subject", subject, zap.Error(err))
 		}
 	}
+}
+
+// bisonetWebhookTexts : titre et texte par langue, variables posées.
+func bisonetWebhookTexts(copies map[i18n.Locale]alertCopy, orgName, name string, vars func(i18n.Locale) map[string]string) map[i18n.Locale][2]string {
+	filled := make(map[i18n.Locale]alertCopy, len(copies))
+	for lang, c := range copies {
+		if vars != nil {
+			var pairs []string
+			for k, v := range vars(lang) {
+				pairs = append(pairs, "{{."+k+"}}", v)
+			}
+			r := strings.NewReplacer(pairs...)
+			c.Subject, c.Body = r.Replace(c.Subject), r.Replace(c.Body)
+		}
+		filled[lang] = c
+	}
+	return webhookTexts(filled, orgName, name)
 }
 
 // Échéance de la clé d'un appareil (NodeKeyExpiring, NodeKeyExpired de

@@ -7,9 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 
 	"github.com/thekrauss/kubemanager/internal/core/i18n"
@@ -27,24 +26,30 @@ import (
 
 // Webhooks d'alertes d'un projet : les alertes de projet (conteneurs, builds,
 // disques, clés API) partent aussi vers Slack, vers Telegram (bot du client,
-// telegram.go), vers une adresse e-mail confirmée (email.go) ou vers une URL qui reçoit un JSON signé (HMAC-SHA256, en-tête
-// X-Betorun-Signature).
+// telegram.go), Discord ou Mattermost (webhook entrant), vers une adresse
+// e-mail confirmée (email.go) ou vers une URL qui reçoit un JSON signé
+// (HMAC-SHA256, en-tête X-Betorun-Signature). Une organisation a aussi les
+// siens, pour les alertes du réseau Bisonet (webhooks_org.go).
 
 // Sortes de webhook.
 const (
-	WebhookSlack = "slack"
-	WebhookJSON  = "json"
+	WebhookSlack      = "slack"
+	WebhookJSON       = "json"
+	WebhookDiscord    = "discord"
+	WebhookMattermost = "mattermost"
 )
 
-// MaxWebhooks : par projet.
+// MaxWebhooks : par projet ou par organisation.
 const MaxWebhooks = 5
 
 // Erreurs des webhooks.
 var (
 	ErrWebhookURL      = errors.New("the webhook address must be a public https:// URL")
-	ErrWebhookKind     = errors.New("webhook type must be slack, telegram, email or json")
+	ErrWebhookKind     = errors.New("webhook type must be slack, telegram, discord, mattermost, email or json")
+	ErrWebhookDiscord  = errors.New("a Discord webhook address starts with https://discord.com/api/webhooks/")
+	ErrWebhookMatter   = errors.New("a Mattermost webhook address looks like https://<server>/hooks/<id>")
 	ErrWebhookName     = errors.New("webhook name must be 1 to 60 characters")
-	ErrWebhookLimit    = errors.New("this project already has the maximum number of webhooks")
+	ErrWebhookLimit    = errors.New("the maximum number of webhooks is already reached")
 	ErrWebhookNotFound = errors.New("webhook not found")
 	ErrWebhookPrivate  = errors.New("refusing to call a private address")
 )
@@ -58,7 +63,8 @@ type Sealer interface {
 // Webhook : tel que montré dans la console (jamais l'URL complète).
 type Webhook struct {
 	ID             uuid.UUID  `json:"id"`
-	ProjectID      uuid.UUID  `json:"-"`
+	ProjectID      *uuid.UUID `json:"-"`
+	OrganizationID *uuid.UUID `json:"-"`
 	Name           string     `json:"name"`
 	Kind           string     `json:"kind"`
 	URLHint        string     `json:"url_hint"`
@@ -71,6 +77,8 @@ type Webhook struct {
 	// ConfirmedAt : absent pour une adresse e-mail pas encore confirmée (elle
 	// ne reçoit rien).
 	ConfirmedAt *time.Time `json:"confirmed_at,omitempty"`
+	// Events : alertes choisies (webhook d'organisation seulement).
+	Events pq.StringArray `json:"events,omitempty" gorm:"type:text[]"`
 }
 
 type webhookRow struct {
@@ -85,8 +93,8 @@ func (webhookRow) TableName() string { return "alert_webhooks" }
 // CreateWebhookRequest : nouveau webhook.
 type CreateWebhookRequest struct {
 	Name string `json:"name" binding:"required" description:"Nom affiché (1 à 60 caractères)"`
-	Kind string `json:"kind" binding:"required" description:"slack, telegram, email ou json"`
-	URL  string `json:"url" description:"Slack ou json : adresse https:// publique (URL de webhook entrant Slack, ou votre service)"`
+	Kind string `json:"kind" binding:"required" description:"slack, telegram, discord, mattermost, email ou json"`
+	URL  string `json:"url" description:"Slack, Discord, Mattermost ou json : adresse https:// publique (webhook entrant, ou votre service)"`
 	// Telegram : jeton du bot (@BotFather) et discussion (id ou @canal).
 	BotToken string `json:"bot_token" description:"Telegram : jeton du bot, jamais renvoyé"`
 	ChatID   string `json:"chat_id" description:"Telegram : discussion (identifiant, ou @nom d'un canal public)"`
@@ -163,10 +171,25 @@ func hint(u *url.URL) string {
 	return u.Host + "/…" + tail
 }
 
+// scope : projet ou organisation propriétaire des webhooks.
+type scope struct {
+	col string
+	id  uuid.UUID
+}
+
+func projectScope(id uuid.UUID) scope { return scope{"project_id", id} }
+func orgScope(id uuid.UUID) scope     { return scope{"organization_id", id} }
+
+func (sc scope) where(db *gorm.DB) *gorm.DB { return db.Where(sc.col+" = ?", sc.id) }
+
 // List : webhooks du projet.
 func (s *WebhookService) List(ctx context.Context, project uuid.UUID) (*WebhookList, error) {
+	return s.list(ctx, projectScope(project))
+}
+
+func (s *WebhookService) list(ctx context.Context, sc scope) (*WebhookList, error) {
 	var rows []webhookRow
-	if err := s.DB.WithContext(ctx).Where("project_id = ?", project).Order("created_at").Find(&rows).Error; err != nil {
+	if err := sc.where(s.DB.WithContext(ctx)).Order("created_at").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := &WebhookList{Webhooks: make([]Webhook, 0, len(rows)), Max: MaxWebhooks}
@@ -178,11 +201,24 @@ func (s *WebhookService) List(ctx context.Context, project uuid.UUID) (*WebhookL
 
 // Create : URL et secret chiffrés ; langue des messages : celle de la requête.
 func (s *WebhookService) Create(ctx context.Context, project uuid.UUID, by string, in CreateWebhookRequest) (*CreatedWebhook, error) {
+	return s.create(ctx, projectScope(project), by, in, nil)
+}
+
+func (s *WebhookService) create(ctx context.Context, sc scope, by string, in CreateWebhookRequest, events []string) (*CreatedWebhook, error) {
 	name := strings.TrimSpace(in.Name)
 	if n := len([]rune(name)); n == 0 || n > 60 {
 		return nil, ErrWebhookName
 	}
-	if in.Kind != WebhookSlack && in.Kind != WebhookJSON && in.Kind != WebhookTelegram && in.Kind != WebhookEmail {
+	switch in.Kind {
+	case WebhookSlack, WebhookJSON, WebhookTelegram, WebhookDiscord, WebhookMattermost:
+	case WebhookEmail:
+		// Les propriétaires et éditeurs d'une organisation reçoivent déjà
+		// les alertes par e-mail ; une adresse en plus : seulement pour un
+		// projet.
+		if sc.col != "project_id" {
+			return nil, ErrWebhookKind
+		}
+	default:
 		return nil, ErrWebhookKind
 	}
 	// Adresse à chiffrer et libellé affiché.
@@ -208,10 +244,13 @@ func (s *WebhookService) Create(ctx context.Context, project uuid.UUID, by strin
 		if err != nil {
 			return nil, err
 		}
+		if err := checkKindURL(in.Kind, u); err != nil {
+			return nil, err
+		}
 		target, urlHint = u.String(), hint(u)
 	}
 	var count int64
-	if err := s.DB.WithContext(ctx).Model(&webhookRow{}).Where("project_id = ?", project).Count(&count).Error; err != nil {
+	if err := sc.where(s.DB.WithContext(ctx).Model(&webhookRow{})).Count(&count).Error; err != nil {
 		return nil, err
 	}
 	if count >= MaxWebhooks {
@@ -221,8 +260,15 @@ func (s *WebhookService) Create(ctx context.Context, project uuid.UUID, by strin
 	if i18n.From(ctx) == i18n.EN {
 		locale = "en"
 	}
-	row := webhookRow{Webhook: Webhook{ID: uuid.New(), ProjectID: project, Name: name, Kind: in.Kind, URLHint: urlHint,
+	row := webhookRow{Webhook: Webhook{ID: uuid.New(), Name: name, Kind: in.Kind, URLHint: urlHint,
 		Locale: locale, CreatedAt: s.now()}, CreatedBy: by}
+	owner := sc.id
+	if sc.col == "project_id" {
+		row.ProjectID = &owner
+	} else {
+		row.OrganizationID = &owner
+		row.Events = pq.StringArray(events)
+	}
 	if in.Kind == WebhookEmail {
 		row.LastStatus = StatusPending
 	} else {
@@ -250,7 +296,7 @@ func (s *WebhookService) Create(ctx context.Context, project uuid.UUID, by strin
 	if in.Kind == WebhookEmail {
 		project := ""
 		if s.ProjectName != nil {
-			project, _ = s.ProjectName(ctx, row.ProjectID)
+			project, _ = s.ProjectName(ctx, sc.id)
 		}
 		if err := s.sendConfirmation(ctx, row, project); err != nil {
 			return nil, err
@@ -263,7 +309,11 @@ func (s *WebhookService) Create(ctx context.Context, project uuid.UUID, by strin
 
 // Delete : retire un webhook du projet.
 func (s *WebhookService) Delete(ctx context.Context, project, id uuid.UUID) error {
-	res := s.DB.WithContext(ctx).Where("project_id = ? AND id = ?", project, id).Delete(&webhookRow{})
+	return s.delete(ctx, projectScope(project), id)
+}
+
+func (s *WebhookService) delete(ctx context.Context, sc scope, id uuid.UUID) error {
+	res := sc.where(s.DB.WithContext(ctx)).Where("id = ?", id).Delete(&webhookRow{})
 	if res.Error != nil {
 		return res.Error
 	}
@@ -283,6 +333,9 @@ type WebhookEvent struct {
 	Text      string    `json:"text"`
 	Link      string    `json:"link"`
 	SentAt    time.Time `json:"sent_at"`
+	// org : alerte d'organisation ; le JSON signé prend alors sa forme
+	// (orgEvent).
+	org *orgEvent
 }
 
 // Test : message d'essai ; renvoie l'état obtenu (« ok », « HTTP 404 »…).
@@ -366,11 +419,8 @@ func (s *WebhookService) post(ctx context.Context, row webhookRow, ev WebhookEve
 			return "error"
 		}
 		rawURL, body = []byte(target), b
-	} else if row.Kind == WebhookSlack {
-		body, _ = json.Marshal(map[string]string{"text": fmt.Sprintf("*%s*\n%s\n<%s|%s>", slackEscape(ev.Title),
-			slackEscape(ev.Text), ev.Link, slackEscape(ev.Project))})
 	} else {
-		body, _ = json.Marshal(ev)
+		body = webhookBody(row.Kind, ev)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

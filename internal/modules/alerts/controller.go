@@ -27,6 +27,10 @@ type Controller struct {
 	Webhooks    *service.WebhookService
 	ProjectName func(ctx context.Context, project uuid.UUID) (string, error)
 	ConsoleURL  string
+	// Webhooks d'organisation (alertes Bisonet) : nom de l'organisation et
+	// console Bisonet (lien du message d'essai).
+	OrgName func(ctx context.Context, org uuid.UUID) (string, error)
+	MeshURL string
 }
 
 func prefError(err error) error {
@@ -116,6 +120,7 @@ type CreateWebhookInput struct {
 func webhookError(err error) error {
 	switch {
 	case errors.Is(err, service.ErrWebhookURL), errors.Is(err, service.ErrWebhookKind), errors.Is(err, service.ErrWebhookName),
+		errors.Is(err, service.ErrWebhookDiscord), errors.Is(err, service.ErrWebhookMatter), errors.Is(err, service.ErrWebhookEvents),
 		errors.Is(err, service.ErrTelegramToken), errors.Is(err, service.ErrTelegramChat), errors.Is(err, service.ErrTelegramHooked):
 		return betoerrors.New(betoerrors.CodeInvalidInput, err.Error())
 	case errors.Is(err, service.ErrEmailAddress), errors.Is(err, service.ErrEmailLink):
