@@ -3072,24 +3072,24 @@
   "en": "slack, telegram or json"
  },
  {
-  "fr": "Slack ou json : adresse https:// publique (URL de webhook entrant Slack, ou votre service)",
-  "en": "Slack or json: public https:// address (Slack incoming webhook URL, or your service)"
+  "fr": "Slack, Discord, Mattermost ou json : adresse https:// publique (webhook entrant, ou votre service)",
+  "en": "Slack, Discord, Mattermost or json: public https:// address (incoming webhook, or your service)"
  },
  {
   "fr": "E-mail : adresse qui recevra les alertes après confirmation",
   "en": "Email: address that will receive the alerts once confirmed"
  },
  {
-  "fr": "slack, telegram, email ou json",
-  "en": "slack, telegram, email or json"
+  "fr": "slack, telegram, discord, mattermost, email ou json",
+  "en": "slack, telegram, discord, mattermost, email or json"
  },
  {
-  "fr": "Ajouter un webhook d'alertes (Slack, Telegram, e-mail confirmé ou JSON signé ; secret de signature montré une fois)",
-  "en": "Add an alert webhook (Slack, Telegram, confirmed email or signed JSON; signing secret shown once)"
+  "fr": "Ajouter un webhook d'alertes (Slack, Telegram, Discord, Mattermost, e-mail confirmé ou JSON signé ; secret de signature montré une fois)",
+  "en": "Add an alert webhook (Slack, Telegram, Discord, Mattermost, confirmed email or signed JSON; signing secret shown once)"
  },
  {
-  "fr": "Alertes du projet envoyées aussi vers Slack, Telegram, une adresse e-mail ou votre service (JSON signé).",
-  "en": "Project alerts also sent to Slack, Telegram, an email address or your service (signed JSON)."
+  "fr": "Alertes du projet envoyées aussi vers Slack, Telegram, Discord, Mattermost, une adresse e-mail ou votre service (JSON signé).",
+  "en": "Project alerts also sent to Slack, Telegram, Discord, Mattermost, an email address or your service (signed JSON)."
  },
  {
   "fr": "Confirmer une adresse e-mail ajoutée aux alertes d'un projet (jeton du lien reçu)",
@@ -4014,5 +4014,33 @@
  {
   "fr": "Délai sans contact avant l'alerte, en secondes (120 à 3600 ; 0 : 300)",
   "en": "Time without contact before the alert, in seconds (120 to 3600; 0: 300)"
+ },
+ {
+  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated ; absent : toutes sauf node_enrolled",
+  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated; absent: all but node_enrolled"
+ },
+ {
+  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated ; vide : aucune (pause)",
+  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated; empty: none (paused)"
+ },
+ {
+  "fr": "Webhooks d'alertes du réseau Bisonet (adresse masquée, alertes choisies, dernier envoi)",
+  "en": "Alert webhooks of the Bisonet network (masked address, chosen alerts, last delivery)"
+ },
+ {
+  "fr": "Ajouter un webhook d'alertes du réseau Bisonet (Slack, Telegram, Discord, Mattermost ou JSON signé ; secret de signature montré une fois)",
+  "en": "Add an alert webhook to the Bisonet network (Slack, Telegram, Discord, Mattermost or signed JSON; signing secret shown once)"
+ },
+ {
+  "fr": "Supprimer un webhook d'alertes du réseau Bisonet",
+  "en": "Delete an alert webhook of the Bisonet network"
+ },
+ {
+  "fr": "Choisir les alertes du réseau Bisonet envoyées par un webhook",
+  "en": "Choose the Bisonet network alerts sent by a webhook"
+ },
+ {
+  "fr": "Envoyer un message d'essai à un webhook d'alertes du réseau Bisonet",
+  "en": "Send a test message to an alert webhook of the Bisonet network"
  }
 ]

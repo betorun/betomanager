@@ -14,6 +14,7 @@ import (
 	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet"
 	"github.com/thekrauss/kubemanager/internal/middleware/security"
+	"github.com/thekrauss/kubemanager/internal/modules/alerts"
 	bisonetmod "github.com/thekrauss/kubemanager/internal/modules/bisonet"
 	bisonetRepo "github.com/thekrauss/kubemanager/internal/modules/bisonet/repository"
 	bisonetSvc "github.com/thekrauss/kubemanager/internal/modules/bisonet/service"
@@ -121,7 +122,32 @@ func addBisonetRoutes(app *App) {
 		tonic.Handler(ctrl.EnrollToken, http.StatusOK))
 
 	addBisonetAdminRoutes(grp, g, app.Controllers.BisonetAdmin)
+	addBisonetWebhookRoutes(grp, g, app.Controllers.Alerts)
 	addBisonetDeviceRoutes(grp, g, app.Controllers.BisonetDevice)
+}
+
+// addBisonetWebhookRoutes : alertes du réseau envoyées aussi vers Slack,
+// Telegram, Discord, Mattermost ou un JSON signé (ADR 0029 de Bisonet,
+// lot 4). La liste est un outil du Copilot ; le reste se fait dans
+// l'application Bisonet, par la personne (adresses et jetons secrets).
+func addBisonetWebhookRoutes(grp *RouteGroup, g guards, h *alerts.Controller) {
+	if h == nil {
+		return
+	}
+	org := security.OrganizationParam("id")
+	grp.AddRoute("/alert-webhooks", http.MethodGet, "Webhooks d'alertes du réseau Bisonet (adresse masquée, alertes choisies, dernier envoi)",
+		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.ListOrgWebhooks, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "list_bisonet_alert_webhooks"})
+	grp.AddRoute("/alert-webhooks", http.MethodPost, "Ajouter un webhook d'alertes du réseau Bisonet (Slack, Telegram, Discord, Mattermost ou JSON signé ; secret de signature montré une fois)",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.CreateOrgWebhook, http.StatusCreated))
+	grp.AddRoute("/alert-webhooks/telegram/chats", http.MethodPost, "Discussions Telegram où le bot a été ajouté (jeton du bot ; rien n'est enregistré)",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.OrgTelegramChats, http.StatusOK))
+	grp.AddRoute("/alert-webhooks/:webhookID/events", http.MethodPut, "Choisir les alertes du réseau Bisonet envoyées par un webhook",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.SetOrgWebhookEvents, http.StatusOK))
+	grp.AddRoute("/alert-webhooks/:webhookID/test", http.MethodPost, "Envoyer un message d'essai à un webhook d'alertes du réseau Bisonet",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.TestOrgWebhook, http.StatusOK))
+	grp.AddRoute("/alert-webhooks/:webhookID", http.MethodDelete, "Supprimer un webhook d'alertes du réseau Bisonet",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.DeleteOrgWebhook, http.StatusNoContent))
 }
 
 // addBisonetDeviceRoutes : connexion d'un appareil par le navigateur. Les

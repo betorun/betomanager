@@ -76,6 +76,8 @@ type Notifier struct {
 // WebhookSender : WebhookService.
 type WebhookSender interface {
 	Send(ctx context.Context, project uuid.UUID, kind string, subject uuid.UUID, projectName, link string, texts map[i18n.Locale][2]string)
+	// SendOrg : alerte Bisonet vers les webhooks de l'organisation.
+	SendOrg(ctx context.Context, org uuid.UUID, kind string, device uuid.UUID, deviceName, orgName, link string, texts map[i18n.Locale][2]string)
 }
 
 // WorkloadIncident : conteneur passé dans un statut d'incident (CRASHLOOP,
