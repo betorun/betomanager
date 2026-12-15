@@ -640,6 +640,48 @@ func dnsRoutesIn(in []DNSRoute) []*bisonetv2.DNSRoute {
 	return out
 }
 
+// ── Alertes « appareil hors ligne » ─────────────────────────────────────
+
+// OfflineAlerts : appareils surveillés (ADR 0029 de Bisonet) : un appareil
+// portant une de ces étiquettes, sans contact depuis le délai, donne un
+// e-mail aux propriétaires et éditeurs, puis un autre à son retour.
+type OfflineAlerts struct {
+	Tags         []string   `json:"tags" validate:"max=16" description:"Étiquettes surveillées (tag:nom, 16 au plus) ; vide : aucune alerte"`
+	AfterSeconds int32      `json:"after_seconds" validate:"omitempty,min=120,max=3600" description:"Délai sans contact avant l'alerte, en secondes (120 à 3600 ; 0 : 300)"`
+	UpdatedBy    string     `json:"updated_by,omitempty"`
+	UpdatedAt    *time.Time `json:"updated_at,omitempty"`
+}
+
+// OfflineAlertsInput : nouveau réglage.
+type OfflineAlertsInput struct {
+	OrganizationPath
+	Tags         []string `json:"tags" validate:"max=16" description:"Étiquettes surveillées (tag:nom, 16 au plus) ; vide : aucune alerte"`
+	AfterSeconds int32    `json:"after_seconds" validate:"omitempty,min=120,max=3600" description:"Délai sans contact avant l'alerte, en secondes (120 à 3600 ; 0 : 300)"`
+}
+
+// GetOfflineAlerts : appareils surveillés et délai.
+func (h *AdminController) GetOfflineAlerts(c *gin.Context, in *OrganizationPath) (*OfflineAlerts, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*OfflineAlerts, error) {
+		return offlineResult(h.Admin.GetOfflineAlerts(ctx, &bisonetv2.TenantRequest{TenantId: org}))
+	})
+}
+
+// UpdateOfflineAlerts : choisir les appareils surveillés et le délai.
+func (h *AdminController) UpdateOfflineAlerts(c *gin.Context, in *OfflineAlertsInput) (*OfflineAlerts, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*OfflineAlerts, error) {
+		return offlineResult(h.Admin.UpdateOfflineAlerts(ctx, &bisonetv2.OfflineAlertConfig{TenantId: org,
+			Tags: orEmpty(in.Tags), AfterSeconds: in.AfterSeconds}))
+	})
+}
+
+func offlineResult(r *bisonetv2.OfflineAlertConfig, err error) (*OfflineAlerts, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &OfflineAlerts{Tags: orEmpty(r.GetTags()), AfterSeconds: r.GetAfterSeconds(), UpdatedBy: r.GetUpdatedBy(),
+		UpdatedAt: optTime(r.GetUpdatedAt())}, nil
+}
+
 // ── Journal ──────────────────────────────────────────────────────────────
 
 // AuditInput : filtres du journal.

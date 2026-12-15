@@ -1095,6 +1095,8 @@ const (
 	AdminService_SetPublicExposureBlocked_FullMethodName = "/bisonet.v2.AdminService/SetPublicExposureBlocked"
 	AdminService_SuspendPublicExposure_FullMethodName    = "/bisonet.v2.AdminService/SuspendPublicExposure"
 	AdminService_SearchPublicExposures_FullMethodName    = "/bisonet.v2.AdminService/SearchPublicExposures"
+	AdminService_GetOfflineAlerts_FullMethodName         = "/bisonet.v2.AdminService/GetOfflineAlerts"
+	AdminService_UpdateOfflineAlerts_FullMethodName      = "/bisonet.v2.AdminService/UpdateOfflineAlerts"
 	AdminService_ConfigureAuditSink_FullMethodName       = "/bisonet.v2.AdminService/ConfigureAuditSink"
 )
 
@@ -1143,6 +1145,11 @@ type AdminServiceClient interface {
 	SetPublicExposureBlocked(ctx context.Context, in *PublicExposureBlockRequest, opts ...grpc.CallOption) (*PublicExposureRecord, error)
 	SuspendPublicExposure(ctx context.Context, in *PublicExposureSuspendRequest, opts ...grpc.CallOption) (*PublicExposureRecord, error)
 	SearchPublicExposures(ctx context.Context, in *PublicExposureSearch, opts ...grpc.CallOption) (*PublicExposureList, error)
+	// Alertes « appareil hors ligne » (ADR 0029 § 3) : étiquettes surveillées
+	// et délai de l'organisation. Lecture pour tout membre, modification
+	// réservée aux administrateurs ; auditée.
+	GetOfflineAlerts(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*OfflineAlertConfig, error)
+	UpdateOfflineAlerts(ctx context.Context, in *OfflineAlertConfig, opts ...grpc.CallOption) (*OfflineAlertConfig, error)
 	// V2
 	ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error)
 }
@@ -1415,6 +1422,26 @@ func (c *adminServiceClient) SearchPublicExposures(ctx context.Context, in *Publ
 	return out, nil
 }
 
+func (c *adminServiceClient) GetOfflineAlerts(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*OfflineAlertConfig, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OfflineAlertConfig)
+	err := c.cc.Invoke(ctx, AdminService_GetOfflineAlerts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) UpdateOfflineAlerts(ctx context.Context, in *OfflineAlertConfig, opts ...grpc.CallOption) (*OfflineAlertConfig, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OfflineAlertConfig)
+	err := c.cc.Invoke(ctx, AdminService_UpdateOfflineAlerts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *adminServiceClient) ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AuditSinkConfig)
@@ -1470,6 +1497,11 @@ type AdminServiceServer interface {
 	SetPublicExposureBlocked(context.Context, *PublicExposureBlockRequest) (*PublicExposureRecord, error)
 	SuspendPublicExposure(context.Context, *PublicExposureSuspendRequest) (*PublicExposureRecord, error)
 	SearchPublicExposures(context.Context, *PublicExposureSearch) (*PublicExposureList, error)
+	// Alertes « appareil hors ligne » (ADR 0029 § 3) : étiquettes surveillées
+	// et délai de l'organisation. Lecture pour tout membre, modification
+	// réservée aux administrateurs ; auditée.
+	GetOfflineAlerts(context.Context, *TenantRequest) (*OfflineAlertConfig, error)
+	UpdateOfflineAlerts(context.Context, *OfflineAlertConfig) (*OfflineAlertConfig, error)
 	// V2
 	ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error)
 	mustEmbedUnimplementedAdminServiceServer()
@@ -1559,6 +1591,12 @@ func (UnimplementedAdminServiceServer) SuspendPublicExposure(context.Context, *P
 }
 func (UnimplementedAdminServiceServer) SearchPublicExposures(context.Context, *PublicExposureSearch) (*PublicExposureList, error) {
 	return nil, status.Error(codes.Unimplemented, "method SearchPublicExposures not implemented")
+}
+func (UnimplementedAdminServiceServer) GetOfflineAlerts(context.Context, *TenantRequest) (*OfflineAlertConfig, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetOfflineAlerts not implemented")
+}
+func (UnimplementedAdminServiceServer) UpdateOfflineAlerts(context.Context, *OfflineAlertConfig) (*OfflineAlertConfig, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateOfflineAlerts not implemented")
 }
 func (UnimplementedAdminServiceServer) ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error) {
 	return nil, status.Error(codes.Unimplemented, "method ConfigureAuditSink not implemented")
@@ -2052,6 +2090,42 @@ func _AdminService_SearchPublicExposures_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AdminService_GetOfflineAlerts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).GetOfflineAlerts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_GetOfflineAlerts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).GetOfflineAlerts(ctx, req.(*TenantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_UpdateOfflineAlerts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OfflineAlertConfig)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).UpdateOfflineAlerts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_UpdateOfflineAlerts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).UpdateOfflineAlerts(ctx, req.(*OfflineAlertConfig))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AdminService_ConfigureAuditSink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AuditSinkConfig)
 	if err := dec(in); err != nil {
@@ -2180,6 +2254,14 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SearchPublicExposures",
 			Handler:    _AdminService_SearchPublicExposures_Handler,
+		},
+		{
+			MethodName: "GetOfflineAlerts",
+			Handler:    _AdminService_GetOfflineAlerts_Handler,
+		},
+		{
+			MethodName: "UpdateOfflineAlerts",
+			Handler:    _AdminService_UpdateOfflineAlerts_Handler,
 		},
 		{
 			MethodName: "ConfigureAuditSink",

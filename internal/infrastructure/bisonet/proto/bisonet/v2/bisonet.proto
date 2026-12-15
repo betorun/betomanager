@@ -272,6 +272,30 @@ message NetmapUpdate {
   // dans le jeton d'inscription) ; vide s'il n'est pas connu. Affichage
   // seulement.
   string tenant_name = 21;
+  // Connecteurs d'applications (ADR 0024) : applications que l'appareil
+  // joint par un connecteur (son résolveur envoie leurs domaines au
+  // connecteur) ; seulement celles qu'une règle lui ouvre (app:<nom>).
+  repeated AppRoute app_routes = 22;
+  // Applications que l'appareil sert comme connecteur ; son filtre porte
+  // les entrées de destination app:<nom> (adresses apprises pour elle).
+  repeated ConnectorApp connector_apps = 23;
+}
+
+// AppRoute : application jointe par un connecteur. domains : « exemple.com »
+// (le nom seul) ou « *.exemple.com » (ses sous-domaines), en minuscules ;
+// connector_node_ids : pairs qui la servent, triés ; routes : ses blocs
+// d'adresses fixes (CIDR), joints par le connecteur sans passer par le DNS.
+message AppRoute {
+  string name = 1;
+  repeated string domains = 2;
+  repeated string connector_node_ids = 3;
+  repeated string routes = 4;
+}
+
+// ConnectorApp : application servie par l'appareil qui reçoit la carte.
+message ConnectorApp {
+  string name = 1;
+  repeated string domains = 2;
 }
 
 // AppGrant : droits d'un appelant sur une cible que l'appareil sert.
@@ -625,11 +649,14 @@ message RenewResponse {
 // liste remplace la précédente (vide : il n'annonce plus rien). ADR 0009.
 // advertise_exit_node : il propose aussi de servir de nœud de sortie
 // (0.0.0.0/0 et ::/0, ADR 0010) ; les routes par défaut sont refusées dans
-// subnet_cidrs.
+// subnet_cidrs. advertise_connector : il propose de servir de connecteur
+// d'applications (ADR 0024) ; il sert celles dont la section apps des
+// règles cite une de ses étiquettes (pas d'approbation à part).
 message RouteAdvertiseRequest {
   string node_id = 1;
   repeated string subnet_cidrs = 2;
   bool advertise_exit_node = 3;
+  bool advertise_connector = 4;
 }
 
 message RouteAdvertiseResponse {
@@ -793,6 +820,11 @@ service AdminService {
   rpc SetPublicExposureBlocked(PublicExposureBlockRequest) returns (PublicExposureRecord);
   rpc SuspendPublicExposure(PublicExposureSuspendRequest) returns (PublicExposureRecord);
   rpc SearchPublicExposures(PublicExposureSearch) returns (PublicExposureList);
+  // Alertes « appareil hors ligne » (ADR 0029 § 3) : étiquettes surveillées
+  // et délai de l'organisation. Lecture pour tout membre, modification
+  // réservée aux administrateurs ; auditée.
+  rpc GetOfflineAlerts(TenantRequest) returns (OfflineAlertConfig);
+  rpc UpdateOfflineAlerts(OfflineAlertConfig) returns (OfflineAlertConfig);
 
   // V2
   rpc ConfigureAuditSink(AuditSinkConfig) returns (AuditSinkConfig);
@@ -1124,6 +1156,21 @@ message AuditEvent {
 message AuditLogPage {
   repeated AuditEvent events = 1;
   string next_page_token = 2;
+}
+
+// Alertes « appareil hors ligne » d'une organisation (ADR 0029 § 3). Un
+// appareil approuvé portant une des étiquettes, sans contact depuis
+// after_seconds, publie NodeOffline une fois, puis NodeOnline à son
+// retour. tags vide : rien n'est surveillé (par défaut).
+message OfflineAlertConfig {
+  string tenant_id = 1;
+  // « tag:… » seulement, 16 au plus.
+  repeated string tags = 2;
+  // De 120 à 3600 ; 0 à l'envoi : 300 (5 minutes).
+  int32 after_seconds = 3;
+  // Réponse seulement : dernière modification et son auteur.
+  google.protobuf.Timestamp updated_at = 4;
+  string updated_by = 5;
 }
 
 message AuditSinkConfig {

@@ -156,6 +156,12 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("regles d acces bisonet")
 	assert.Contains(t, out, "get_bisonet_acl")
 
+	// Alertes « appareil hors ligne » (ADR 0029 de Bisonet) : lecture par
+	// outil, réglage dans l'application Bisonet.
+	out = find("alerte quand mon serveur bisonet est hors ligne")
+	assert.Contains(t, out, "get_bisonet_offline_alerts")
+	assert.NotRegexp(t, `(?i)offline[^\n]*action card`, out)
+
 	out = find("approuver une machine bisonet")
 	assert.NotContains(t, out, "action card")
 

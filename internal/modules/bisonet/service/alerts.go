@@ -21,6 +21,8 @@ type Alerts interface {
 	BisonetRoutesPending(ctx context.Context, org, node uuid.UUID, hostname string, routes []string, exitNode bool)
 	BisonetKeyExpiring(ctx context.Context, org, node uuid.UUID, hostname string, expires time.Time)
 	BisonetKeyExpired(ctx context.Context, org, node uuid.UUID, hostname string, expires time.Time)
+	BisonetNodeOffline(ctx context.Context, org, node uuid.UUID, name string, since time.Time)
+	BisonetNodeOnline(ctx context.Context, org, node uuid.UUID, name string, offline time.Duration)
 }
 
 // Types d'événements publiés par Bisonet (eventbus de Bisonet).
@@ -35,6 +37,11 @@ const (
 	// appareil approuvé, une fois chacun par échéance (ADR 0007 de Bisonet).
 	EventNodeKeyExpiring = "NodeKeyExpiring"
 	EventNodeKeyExpired  = "NodeKeyExpired"
+	// EventNodeOffline / EventNodeOnline : un appareil surveillé (étiquettes
+	// choisies par l'organisation) est muet depuis le délai, puis revenu ;
+	// une fois chacun par passage (ADR 0029 de Bisonet).
+	EventNodeOffline = "NodeOffline"
+	EventNodeOnline  = "NodeOnline"
 )
 
 type nodePayload struct {
@@ -69,6 +76,22 @@ func keyHandler(send func(ctx context.Context, org, node uuid.UUID, hostname str
 		send(ctx, org, node, p.Hostname, p.ExpiresAt)
 		return nil
 	})
+}
+
+// presencePayload : NodeOffline et NodeOnline. name : nom donné dans
+// Bisonet ("" : nom de machine).
+type presencePayload struct {
+	Hostname       string    `json:"hostname"`
+	Name           string    `json:"name"`
+	OfflineSince   time.Time `json:"offline_since"`
+	OfflineSeconds int64     `json:"offline_seconds"`
+}
+
+func (p presencePayload) label() string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return p.Hostname
 }
 
 type policyPayload struct {
@@ -136,6 +159,24 @@ func AlertHandlers(a Alerts) map[string]Handler {
 		}),
 		EventNodeKeyExpiring: keyHandler(a.BisonetKeyExpiring),
 		EventNodeKeyExpired:  keyHandler(a.BisonetKeyExpired),
+		EventNodeOffline: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
+			var p presencePayload
+			org, node := ev.Organization(), parseID(ev.NodeID)
+			if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil || p.OfflineSince.IsZero() {
+				return nil
+			}
+			a.BisonetNodeOffline(ctx, org, node, p.label(), p.OfflineSince)
+			return nil
+		}),
+		EventNodeOnline: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
+			var p presencePayload
+			org, node := ev.Organization(), parseID(ev.NodeID)
+			if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil || p.OfflineSeconds < 0 {
+				return nil
+			}
+			a.BisonetNodeOnline(ctx, org, node, p.label(), time.Duration(p.OfflineSeconds)*time.Second)
+			return nil
+		}),
 		EventACLPolicyUpdated: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
 			var p policyPayload
 			org := ev.Organization()

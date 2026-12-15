@@ -328,6 +328,7 @@ var copilotDecisions = map[string]copilotDecision{
 	"PUT /organizations/:id/bisonet/acl":                   outOfCopilot(outBisonet),
 	"POST /organizations/:id/bisonet/acl/validate":         outOfCopilot(outBisonet),
 	"PUT /organizations/:id/bisonet/dns":                   outOfCopilot(outBisonet),
+	"PUT /organizations/:id/bisonet/offline-alerts":        outOfCopilot(outBisonet),
 	"GET /organizations/:id/bisonet/device":                outOfCopilot(outBisonet),
 	"POST /organizations/:id/bisonet/device/approve":       outOfCopilot(outBisonet),
 	"POST /bisonet/device/code":                            outOfCopilot(outTechnics),

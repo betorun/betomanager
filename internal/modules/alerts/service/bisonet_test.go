@@ -115,3 +115,31 @@ func TestBisonetKeyExpiry(t *testing.T) {
 	assert.Equal(t, `The key of "srv" expired`, m.sent[4].Subject)
 	assert.Contains(t, m.sent[4].Text, "expired on Dec 19, 2026 at 13:45 UTC")
 }
+
+func TestBisonetPresence(t *testing.T) {
+	n, m, _ := newBisonetNotifier()
+	org, node := uuid.New(), uuid.New()
+	since := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+	n.BisonetNodeOffline(context.Background(), org, node, "vps-6e953931", since)
+	n.BisonetNodeOffline(context.Background(), org, node, "vps-6e953931", since)
+	n.BisonetNodeOnline(context.Background(), org, node, "vps-6e953931", 11*time.Minute)
+	require.Len(t, m.sent, 4, "un avis « hors ligne » et un « revenu » par personne ; le doublon rapproché est écarté")
+	assert.Equal(t, "« vps-6e953931 » est hors ligne", m.sent[0].Subject)
+	assert.Contains(t, m.sent[0].Text, "depuis le 15/12/2026 à 09:30 UTC")
+	assert.Contains(t, m.sent[0].Text, "https://bisonet.com/app")
+	assert.Equal(t, "Bisonet", m.sent[0].FromName)
+	assert.Equal(t, "« vps-6e953931 » est de nouveau en ligne", m.sent[2].Subject)
+	assert.Contains(t, m.sent[2].Text, "après 11 minutes sans nouvelles")
+
+	n.BisonetNodeOnline(i18n.With(context.Background(), i18n.EN), uuid.New(), uuid.New(), "srv", 125*time.Minute)
+	assert.Equal(t, `"srv" is back online`, m.sent[4].Subject)
+	assert.Contains(t, m.sent[4].Text, "after 2 h 05 min without news")
+}
+
+func TestDurationText(t *testing.T) {
+	assert.Equal(t, "1 minute", durationText(i18n.FR, 10*time.Second))
+	assert.Equal(t, "5 minutes", durationText(i18n.EN, 5*time.Minute))
+	assert.Equal(t, "1 h 00", durationText(i18n.FR, time.Hour))
+	assert.Equal(t, "3 jours", durationText(i18n.FR, 75*time.Hour))
+	assert.Equal(t, "2 days", durationText(i18n.EN, 50*time.Hour))
+}

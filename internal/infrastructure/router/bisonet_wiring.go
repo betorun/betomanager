@@ -204,6 +204,12 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 	grp.AddRoute("/dns", http.MethodPut, "Modifier les réglages DNS du réseau Bisonet",
 		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdateDNS, http.StatusOK))
 
+	grp.AddRoute("/offline-alerts", http.MethodGet, "Alertes « appareil hors ligne » du réseau Bisonet : étiquettes surveillées et délai",
+		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.GetOfflineAlerts, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "get_bisonet_offline_alerts"})
+	grp.AddRoute("/offline-alerts", http.MethodPut, "Choisir les appareils surveillés (par étiquette) et le délai avant l'alerte « hors ligne »",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdateOfflineAlerts, http.StatusOK))
+
 	grp.AddRoute("/audit", http.MethodGet, "Journal du réseau Bisonet : inscriptions, approbations, règles, connexions refusées",
 		g.Perm(iam.BisonetAuditRead, org), tonic.Handler(h.QueryAudit, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "list_bisonet_audit"})

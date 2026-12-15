@@ -55,16 +55,17 @@ navigateur vers le control.
 | `POST nodes/{node}/approve`, `PUT …/tags`, `PUT …/expiry`, `PUT …/name`, `PUT …/routes`, `DELETE …/routes?prefix=`, `PUT …/relay`, `DELETE …/relay`, `DELETE nodes/{node}` | `bisonet.nodes.manage` | éditeur |
 | `GET keys` (sans secret) | `bisonet.keys.list` | lecteur |
 | `POST keys` (secret montré une fois), `DELETE keys/{key}` | `bisonet.keys.manage` | éditeur |
-| `GET acl`, `GET dns` | `bisonet.policy.get` | lecteur |
+| `GET acl`, `GET dns`, `GET offline-alerts` | `bisonet.policy.get` | lecteur |
 | `POST acl/validate` | `bisonet.policy.get` | lecteur |
-| `PUT acl` (version lue : 409 si changée), `PUT dns` | `bisonet.policy.update` | éditeur |
+| `PUT acl` (version lue : 409 si changée), `PUT dns`, `PUT offline-alerts` | `bisonet.policy.update` | éditeur |
 | `GET audit` | `bisonet.audit.read` | éditeur |
 
 - Une **personne** seulement (`InternalUserID`) : Bisonet inscrit chaque
   action à son nom. Les changements refusent en plus un agent en son nom
   (`PersonPerm`) ; les lectures sont des outils du Copilot
   (`list_bisonet_nodes`, `get_bisonet_node`, `list_bisonet_keys`,
-  `get_bisonet_acl`, `get_bisonet_dns`, `list_bisonet_audit`), les
+  `get_bisonet_acl`, `get_bisonet_dns`, `get_bisonet_offline_alerts`,
+  `list_bisonet_audit`), les
   changements sont hors Copilot (`outBisonet` : faits dans l'application
   Bisonet, sans écran console).
 - Rôle transmis : `admin` si la personne a `bisonet.policy.update` sur
@@ -186,7 +187,7 @@ Le client (`internal/infrastructure/bisonet`) joint à chaque appel :
 
 ## Reste à faire
 
-Six types ont un `Handler` (`internal/modules/bisonet/service/alerts.go`)
+Huit types ont un `Handler` (`internal/modules/bisonet/service/alerts.go`)
 qui passe la main au module `alerts` : `NodePendingApproval` (appareil en
 attente), `NodeEnrolled` (appareil approuvé à l'inscription par une personne)
 et `ACLPolicyUpdated` (règles d'accès), puis `RoutesAdvertised` (routes de
@@ -195,7 +196,11 @@ sous-réseau ou nœud de sortie proposés : e-mail seulement si
 par appareil et par heure), `NodeKeyExpiring` et `NodeKeyExpired`
 (échéance de la clé d'un appareil : 7 jours avant, puis à l'échéance ; date
 en UTC dans l'e-mail ; jusqu'à 1 h de retard, Bisonet les publie par son
-passage périodique). E-mails signés « Bisonet », catégorie
+passage périodique), `NodeOffline` et `NodeOnline` (appareil portant une
+étiquette surveillée, réglée par `PUT offline-alerts`, muet depuis le délai
+de l'organisation, puis revenu : date du dernier contact et durée sans
+nouvelles dans l'e-mail ; Bisonet publie une fois par passage, la limite
+d'une minute ne garde que d'un doublon). E-mails signés « Bisonet », catégorie
 de préférences `bisonet`, liens vers l'application `mesh` de
 `frontend_apps` (sans elle, rien n'est branché). Les autres types restent
 `ignored`. Aucune route du reste du
