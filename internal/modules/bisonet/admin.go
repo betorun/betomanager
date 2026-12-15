@@ -780,12 +780,15 @@ func dnsRoutesIn(in []DNSRoute) []*bisonetv2.DNSRoute {
 // AuditInput : filtres du journal.
 type AuditInput struct {
 	OrganizationPath
-	NodeID    string     `query:"node" description:"Appareil visé"`
-	Type      string     `query:"type" description:"Type d'événement"`
-	From      *time.Time `query:"from"`
-	To        *time.Time `query:"to"`
-	Limit     int32      `query:"limit" validate:"min=0,max=200" description:"Taille de page"`
-	PageToken string     `query:"page_token"`
+	NodeID       string     `query:"node" description:"Appareil visé"`
+	Type         string     `query:"type" description:"Type d'événement"`
+	ActorID      string     `query:"actor" validate:"max=200" description:"Auteur (égalité exacte, ou partie avant « via » pour une action déléguée)"`
+	ResourceType string     `query:"resource_type" validate:"max=64" description:"Type de la cible (avec resource_id)"`
+	ResourceID   string     `query:"resource_id" validate:"max=200" description:"Identifiant de la cible"`
+	From         *time.Time `query:"from"`
+	To           *time.Time `query:"to"`
+	Limit        int32      `query:"limit" validate:"min=0,max=200" description:"Taille de page"`
+	PageToken    string     `query:"page_token"`
 }
 
 // AuditEvent : événement du journal de Bisonet.
@@ -812,7 +815,9 @@ type AuditPage struct {
 
 // QueryAudit : journal du réseau, du plus récent au plus ancien.
 func (h *AdminController) QueryAudit(c *gin.Context, in *AuditInput) (*AuditPage, error) {
-	f := &bisonetv2.AuditFilter{NodeId: in.NodeID, EventType: in.Type, Limit: in.Limit, PageToken: in.PageToken}
+	f := &bisonetv2.AuditFilter{NodeId: in.NodeID, EventType: in.Type, ActorId: strings.TrimSpace(in.ActorID),
+		ResourceType: strings.TrimSpace(in.ResourceType), ResourceId: strings.TrimSpace(in.ResourceID),
+		Limit: in.Limit, PageToken: in.PageToken}
 	if in.From != nil {
 		f.From = timestamppb.New(*in.From)
 	}

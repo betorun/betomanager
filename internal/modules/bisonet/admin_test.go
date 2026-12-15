@@ -382,3 +382,46 @@ func TestSSHCheck(t *testing.T) {
 	_, err = h.DenySSHCheck(ctx(person(uuid.New())), path)
 	require.True(t, betoerrors.Is(err, betoerrors.CodeUnprocessable), "%v", err)
 }
+
+type fakeAuditAdmin struct {
+	fakeAdmin
+	got *bisonetv2.AuditFilter
+}
+
+func (f *fakeAuditAdmin) QueryAuditLogs(_ context.Context, in *bisonetv2.AuditFilter, _ ...grpc.CallOption) (*bisonetv2.AuditLogPage, error) {
+	f.got = in
+	return &bisonetv2.AuditLogPage{NextPageToken: "p2", Events: []*bisonetv2.AuditEvent{{EventId: "e1", EventType: "NodeEnrolled",
+		ActorId: "user:u1", ResourceType: "node", ResourceId: "n1", OccurredAt: timestamppb.New(time.Unix(100, 0))}}}, nil
+}
+
+func TestQueryAuditFilters(t *testing.T) {
+	adm := &fakeAuditAdmin{}
+	h := &AdminController{Admin: adm, IAM: &fakeIAM{}}
+	org := uuid.NewString()
+	from, to := time.Unix(10, 0), time.Unix(20, 0)
+
+	out, err := h.QueryAudit(ctx(person(uuid.New())), &AuditInput{OrganizationPath: OrganizationPath{org},
+		NodeID: "n1", Type: "NodeEnrolled", ActorID: " user:u1 ", ResourceType: "node", ResourceID: " n1 ",
+		From: &from, To: &to, Limit: 50, PageToken: "p1"})
+	require.NoError(t, err)
+	f := adm.got
+	assert.Equal(t, org, f.GetTenantId(), "l'organisation vient du chemin vérifié")
+	assert.Equal(t, "n1", f.GetNodeId())
+	assert.Equal(t, "NodeEnrolled", f.GetEventType())
+	assert.Equal(t, "user:u1", f.GetActorId(), "auteur transmis, espaces retirés")
+	assert.Equal(t, "node", f.GetResourceType())
+	assert.Equal(t, "n1", f.GetResourceId(), "cible transmise, espaces retirés")
+	assert.Equal(t, from.Unix(), f.GetFrom().GetSeconds())
+	assert.Equal(t, to.Unix(), f.GetTo().GetSeconds())
+	assert.Equal(t, int32(50), f.GetLimit())
+	assert.Equal(t, "p1", f.GetPageToken())
+	require.Len(t, out.Events, 1)
+	assert.Equal(t, "p2", out.NextPageToken)
+
+	// Sans filtre : rien d'inventé.
+	_, err = h.QueryAudit(ctx(person(uuid.New())), &AuditInput{OrganizationPath: OrganizationPath{org}})
+	require.NoError(t, err)
+	assert.Empty(t, adm.got.GetActorId())
+	assert.Empty(t, adm.got.GetResourceType())
+	assert.Nil(t, adm.got.GetFrom())
+}

@@ -156,6 +156,13 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("regles d acces bisonet")
 	assert.Contains(t, out, "get_bisonet_acl")
 
+	// Journal filtré par auteur ou par cible : lecture par outil, jamais de carte.
+	for _, q := range []string{"journal bisonet de ce qu'a fait une personne", "qui a fait quoi sur un appareil bisonet"} {
+		out = find(q)
+		first, _, _ := strings.Cut(out, "\n")
+		assert.Contains(t, first, "read tool: list_bisonet_audit", q)
+	}
+
 	out = find("approuver une machine bisonet")
 	assert.NotContains(t, out, "action card")
 

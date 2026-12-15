@@ -323,7 +323,7 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 	grp.AddRoute("/dns", http.MethodPut, "Modifier les réglages DNS du réseau Bisonet",
 		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdateDNS, http.StatusOK))
 
-	grp.AddRoute("/audit", http.MethodGet, "Journal du réseau Bisonet : inscriptions, approbations, règles, connexions refusées",
+	grp.AddRoute("/audit", http.MethodGet, "Journal du réseau Bisonet : qui a fait quoi, sur quel appareil (inscriptions, approbations, règles, connexions refusées)",
 		g.Perm(iam.BisonetAuditRead, org), tonic.Handler(h.QueryAudit, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "list_bisonet_audit"})
 }

@@ -3724,8 +3724,8 @@
   "en": "Next page token"
  },
  {
-  "fr": "Journal du réseau Bisonet : inscriptions, approbations, règles, connexions refusées",
-  "en": "Bisonet network log: enrollments, approvals, rules, denied connections"
+  "fr": "Journal du réseau Bisonet : qui a fait quoi, sur quel appareil (inscriptions, approbations, règles, connexions refusées)",
+  "en": "Bisonet network log: who did what, on which device (enrollments, approvals, rules, denied connections)"
  },
  {
   "fr": "Lever l'échéance (serveurs)",
@@ -4194,5 +4194,17 @@
  {
   "fr": "Autorités de certification (PEM, 1 à 4 certificats, 16 Kio au plus) du certificat servi par le service ; vide à la modification : inchangées",
   "en": "Certificate authorities (PEM, 1 to 4 certificates, 16 KiB at most) of the certificate served by the service; empty on update: unchanged"
+ },
+ {
+  "fr": "Auteur (égalité exacte, ou partie avant « via » pour une action déléguée)",
+  "en": "Author (exact match, or the part before \"via\" for a delegated action)"
+ },
+ {
+  "fr": "Type de la cible (avec resource_id)",
+  "en": "Target type (with resource_id)"
+ },
+ {
+  "fr": "Identifiant de la cible",
+  "en": "Target identifier"
  }
 ]
