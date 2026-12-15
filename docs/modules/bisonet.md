@@ -57,6 +57,9 @@ navigateur vers le control.
 | `POST keys` (secret montré une fois), `DELETE keys/{key}` | `bisonet.keys.manage` | éditeur |
 | `GET acl`, `GET dns`, `GET offline-alerts` | `bisonet.policy.get` | lecteur |
 | `POST acl/validate` | `bisonet.policy.get` | lecteur |
+| `GET acl/versions`, `GET acl/versions/{version}`, `GET acl/evaluate`, `GET acl/preview` (règles en vigueur) | `bisonet.policy.get` | lecteur |
+| `POST acl/evaluate`, `POST acl/preview` (règles en vigueur ou brouillon `policy`) | `bisonet.policy.get` | lecteur |
+| `POST acl/rollback` (`expected_version` : 409 si changée) | `bisonet.policy.update` | éditeur |
 | `PUT acl` (version lue : 409 si changée), `PUT dns`, `PUT offline-alerts` | `bisonet.policy.update` | éditeur |
 | `GET audit` | `bisonet.audit.read` | éditeur |
 | `GET alert-webhooks` | `bisonet.policy.get` | lecteur |
@@ -67,9 +70,34 @@ navigateur vers le control.
   (`PersonPerm`) ; les lectures sont des outils du Copilot
   (`list_bisonet_nodes`, `get_bisonet_node`, `list_bisonet_keys`,
   `get_bisonet_acl`, `get_bisonet_dns`, `get_bisonet_offline_alerts`,
-  `list_bisonet_audit`), les
+  `list_bisonet_audit`, `list_bisonet_acl_versions`,
+  `get_bisonet_acl_version`, `check_bisonet_access`,
+  `preview_bisonet_access`), les
   changements sont hors Copilot (`outBisonet` : faits dans l'application
   Bisonet, sans écran console).
+- Règles d'accès (ADR 0030 de Bisonet) :
+  - `versions` : de la plus récente à la plus ancienne, sans les textes
+    (`page_size` 20 par défaut, 100 au plus ; `next_page_token` vide à la
+    fin) ; `created_by` = `user:<id>` sans le service ; pas de diff
+    serveur : la console compare deux textes lus par `versions/{version}`.
+  - `rollback` `{version, expected_version, reason}` : l'ancienne version
+    est recopiée dans une nouvelle, revalidée contre les appareils
+    d'aujourd'hui (400 avec `issues` sinon).
+  - `evaluate` : `src` et `dst` sont un sélecteur (`user:`, `group:`,
+    `tag:`, `project:` ; `app:` en destination) ou un appareil (identifiant,
+    adresse en destination). Par sélecteur, la réponse se calcule sur les
+    règles seules (une règle écrite en adresse ne compte pas). Avec
+    `policy`, le brouillon est simulé.
+  - `preview` : sujet `user:`, `tag:` ou `project:` ; `outbound` (ce qu'il
+    peut joindre) et `inbound` (qui le joint), une ligne par règle avec
+    l'autre côté tel qu'écrit et les appareils d'aujourd'hui (50 au plus).
+    Ce que les règles permettent, pas ce qui est joignable.
+  - Erreurs situées : `validate` rend `issues` (`severity`, `message`,
+    `line`, `column` en caractères, `path`) ; un refus de `PUT acl`,
+    `rollback`, `evaluate` ou `preview` avec brouillon porte le même
+    tableau dans le champ `issues` de l'erreur (`apierr.WithIssues`).
+  - Le Copilot n'a que les GET (règles en vigueur) ; les POST (brouillon)
+    et le retour arrière sont hors Copilot.
 - Rôle transmis : `admin` si la personne a `bisonet.policy.update` sur
   l'organisation (moteur IAM, donc aussi par rôle personnalisé), `member`
   sinon. IAM indisponible : 503, jamais `admin` par défaut.

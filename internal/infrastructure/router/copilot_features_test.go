@@ -168,6 +168,18 @@ func TestCopilotFeatureMap(t *testing.T) {
 	assert.Contains(t, out, "list_bisonet_alert_webhooks")
 	assert.NotRegexp(t, `(?i)bisonet[^\n]*webhook[^\n]*action card`, out)
 
+	// Historique, test et aperçu des règles (ADR 0030 de Bisonet) : lectures
+	// par outil ; le retour arrière se fait dans l'application Bisonet.
+	out = find("historique des regles d acces bisonet")
+	assert.Contains(t, out, "list_bisonet_acl_versions")
+	assert.Contains(t, out, "get_bisonet_acl_version")
+	out = find("est ce que tag:api peut joindre tag:db sur bisonet")
+	assert.Contains(t, out, "check_bisonet_access")
+	out = find("que peut joindre ce serveur bisonet")
+	assert.Contains(t, out, "preview_bisonet_access")
+	out = find("revenir a l ancienne version des regles bisonet")
+	assert.NotRegexp(t, `(?i)rollback[^\n]*action card`, out)
+
 	out = find("approuver une machine bisonet")
 	assert.NotContains(t, out, "action card")
 

@@ -4042,5 +4042,153 @@
  {
   "fr": "Envoyer un message d'essai à un webhook d'alertes du réseau Bisonet",
   "en": "Send a test message to an alert webhook of the Bisonet network"
+ },
+ {
+  "fr": "0 pour un brouillon",
+  "en": "0 for a draft"
+ },
+ {
+  "fr": "Aperçu : ce qu'une personne, une étiquette ou un projet peut joindre, et qui peut le joindre (règles en vigueur)",
+  "en": "Preview: what a person, a tag or a project can reach, and who can reach it (current rules)"
+ },
+ {
+  "fr": "Aperçu de ce qu'un sujet peut joindre, sur les règles en vigueur ou un brouillon",
+  "en": "Preview of what a subject can reach, on the current rules or a draft"
+ },
+ {
+  "fr": "Appareils approuvés désignés aujourd'hui (50 au plus)",
+  "en": "Approved devices matched today (50 at most)"
+ },
+ {
+  "fr": "Auteur : user:<id> d'une personne, sinon le service",
+  "en": "Author: user:<id> of a person, otherwise the service"
+ },
+ {
+  "fr": "Brouillon des règles ; absent : règles en vigueur",
+  "en": "Draft rules; absent: current rules"
+ },
+ {
+  "fr": "Causes détaillées du refus (par exemple ligne et colonne des erreurs des règles d'accès)",
+  "en": "Detailed causes of the refusal (for example line and column of access rule errors)"
+ },
+ {
+  "fr": "Ce que le sujet peut joindre",
+  "en": "What the subject can reach"
+ },
+ {
+  "fr": "Colonne en caractères, à partir de 1 ; 0 : non située",
+  "en": "Column in characters, from 1; 0: not located"
+ },
+ {
+  "fr": "De la plus récente à la plus ancienne",
+  "en": "From newest to oldest"
+ },
+ {
+  "fr": "Destination : tag:<nom>, user:<id>, project:<id>, app:<nom>, identifiant ou adresse d'appareil",
+  "en": "Destination: tag:<name>, user:<id>, project:<id>, app:<name>, device id or address"
+ },
+ {
+  "fr": "Élément en cause, par exemple rules[2].dst[0] ; vide si inconnu",
+  "en": "Element at fault, for example rules[2].dst[0]; empty if unknown"
+ },
+ {
+  "fr": "Erreurs puis avertissements, situés dans le texte",
+  "en": "Errors then warnings, located in the text"
+ },
+ {
+  "fr": "Historique des règles d'accès : versions, auteur et date, sans les textes",
+  "en": "Access rules history: versions, author and date, without the texts"
+ },
+ {
+  "fr": "Jeton de la page suivante ; vide à la fin",
+  "en": "Next page token; empty at the end"
+ },
+ {
+  "fr": "L'autre côté de la règle, tel qu'écrit",
+  "en": "The other side of the rule, as written"
+ },
+ {
+  "fr": "Ligne, à partir de 1 ; 0 : non située",
+  "en": "Line, from 1; 0: not located"
+ },
+ {
+  "fr": "Nombre de règles d'accès réseau",
+  "en": "Number of network access rules"
+ },
+ {
+  "fr": "Numéro de version",
+  "en": "Version number"
+ },
+ {
+  "fr": "Port (sans objet pour icmp)",
+  "en": "Port (not used for icmp)"
+ },
+ {
+  "fr": "Qui peut joindre le sujet",
+  "en": "Who can reach the subject"
+ },
+ {
+  "fr": "Raison donnée (retour arrière)",
+  "en": "Reason given (rollback)"
+ },
+ {
+  "fr": "Raison, visible dans l'historique",
+  "en": "Reason, shown in the history"
+ },
+ {
+  "fr": "Règle qui autorise ; vide si refusé",
+  "en": "Rule that allows; empty if denied"
+ },
+ {
+  "fr": "Remettre en vigueur une ancienne version des règles d'accès (refus si elles ont changé entre-temps)",
+  "en": "Restore an earlier version of the access rules (refused if they changed in the meantime)"
+ },
+ {
+  "fr": "Source : user:<id>, group:<nom>, tag:<nom>, project:<id>, ou identifiant d'appareil",
+  "en": "Source: user:<id>, group:<name>, tag:<name>, project:<id>, or device id"
+ },
+ {
+  "fr": "tcp (par défaut), udp ou icmp",
+  "en": "tcp (default), udp or icmp"
+ },
+ {
+  "fr": "Tester si une personne, une étiquette ou un appareil peut joindre une destination (règles en vigueur)",
+  "en": "Test whether a person, a tag or a device can reach a destination (current rules)"
+ },
+ {
+  "fr": "Tester si une personne, une étiquette ou un appareil peut joindre une destination, sur les règles en vigueur ou un brouillon",
+  "en": "Test whether a person, a tag or a device can reach a destination, on the current rules or a draft"
+ },
+ {
+  "fr": "Texte d'une version des règles d'accès",
+  "en": "Text of an access rules version"
+ },
+ {
+  "fr": "user:<id>, tag:<nom> ou project:<id>",
+  "en": "user:<id>, tag:<name> or project:<id>"
+ },
+ {
+  "fr": "Version à remettre en vigueur (recopiée dans une nouvelle version)",
+  "en": "Version to restore (copied into a new version)"
+ },
+ {
+  "fr": "Version en vigueur lue par l'écran : refus si elle a changé depuis",
+  "en": "Current version read by the screen: refused if it changed since"
+ },
+ {
+  "fr": "Version évaluée ; 0 pour un brouillon",
+  "en": "Version evaluated; 0 for a draft"
+ },
+ {
+  "fr": "Version recopiée par un retour arrière ; 0 sinon",
+  "en": "Version copied by a rollback; 0 otherwise"
+ },
+ {
+  "fr": "Versions par page (20 par défaut, 100 au plus)",
+  "en": "Versions per page (20 by default, 100 at most)"
+ },
+ {
+  "fr": "Vide : tous",
+  "en": "Empty: all"
  }
 ]
