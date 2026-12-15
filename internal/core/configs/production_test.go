@@ -106,6 +106,7 @@ func TestValidateProduction_Rejects(t *testing.T) {
 		{"public_api_url absent", func(c *GlobalConfig) { c.Builds.PublicAPIURL = "" }, "builds.public_api_url"},
 		{"certificat absent", func(c *GlobalConfig) { c.Builds.TokenKeyFile = "/inexistant" }, "builds.token_key_file"},
 		{"builds sans sites", func(c *GlobalConfig) { c.Sites.Enabled = false }, "builds.enabled"},
+		{"secours qui migre", func(c *GlobalConfig) { c.Server.Standby = true }, "server.standby"},
 		{"proxies absents", func(c *GlobalConfig) { c.Server.TrustedProxies = nil }, "server.trusted_proxies"},
 		{"proxy 0.0.0.0/0", func(c *GlobalConfig) { c.Server.TrustedProxies = []string{"0.0.0.0/0"} }, "server.trusted_proxies"},
 		{"proxy ::/0", func(c *GlobalConfig) { c.Server.TrustedProxies = []string{"::/0"} }, "server.trusted_proxies"},

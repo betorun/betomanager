@@ -2,11 +2,14 @@ package router
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/loopfz/gadgeto/tonic"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	"github.com/thekrauss/kubemanager/internal/core/configs"
 	"github.com/thekrauss/kubemanager/internal/iam"
@@ -15,6 +18,7 @@ import (
 	bisonetmod "github.com/thekrauss/kubemanager/internal/modules/bisonet"
 	bisonetRepo "github.com/thekrauss/kubemanager/internal/modules/bisonet/repository"
 	bisonetSvc "github.com/thekrauss/kubemanager/internal/modules/bisonet/service"
+	orgRepo "github.com/thekrauss/kubemanager/internal/modules/organizations/repository"
 )
 
 // startBisonetEvents : lecture du flux d'événements de Bisonet (worker) ;
@@ -91,7 +95,21 @@ func (a *App) newBisonetController() *bisonetmod.Controller {
 	if a.STS == nil || a.Config == nil || !a.Config.Bisonet.Enabled() {
 		return nil
 	}
-	return &bisonetmod.Controller{STS: a.STS}
+	return &bisonetmod.Controller{STS: a.STS, Names: orgNames{db: a.DB}}
+}
+
+// orgNames : nom affiché des organisations, pour le jeton d'inscription.
+type orgNames struct{ db *gorm.DB }
+
+func (n orgNames) OrganizationName(ctx context.Context, org uuid.UUID) (string, error) {
+	if n.db == nil {
+		return "", errors.New("no database")
+	}
+	o, err := orgRepo.Get(ctx, n.db, org)
+	if err != nil {
+		return "", err
+	}
+	return o.DisplayName, nil
 }
 
 // newBisonetAdminController : administration du réseau, relayée vers le
@@ -153,7 +171,7 @@ func (a *App) newBisonetDeviceController() *bisonetmod.DeviceController {
 		a.Logger.Warnw("bisonet device sign-in disabled: no \"mesh\" web application in frontend.apps")
 		return nil
 	}
-	return &bisonetmod.DeviceController{Store: a.Cache, Limiter: a.Cache, STS: a.STS,
+	return &bisonetmod.DeviceController{Store: a.Cache, Limiter: a.Cache, STS: a.STS, Names: orgNames{db: a.DB},
 		ConnectURL: strings.TrimRight(mesh.BaseURL, "/") + "/app/connect"}
 }
 
@@ -322,6 +340,12 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 		ForCopilot(CopilotTool{Name: "get_bisonet_dns"})
 	grp.AddRoute("/dns", http.MethodPut, "Modifier les réglages DNS du réseau Bisonet",
 		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdateDNS, http.StatusOK))
+
+	grp.AddRoute("/offline-alerts", http.MethodGet, "Alertes « appareil hors ligne » du réseau Bisonet : étiquettes surveillées et délai",
+		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.GetOfflineAlerts, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "get_bisonet_offline_alerts"})
+	grp.AddRoute("/offline-alerts", http.MethodPut, "Choisir les appareils surveillés (par étiquette) et le délai avant l'alerte « hors ligne »",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdateOfflineAlerts, http.StatusOK))
 
 	grp.AddRoute("/audit", http.MethodGet, "Journal du réseau Bisonet : qui a fait quoi, sur quel appareil (inscriptions, approbations, règles, connexions refusées)",
 		g.Perm(iam.BisonetAuditRead, org), tonic.Handler(h.QueryAudit, http.StatusOK)).

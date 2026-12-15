@@ -333,6 +333,11 @@ type LLMProviderConfig struct {
 	// Effort : anthropic seulement ; "low", "medium", "high", "xhigh" ou
 	// "max" (vide = défaut de l'API).
 	Effort string `mapstructure:"effort"`
+	// CAFile : autorité du certificat de BaseURL (fichier PEM), seule
+	// acceptée ; vide : autorités du système. Passerelle Bisonet vers les
+	// modèles : /etc/bisonet/root.crt, et APIKey vide (la passerelle garde
+	// la clé du fournisseur).
+	CAFile string `mapstructure:"ca_file"`
 	// Prix en micro-dollars par million de jetons (budget). Un modèle
 	// auto-hébergé reçoit un prix interne, sinon rien n'est plafonné.
 	InputMicroUSDPerMTok  int64 `mapstructure:"input_micro_usd_per_mtok"`
@@ -699,6 +704,13 @@ type ServerConfig struct {
 	// jamais 0.0.0.0/0. Le rate limit et les limites de connexion en dépendent :
 	// sans cette liste, tous les clients partagent l'IP de Caddy.
 	TrustedProxies []string `mapstructure:"trusted_proxies"`
+	// Standby : copie de secours de l'API (docker-compose.prod.yaml,
+	// api-standby). Elle sert les routes, mais ne lance aucune boucle de
+	// fond du mode server (purges, usage du stockage, revues d'accès,
+	// sauvegardes des services) : celles-ci gardent leurs envois et verrous
+	// en mémoire et ne doivent tourner que dans l'API principale. Caddy ne
+	// l'emploie que si la principale ne répond plus.
+	Standby bool `mapstructure:"standby"`
 }
 
 type DBConfig struct {

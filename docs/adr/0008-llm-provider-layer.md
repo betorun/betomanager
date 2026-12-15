@@ -71,6 +71,14 @@ interne d'un autre produit.
    `llm.fallback`) plutôt qu'une liste, pour que chaque champ reste réglable par
    variable d'environnement (`KUBEMANAGER_LLM_PRIMARY_API_KEY`…). Un modèle
    auto-hébergé reçoit un prix interne, sinon rien n'est plafonné.
+   Passerelle Bisonet vers les modèles (ADR 0023 de Bisonet, 2026-12-14) :
+   `base_url` = `https://<passerelle>.<domaine du réseau>` (Anthropic) ou
+   `…/<fournisseur>/v1` (compatibles OpenAI : `gemini`, `mistral`,
+   `deepseek`, `qwen`, `kimi`, `openai`), `ca_file` =
+   `/etc/bisonet/root.crt`, `api_key` vide : la clé reste dans la
+   passerelle, qui reconnaît l'API par son appareil Bisonet et applique ses
+   propres droits (modèles, budget en XAF, débit). Le budget en
+   micro-dollars de cette couche reste actif en plus.
 
 6. **Ce qui ne part jamais chez le fournisseur** : `Request.Caller`
    (organisation, utilisateur, tour), qui sert au budget et aux journaux ; la

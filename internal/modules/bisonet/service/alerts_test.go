@@ -46,6 +46,13 @@ func (f *fakeAlerts) BisonetKeyExpired(_ context.Context, org, _ uuid.UUID, host
 	f.calls = append(f.calls, alertCall{kind: "expired", org: org, hostname: hostname, expires: expires})
 }
 
+func (f *fakeAlerts) BisonetNodeOffline(_ context.Context, org, _ uuid.UUID, name string, since time.Time) {
+	f.calls = append(f.calls, alertCall{kind: "offline", org: org, hostname: name, expires: since})
+}
+func (f *fakeAlerts) BisonetNodeOnline(_ context.Context, org, _ uuid.UUID, name string, offline time.Duration) {
+	f.calls = append(f.calls, alertCall{kind: "online", org: org, hostname: name, version: int64(offline / time.Second)})
+}
+
 func event(typ string, org uuid.UUID, payload string) domain.Event {
 	return domain.Event{ID: uuid.NewString(), TenantID: org.String(), Type: typ, NodeID: uuid.NewString(), Payload: json.RawMessage(payload)}
 }
@@ -115,4 +122,24 @@ func TestKeyExpiryAlerts(t *testing.T) {
 		{kind: "expiring", org: org, hostname: "vps-6e953931", expires: at},
 		{kind: "expired", org: org, hostname: "vps-6e953931", expires: at},
 	}, f.calls, "sans échéance lisible : rien")
+}
+
+// NodeOffline / NodeOnline tels que Bisonet les publie (ADR 0029, lot 3) :
+// le nom donné passe avant le nom de machine.
+func TestPresenceAlerts(t *testing.T) {
+	f := &fakeAlerts{}
+	h := AlertHandlers(f)
+	org := uuid.New()
+	ctx := context.Background()
+	since := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+
+	_ = h[EventNodeOffline].Handle(ctx, event(EventNodeOffline, org, `{"hostname":"vps-6e953931","name":"","tags":["tag:serveur"],"offline_since":"2026-12-15T09:30:00Z","after_seconds":300}`))
+	_ = h[EventNodeOnline].Handle(ctx, event(EventNodeOnline, org, `{"hostname":"vps-6e953931","name":"base","offline_since":"2026-12-15T09:30:00Z","online_at":"2026-12-15T09:41:00Z","offline_seconds":660}`))
+	_ = h[EventNodeOffline].Handle(ctx, event(EventNodeOffline, org, `{"hostname":"sans-date"}`))
+	_ = h[EventNodeOnline].Handle(ctx, event(EventNodeOnline, org, `pas du json`))
+
+	assert.Equal(t, []alertCall{
+		{kind: "offline", org: org, hostname: "vps-6e953931", expires: since},
+		{kind: "online", org: org, hostname: "base", version: 660},
+	}, f.calls, "sans date ou illisible : rien")
 }

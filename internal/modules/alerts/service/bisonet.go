@@ -333,3 +333,86 @@ func keyDate(lang i18n.Locale, t time.Time) string {
 	}
 	return t.UTC().Format("02/01/2006 à 15:04") + " UTC"
 }
+
+// Appareil surveillé hors ligne, puis revenu (NodeOffline, NodeOnline de
+// Bisonet, ADR 0029) : seulement les appareils portant une étiquette
+// choisie par l'organisation.
+const (
+	KindBisonetOffline = "bisonet.node_offline"
+	KindBisonetOnline  = "bisonet.node_online"
+	// BisonetPresenceEvery : Bisonet publie une fois par passage, à
+	// 2 minutes d'écart au moins ; une limite plus longue cacherait un vrai
+	// changement d'état. Ceci garde seulement d'un doublon rapproché.
+	BisonetPresenceEvery = time.Minute
+)
+
+var bisonetOfflineCopies = pair(
+	alertCopy{"« {{.Name}} » est hors ligne", "Un appareil surveillé ne répond plus",
+		"L'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » n'a plus donné de nouvelles depuis le {{.Date}}. Il est peut-être éteint, privé d'Internet, ou son agent Bisonet est arrêté. Vous recevrez un autre e-mail quand il reviendra.",
+		"Voir les appareils"},
+	alertCopy{"\"{{.Name}}\" is offline", "A watched device stopped responding",
+		"The device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" has not been heard from since {{.Date}}. It may be turned off, without Internet, or its Bisonet agent may be stopped. You will get another email when it comes back.",
+		"View devices"},
+)
+
+var bisonetOnlineCopies = pair(
+	alertCopy{"« {{.Name}} » est de nouveau en ligne", "Un appareil surveillé est revenu",
+		"L'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » est de nouveau joignable, après {{.Duration}} sans nouvelles.",
+		"Voir les appareils"},
+	alertCopy{"\"{{.Name}}\" is back online", "A watched device is back",
+		"The device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" can be reached again, after {{.Duration}} without news.",
+		"View devices"},
+)
+
+// BisonetNodeOffline : appareil surveillé muet depuis since (dernier contact).
+func (n *Notifier) BisonetNodeOffline(ctx context.Context, org, node uuid.UUID, name string, since time.Time) {
+	if n == nil || since.IsZero() {
+		return
+	}
+	n.run(ctx, func(ctx context.Context) {
+		n.deliverBisonet(ctx, org, node, KindBisonetOffline, BisonetPresenceEvery, bisonetOfflineCopies, name, pageBisonetDevices,
+			func(lang i18n.Locale) map[string]string { return map[string]string{"Date": keyDate(lang, since)} })
+	})
+}
+
+// BisonetNodeOnline : appareil surveillé revenu après offline sans contact.
+func (n *Notifier) BisonetNodeOnline(ctx context.Context, org, node uuid.UUID, name string, offline time.Duration) {
+	if n == nil {
+		return
+	}
+	n.run(ctx, func(ctx context.Context) {
+		n.deliverBisonet(ctx, org, node, KindBisonetOnline, BisonetPresenceEvery, bisonetOnlineCopies, name, pageBisonetDevices,
+			func(lang i18n.Locale) map[string]string {
+				return map[string]string{"Duration": durationText(lang, offline)}
+			})
+	})
+}
+
+// durationText : « 12 minutes », « 2 h 05 », « 3 jours » (ou en anglais),
+// arrondi à la minute ; une minute au moins.
+func durationText(lang i18n.Locale, d time.Duration) string {
+	m := max(int64(d.Round(time.Minute)/time.Minute), 1)
+	h, days := m/60, m/(60*24)
+	switch {
+	case days >= 2:
+		if lang == i18n.EN {
+			return strconv.FormatInt(days, 10) + " days"
+		}
+		return strconv.FormatInt(days, 10) + " jours"
+	case h >= 1:
+		if lang == i18n.EN {
+			return strconv.FormatInt(h, 10) + " h " + twoDigits(m%60) + " min"
+		}
+		return strconv.FormatInt(h, 10) + " h " + twoDigits(m%60)
+	case m == 1:
+		return "1 minute"
+	}
+	return strconv.FormatInt(m, 10) + " minutes"
+}
+
+func twoDigits(v int64) string {
+	if v < 10 {
+		return "0" + strconv.FormatInt(v, 10)
+	}
+	return strconv.FormatInt(v, 10)
+}

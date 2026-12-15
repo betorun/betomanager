@@ -421,7 +421,7 @@ Installation, depuis le dépôt watcher sur le serveur 2 (Helm 3 à installer) :
 
 Puis, sur le serveur 1 : CLUSTER_ID=preprod dans .env.prod, et
 
-    deploy/compose.sh up -d --no-deps api worker
+    deploy/compose.sh up -d --no-deps api api-standby worker
 
 Le watcher ne joint le serveur 1 que par https://api.<domaine> (443) : aucun port de
 plus à ouvrir.
@@ -573,7 +573,7 @@ l'afficher, puis l'identité, puis redémarrer la SeaweedFS, l'API et le worker 
     PY
     chmod 600 .env.prod seaweedfs/s3.json
     cd /opt/betorun/kubemanager
-    deploy/compose.sh up -d seaweedfs api worker caddy
+    deploy/compose.sh up -d seaweedfs api api-standby worker caddy
 
 Adresse : https://s3.<domaine> (S3_PUBLIC_HOST, DNS vers <IP1>). Caddy n'y ouvre
 que les chemins /bt-… (tout le S3, depuis partout : conteneurs, outils, liens
@@ -848,7 +848,23 @@ puis, API d'abord (elle applique les migrations) :
     git checkout <sha>
     deploy/compose.sh pull api worker
     deploy/compose.sh up -d --no-deps api
+    deploy/compose.sh up -d --no-deps api-standby
     deploy/compose.sh up -d --no-deps worker
+
+Pendant le redémarrage de l'API, la copie de secours (api-standby, ancienne
+version) répond : Caddy y passe en quelques secondes, et revient à l'API environ
+30 s après qu'elle est prête (fail_duration). Elle sert donc l'ancien code sur le
+nouveau schéma pendant ce temps : une migration doit rester lisible par la
+version précédente (ajouter une colonne avant de s'en servir, ne retirer qu'à la
+version suivante). Puis api-standby passe à la nouvelle version.
+
+Mise en place de api-standby (une fois) : max_connections passe de 100 à 110,
+ce qui demande de redémarrer la base (coupure de quelques secondes de toute la
+stack), sauvegarde faite :
+
+    deploy/compose.sh up -d k8sdb
+    deploy/compose.sh up -d api api-standby caddy
+    deploy/compose.sh ps api api-standby      # les deux « healthy »
 
 Retour arrière : remettre l'ancien tag. Les migrations ne sont pas annulées : une
 sauvegarde avant toute mise à jour qui en contient est indispensable.
@@ -886,9 +902,17 @@ jeton, abonnement sans jeton refusé, publication reçue, mauvaise clé refusée
 11. LIMITES CONNUES
 -------------------
 
-- UNE SEULE INSTANCE D'API pour l'instant : la liste de révocation des jetons par JTI
-  est locale à chaque processus (cache Ristretto, router/dependencies.go). Avec
-  plusieurs instances, une déconnexion ne serait pas vue par les autres.
+- UNE API PRINCIPALE ET UNE COPIE DE SECOURS, pas deux instances actives. Les
+  révocations (déconnexions, clés) sont partagées par Redis, mais les sauvegardes
+  et remises à zéro des bases et des services attendent leur copie en mémoire de
+  l'API qui les a lancées, et leurs verrous aussi (sync.Map de databases, addons,
+  diskresize). api-standby (server.standby) ne lance aucune boucle de fond ni
+  migration ; Caddy ne l'emploie que si l'API ne répond plus. Une opération en
+  cours sur l'API au moment de sa panne est perdue. Les deux tournent sur le
+  même serveur : une panne du serveur 1 les arrête toutes les deux. Essai de
+  bascule fait le 2026-12-14 avec des conteneurs jetables (arrêt de la
+  principale : aucune erreur, reprise ~30 s après son retour) ; jamais essayé
+  avec la vraie stack.
 - Pas de plafond de taille de requête vers les conteneurs des clients sous Traefik.
   Le seul moyen, le middleware buffering (ingress.traefik.maxBodyBytes du chart),
   retient aussi les réponses jusqu'à leur fin. Mesuré sur k3s : un flux SSE arrive

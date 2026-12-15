@@ -19,6 +19,45 @@
 	header Strict-Transport-Security "max-age=31536000"
 }
 
+# API : la principale d'abord ; la copie de secours (api-standby, sans
+# boucles de fond) seulement si la principale ne répond plus à sa sonde
+# ou refuse la connexion (plantage, mise à jour). lb_try_duration : une
+# requête dont la connexion échoue est rejouée sur l'autre, jamais une
+# requête déjà reçue.
+(api_upstreams) {
+	to api:8080 api-standby:8080
+	lb_policy first
+	lb_try_duration 5s
+	health_uri /api/v1/ready
+	health_interval 5s
+	health_timeout 3s
+	health_fails 2
+	fail_duration 30s
+}
+
+# Routes de l'API servies sous un hôte public : sondes et métriques jamais
+# publiques ; flux de journaux ni compressés ni retenus (la compression les
+# ferait attendre sur une connexion lente).
+(api_routes) {
+	@private path /metrics /metrics/* /api/v1/ready /healthz /readyz
+	handle @private {
+		respond 404
+	}
+	@stream path_regexp ^/kmanager/v1/.*/logs$
+	handle @stream {
+		reverse_proxy {
+			import api_upstreams
+			flush_interval -1
+		}
+	}
+	handle {
+		import compress
+		reverse_proxy {
+			import api_upstreams
+		}
+	}
+}
+
 # Site public (même application que la console) : landing, tarifs, produits,
 # docs, pages légales et état du service. Les entrées de la console
 # (connexion, tableau de bord, BFF /api/…) partent vers la console : une seule
@@ -106,38 +145,26 @@ www.{$LANDING_HOST} {
 }
 
 # Bisonet (réseau privé, ADR 0004 et 0014 de Bisonet) : même image que la
-# console, aiguillée par MESH_URL (kweb proxy.ts). L'API reste sur API_HOST
-# (origine autorisée : KUBEMANAGER_SERVER_ALLOWED_ORIGINS). Le control et
-# les relais sont sur le serveur Bisonet, hors de cette stack.
+# console, aiguillée par MESH_URL (kweb proxy.ts). L'API y est aussi servie
+# sous /kmanager (même origine que les pages) : Bisonet peut ainsi se passer
+# de API_HOST. Le control et les relais sont sur le serveur Bisonet, hors de
+# cette stack.
 {$MESH_HOST} {
-	import compress
 	import hsts
-	reverse_proxy console:3000
+	@api path /kmanager /kmanager/*
+	handle @api {
+		import api_routes
+	}
+	handle {
+		import compress
+		reverse_proxy console:3000
+	}
 }
 
 # API
 {$API_HOST} {
 	import hsts
-
-	# Sondes et métriques : jamais publiques.
-	@private path /metrics /metrics/* /api/v1/ready /healthz /readyz
-	handle @private {
-		respond 404
-	}
-
-	# Flux de journaux (HTTP chunked) : ni compressés, ni retenus. La
-	# compression les ferait attendre sur une connexion lente.
-	@stream path_regexp ^/kmanager/v1/.*/logs$
-	handle @stream {
-		reverse_proxy api:8080 {
-			flush_interval -1
-		}
-	}
-
-	handle {
-		import compress
-		reverse_proxy api:8080
-	}
+	import api_routes
 }
 
 # Registre d'images : pas de compression (couches déjà compressées), pas de

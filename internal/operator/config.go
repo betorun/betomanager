@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/thekrauss/kubemanager/internal/core/opjournal"
+	"github.com/thekrauss/kubemanager/internal/infrastructure/llm"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/llm/anthropic"
 )
 
@@ -50,6 +51,11 @@ const (
 //	OPERATOR_EFFORT                effort (défaut high)
 //	OPERATOR_ANTHROPIC_API_KEY_FILE  fichier de la clé du modèle (de préférence)
 //	OPERATOR_ANTHROPIC_API_KEY     clé du modèle (sinon)
+//	OPERATOR_ANTHROPIC_BASE_URL    passerelle Bisonet vers les modèles
+//	                               (https://<nom>.<domaine du réseau>) ; la
+//	                               clé n'est alors plus utile ici
+//	OPERATOR_ANTHROPIC_CA_FILE     autorité de son certificat
+//	                               (/etc/bisonet/root.crt)
 //	OPERATOR_RESCUE_KEY_FILE       clé (32 octets en base64) des secrets TOTP de
 //	                               l'accès de secours ; vide = accès désactivé
 //	OPERATOR_JOURNAL_KEY_FILE      clé Ed25519 (graine de 32 octets en base64)
@@ -84,6 +90,10 @@ type Config struct {
 	// AnthropicKey : secret, jamais journalisé. Vide = Opérateur sans agent
 	// (la console reste utilisable à la main, ADR 0016 §2).
 	AnthropicKey string
+	// AnthropicBaseURL, AnthropicCAFile : passerelle Bisonet vers les
+	// modèles (ADR 0023 de Bisonet) ; vides : l'API d'Anthropic, avec la clé.
+	AnthropicBaseURL string
+	AnthropicCAFile  string
 	// RescueKey : secret, jamais journalisé (rescue.New).
 	RescueKey string
 	// JournalKey : secret, jamais journalisé (opjournal.ParsePrivateKey).
@@ -148,6 +158,16 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	} else {
 		c.AnthropicKey = strings.TrimSpace(getenv("OPERATOR_ANTHROPIC_API_KEY"))
 	}
+	c.AnthropicBaseURL = strings.TrimRight(getenv("OPERATOR_ANTHROPIC_BASE_URL"), "/")
+	c.AnthropicCAFile = getenv("OPERATOR_ANTHROPIC_CA_FILE")
+	if c.AnthropicBaseURL != "" {
+		u, err := url.Parse(c.AnthropicBaseURL)
+		if err != nil || u.Scheme != "https" || u.Host == "" {
+			return Config{}, errors.New("operator: OPERATOR_ANTHROPIC_BASE_URL doit être une URL https")
+		}
+	} else if c.AnthropicCAFile != "" {
+		return Config{}, errors.New("operator: OPERATOR_ANTHROPIC_CA_FILE exige OPERATOR_ANTHROPIC_BASE_URL")
+	}
 	if f := getenv("OPERATOR_RESCUE_KEY_FILE"); f != "" {
 		b, err := os.ReadFile(f)
 		if err != nil {
@@ -202,12 +222,20 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	return c, nil
 }
 
-// LLM : le client du modèle, ou nil sans clé.
+// LLM : le client du modèle, ou nil sans clé ni passerelle.
 func (c Config) LLM() (*anthropic.Client, error) {
-	if c.AnthropicKey == "" {
+	if c.AnthropicKey == "" && c.AnthropicBaseURL == "" {
 		return nil, nil
 	}
-	return anthropic.New(anthropic.Config{Name: "claude", APIKey: c.AnthropicKey, Model: c.Model, Effort: c.Effort})
+	cfg := anthropic.Config{Name: "claude", APIKey: c.AnthropicKey, Model: c.Model, Effort: c.Effort, BaseURL: c.AnthropicBaseURL}
+	if c.AnthropicCAFile != "" {
+		hc, err := llm.HTTPClientWithCA(c.AnthropicCAFile)
+		if err != nil {
+			return nil, fmt.Errorf("operator: %w", err)
+		}
+		cfg.HTTPClient = hc
+	}
+	return anthropic.New(cfg)
 }
 
 func loopback(host string) bool {

@@ -19,10 +19,10 @@
 #   propre adresse remplacerait celle de tous les clients dans les limites de
 #   connexion.
 #
-# CONNEXIONS POSTGRES (max_connections=100, au maximum par processus)
-#   api 15 + worker 15 + compute 5 + api-platform 5 (profil admin) + keycloak 10
-#   + temporal 32 (4 services x (6 + 2 visibilité)) = 92 ; marge pour migrations,
-#   sauvegardes et administration.
+# CONNEXIONS POSTGRES (max_connections=110, au maximum par processus)
+#   api 15 + api-standby 8 + worker 15 + compute 5 + api-platform 5 (profil
+#   admin) + keycloak 10 + temporal 32 (4 services x (6 + 2 visibilité)) = 100 ;
+#   marge pour migrations, sauvegardes et administration.
 #
 # BACK-OFFICE (profil admin)
 #   api-platform n'a aucun nom public : port 8081 sur la boucle locale du
@@ -252,7 +252,7 @@ services:
     command:
       - postgres
       - -c
-      - max_connections=100
+      - max_connections=110
       - -c
       - shared_buffers=192MB
       - -c
@@ -503,10 +503,10 @@ services:
 
   # Seul processus à appliquer les migrations (le worker a skip_migrations et
   # démarre après elle).
-  api:
+  api: &api
     <<: *service
     image: ${KUBEMANAGER_IMAGE:?}
-    environment:
+    environment: &api-env
       <<: *app-env
       GOMEMLIMIT: 410MiB
       # Commandes réelles de VPS (faux : offres et prix seulement).
@@ -555,6 +555,24 @@ services:
     networks:
       backend:
       outbound:
+
+  # Copie de secours de l'API (même image, mêmes secrets) : Caddy ne
+  # l'emploie que si l'API principale ne répond plus (plantage, mise à jour).
+  # Ni migrations ni boucles de fond (configs.ServerConfig.Standby) : les
+  # sauvegardes et purges gardent leurs envois en mémoire de la principale.
+  # Démarre après elle, donc après les migrations.
+  api-standby:
+    <<: *api
+    environment:
+      <<: *api-env
+      KUBEMANAGER_SERVER_STANDBY: "true"
+      KUBEMANAGER_DATABASE_SKIP_MIGRATIONS: "true"
+      # Budget de connexions (en tête du fichier) : la copie ne sert que
+      # pendant une panne de la principale.
+      KUBEMANAGER_DATABASE_MAX_OPEN_CONNS: "8"
+    depends_on:
+      api:
+        condition: service_healthy
 
   worker:
     <<: *service

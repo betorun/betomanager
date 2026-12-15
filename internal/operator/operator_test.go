@@ -45,6 +45,8 @@ func TestLoadConfig(t *testing.T) {
 		"écoute invalide": {"OPERATOR_DATABASE_URL": "postgres://x/y", "OPERATOR_LISTEN": "8095"},
 		"api invalide":    {"OPERATOR_DATABASE_URL": "postgres://x/y", "OPERATOR_API_URL": "api:8080"},
 		"clé illisible":   {"OPERATOR_DATABASE_URL": "postgres://x/y", "OPERATOR_ANTHROPIC_API_KEY_FILE": "/nonexistent/key"},
+		"passerelle http": {"OPERATOR_DATABASE_URL": "postgres://x/y", "OPERATOR_ANTHROPIC_BASE_URL": "http://ia.bisonet.internal"},
+		"ca sans adresse": {"OPERATOR_DATABASE_URL": "postgres://x/y", "OPERATOR_ANTHROPIC_CA_FILE": "/etc/bisonet/root.crt"},
 	}
 	for name, m := range bad {
 		if _, err := LoadConfig(env(m)); err == nil {
@@ -88,6 +90,19 @@ func TestLoadConfig(t *testing.T) {
 		t.Fatalf("webhook = %q %v", c.AlertWebhook, err)
 	}
 
+	// Passerelle Bisonet : agent actif sans clé ; autorité illisible : erreur.
+	c, err = LoadConfig(env(map[string]string{"OPERATOR_DATABASE_URL": "postgres://x/y",
+		"OPERATOR_ANTHROPIC_BASE_URL": "https://ia.bisonet.internal/"}))
+	if err != nil || c.AnthropicBaseURL != "https://ia.bisonet.internal" {
+		t.Fatalf("passerelle : %q %v", c.AnthropicBaseURL, err)
+	}
+	if l, err := c.LLM(); err != nil || l == nil {
+		t.Fatalf("agent par la passerelle : %v %v", l, err)
+	}
+	c.AnthropicCAFile = "/nonexistent/root.crt"
+	if _, err := c.LLM(); err == nil {
+		t.Error("autorité illisible acceptée")
+	}
 	c, _ = LoadConfig(env(map[string]string{"OPERATOR_DATABASE_URL": "postgres://x/y", "OPERATOR_ANTHROPIC_API_KEY": "k", "OPERATOR_EFFORT": "turbo"}))
 	if _, err := c.LLM(); err == nil {
 		t.Error("effort inconnu accepté")

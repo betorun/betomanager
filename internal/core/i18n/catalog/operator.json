@@ -418,5 +418,9 @@
  {
   "fr": "vous n'avez pas d'accès d'assistance actif sur l'organisation de ce client",
   "en": "you have no active assistance access on this customer's organization"
+ },
+ {
+  "fr": "operator: OPERATOR_ANTHROPIC_BASE_URL doit être une URL https",
+  "en": "operator: OPERATOR_ANTHROPIC_BASE_URL must be an https URL"
  }
 ]

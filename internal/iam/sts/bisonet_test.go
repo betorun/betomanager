@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,6 +60,25 @@ func TestMintBisonetEnrollment(t *testing.T) {
 	assert.Empty(t, c.AMR)
 	assert.Equal(t, 5*time.Minute, c.ExpiresAt.Sub(c.IssuedAt.Time))
 	assert.NotEmpty(t, c.ID)
+	assert.Empty(t, c.OrgName, "sans nom : pas de claim")
+}
+
+// Le nom affiché de l'organisation voyage dans le jeton, nettoyé.
+func TestMintBisonetEnrollmentOrgName(t *testing.T) {
+	s := memService(t, time.Now())
+	base := BisonetEnrollment{UserID: uuid.New(), SessionID: uuid.New(), Organization: uuid.New()}
+	long := strings.Repeat("é", 250)
+	for in, want := range map[string]string{
+		"  Acme Gabon ": "Acme Gabon",
+		long:            strings.Repeat("é", maxBisonetOrgName),
+		"   ":           "",
+	} {
+		e := base
+		e.OrganizationName = in
+		raw, _, err := s.MintBisonetEnrollment(e)
+		require.NoError(t, err)
+		assert.Equal(t, want, parse(t, s, raw).OrgName)
+	}
 }
 
 func TestMintBisonetEnrollmentRejects(t *testing.T) {
@@ -90,6 +110,7 @@ func TestVerifyRefusesBisonetTokens(t *testing.T) {
 	s.status[string(principal)+"|"+sessionRefPrefix+sid.String()] = statusEntry{ok: true, checked: now}
 	for name, c := range map[string]Claims{
 		"btr_org":         {Method: MethodSession, Org: uuid.NewString()},
+		"btr_org_name":    {Method: MethodSession, OrgName: "Acme"},
 		"méthode bisonet": {Method: MethodBisonetEnroll},
 	} {
 		c.Subject, c.KeyID, c.SessionID = string(principal), sessionRefPrefix+sid.String(), sid.String()

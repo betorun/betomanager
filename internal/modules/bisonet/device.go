@@ -72,6 +72,7 @@ type DeviceController struct {
 	Store   DeviceStore
 	Limiter DeviceLimiter
 	STS     Minter
+	Names   OrgNames
 	// ConnectURL : page de la console Bisonet où l'on valide
 	// (<application mesh>/app/connect).
 	ConnectURL string
@@ -397,7 +398,8 @@ func (h *DeviceController) Approve(c *gin.Context, in *DeviceApproveRequest) err
 		return h.save(ctx, key, *st)
 	}
 	session, acr, _ := security.PersonSession(c)
-	token, exp, err := h.STS.MintBisonetEnrollment(sts.BisonetEnrollment{UserID: user, SessionID: session, ACR: acr, Organization: org})
+	token, exp, err := h.STS.MintBisonetEnrollment(sts.BisonetEnrollment{UserID: user, SessionID: session, ACR: acr, Organization: org,
+		OrganizationName: orgName(ctx, h.Names, org)})
 	if err != nil {
 		return betoerrors.Wrap(err, betoerrors.CodeInternal, "the Bisonet enrollment token could not be issued")
 	}

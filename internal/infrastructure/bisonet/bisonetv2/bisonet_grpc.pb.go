@@ -31,6 +31,7 @@ const (
 	AgentService_WaitSSHCheck_FullMethodName        = "/bisonet.v2.AgentService/WaitSSHCheck"
 	AgentService_AdvertiseServices_FullMethodName   = "/bisonet.v2.AgentService/AdvertiseServices"
 	AgentService_ReportServiceHealth_FullMethodName = "/bisonet.v2.AgentService/ReportServiceHealth"
+	AgentService_ReportAppEvents_FullMethodName     = "/bisonet.v2.AgentService/ReportAppEvents"
 	AgentService_SetPublicExposure_FullMethodName   = "/bisonet.v2.AgentService/SetPublicExposure"
 	AgentService_SetACMEChallenge_FullMethodName    = "/bisonet.v2.AgentService/SetACMEChallenge"
 	AgentService_DeregisterNode_FullMethodName      = "/bisonet.v2.AgentService/DeregisterNode"
@@ -65,6 +66,10 @@ type AgentServiceClient interface {
 	// Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
 	// chaque changement et à chaque connexion.
 	ReportServiceHealth(ctx context.Context, in *ServiceHealthReport, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Agents IA (ADR 0023, lot 4) : résumé des appels vus par les
+	// applications de l'appareil (proxy MCP, passerelle vers les modèles),
+	// par minute, au journal d'audit de l'organisation. Jamais le contenu.
+	ReportAppEvents(ctx context.Context, in *AppEventsReport, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// Exposition publique (ADR 0021) : l'appareil demande ou retire son
 	// adresse publique ; le control dit si les règles et l'offre la
 	// permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -199,6 +204,16 @@ func (c *agentServiceClient) ReportServiceHealth(ctx context.Context, in *Servic
 	return out, nil
 }
 
+func (c *agentServiceClient) ReportAppEvents(ctx context.Context, in *AppEventsReport, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, AgentService_ReportAppEvents_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentServiceClient) SetPublicExposure(ctx context.Context, in *PublicExposureRequest, opts ...grpc.CallOption) (*PublicExposureState, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PublicExposureState)
@@ -285,6 +300,10 @@ type AgentServiceServer interface {
 	// Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
 	// chaque changement et à chaque connexion.
 	ReportServiceHealth(context.Context, *ServiceHealthReport) (*emptypb.Empty, error)
+	// Agents IA (ADR 0023, lot 4) : résumé des appels vus par les
+	// applications de l'appareil (proxy MCP, passerelle vers les modèles),
+	// par minute, au journal d'audit de l'organisation. Jamais le contenu.
+	ReportAppEvents(context.Context, *AppEventsReport) (*emptypb.Empty, error)
 	// Exposition publique (ADR 0021) : l'appareil demande ou retire son
 	// adresse publique ; le control dit si les règles et l'offre la
 	// permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -338,6 +357,9 @@ func (UnimplementedAgentServiceServer) AdvertiseServices(context.Context, *Servi
 }
 func (UnimplementedAgentServiceServer) ReportServiceHealth(context.Context, *ServiceHealthReport) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportServiceHealth not implemented")
+}
+func (UnimplementedAgentServiceServer) ReportAppEvents(context.Context, *AppEventsReport) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportAppEvents not implemented")
 }
 func (UnimplementedAgentServiceServer) SetPublicExposure(context.Context, *PublicExposureRequest) (*PublicExposureState, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetPublicExposure not implemented")
@@ -565,6 +587,24 @@ func _AgentService_ReportServiceHealth_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_ReportAppEvents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AppEventsReport)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).ReportAppEvents(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_ReportAppEvents_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).ReportAppEvents(ctx, req.(*AppEventsReport))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AgentService_SetPublicExposure_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(PublicExposureRequest)
 	if err := dec(in); err != nil {
@@ -719,6 +759,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportServiceHealth",
 			Handler:    _AgentService_ReportServiceHealth_Handler,
+		},
+		{
+			MethodName: "ReportAppEvents",
+			Handler:    _AgentService_ReportAppEvents_Handler,
 		},
 		{
 			MethodName: "SetPublicExposure",
@@ -1051,6 +1095,8 @@ const (
 	AdminService_SetPublicExposureBlocked_FullMethodName = "/bisonet.v2.AdminService/SetPublicExposureBlocked"
 	AdminService_SuspendPublicExposure_FullMethodName    = "/bisonet.v2.AdminService/SuspendPublicExposure"
 	AdminService_SearchPublicExposures_FullMethodName    = "/bisonet.v2.AdminService/SearchPublicExposures"
+	AdminService_GetOfflineAlerts_FullMethodName         = "/bisonet.v2.AdminService/GetOfflineAlerts"
+	AdminService_UpdateOfflineAlerts_FullMethodName      = "/bisonet.v2.AdminService/UpdateOfflineAlerts"
 	AdminService_ConfigureAuditSink_FullMethodName       = "/bisonet.v2.AdminService/ConfigureAuditSink"
 )
 
@@ -1099,6 +1145,11 @@ type AdminServiceClient interface {
 	SetPublicExposureBlocked(ctx context.Context, in *PublicExposureBlockRequest, opts ...grpc.CallOption) (*PublicExposureRecord, error)
 	SuspendPublicExposure(ctx context.Context, in *PublicExposureSuspendRequest, opts ...grpc.CallOption) (*PublicExposureRecord, error)
 	SearchPublicExposures(ctx context.Context, in *PublicExposureSearch, opts ...grpc.CallOption) (*PublicExposureList, error)
+	// Alertes « appareil hors ligne » (ADR 0029 § 3) : étiquettes surveillées
+	// et délai de l'organisation. Lecture pour tout membre, modification
+	// réservée aux administrateurs ; auditée.
+	GetOfflineAlerts(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*OfflineAlertConfig, error)
+	UpdateOfflineAlerts(ctx context.Context, in *OfflineAlertConfig, opts ...grpc.CallOption) (*OfflineAlertConfig, error)
 	// V2
 	ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error)
 }
@@ -1371,6 +1422,26 @@ func (c *adminServiceClient) SearchPublicExposures(ctx context.Context, in *Publ
 	return out, nil
 }
 
+func (c *adminServiceClient) GetOfflineAlerts(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*OfflineAlertConfig, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OfflineAlertConfig)
+	err := c.cc.Invoke(ctx, AdminService_GetOfflineAlerts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) UpdateOfflineAlerts(ctx context.Context, in *OfflineAlertConfig, opts ...grpc.CallOption) (*OfflineAlertConfig, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OfflineAlertConfig)
+	err := c.cc.Invoke(ctx, AdminService_UpdateOfflineAlerts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *adminServiceClient) ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AuditSinkConfig)
@@ -1426,6 +1497,11 @@ type AdminServiceServer interface {
 	SetPublicExposureBlocked(context.Context, *PublicExposureBlockRequest) (*PublicExposureRecord, error)
 	SuspendPublicExposure(context.Context, *PublicExposureSuspendRequest) (*PublicExposureRecord, error)
 	SearchPublicExposures(context.Context, *PublicExposureSearch) (*PublicExposureList, error)
+	// Alertes « appareil hors ligne » (ADR 0029 § 3) : étiquettes surveillées
+	// et délai de l'organisation. Lecture pour tout membre, modification
+	// réservée aux administrateurs ; auditée.
+	GetOfflineAlerts(context.Context, *TenantRequest) (*OfflineAlertConfig, error)
+	UpdateOfflineAlerts(context.Context, *OfflineAlertConfig) (*OfflineAlertConfig, error)
 	// V2
 	ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error)
 	mustEmbedUnimplementedAdminServiceServer()
@@ -1515,6 +1591,12 @@ func (UnimplementedAdminServiceServer) SuspendPublicExposure(context.Context, *P
 }
 func (UnimplementedAdminServiceServer) SearchPublicExposures(context.Context, *PublicExposureSearch) (*PublicExposureList, error) {
 	return nil, status.Error(codes.Unimplemented, "method SearchPublicExposures not implemented")
+}
+func (UnimplementedAdminServiceServer) GetOfflineAlerts(context.Context, *TenantRequest) (*OfflineAlertConfig, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetOfflineAlerts not implemented")
+}
+func (UnimplementedAdminServiceServer) UpdateOfflineAlerts(context.Context, *OfflineAlertConfig) (*OfflineAlertConfig, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateOfflineAlerts not implemented")
 }
 func (UnimplementedAdminServiceServer) ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error) {
 	return nil, status.Error(codes.Unimplemented, "method ConfigureAuditSink not implemented")
@@ -2008,6 +2090,42 @@ func _AdminService_SearchPublicExposures_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AdminService_GetOfflineAlerts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).GetOfflineAlerts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_GetOfflineAlerts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).GetOfflineAlerts(ctx, req.(*TenantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_UpdateOfflineAlerts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OfflineAlertConfig)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).UpdateOfflineAlerts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_UpdateOfflineAlerts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).UpdateOfflineAlerts(ctx, req.(*OfflineAlertConfig))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AdminService_ConfigureAuditSink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AuditSinkConfig)
 	if err := dec(in); err != nil {
@@ -2136,6 +2254,14 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SearchPublicExposures",
 			Handler:    _AdminService_SearchPublicExposures_Handler,
+		},
+		{
+			MethodName: "GetOfflineAlerts",
+			Handler:    _AdminService_GetOfflineAlerts_Handler,
+		},
+		{
+			MethodName: "UpdateOfflineAlerts",
+			Handler:    _AdminService_UpdateOfflineAlerts_Handler,
 		},
 		{
 			MethodName: "ConfigureAuditSink",
@@ -3458,6 +3584,7 @@ const (
 	CryptoService_IssueNodeCertificate_FullMethodName    = "/bisonet.v2.CryptoService/IssueNodeCertificate"
 	CryptoService_RenewNodeCertificate_FullMethodName    = "/bisonet.v2.CryptoService/RenewNodeCertificate"
 	CryptoService_RenewServiceCertificate_FullMethodName = "/bisonet.v2.CryptoService/RenewServiceCertificate"
+	CryptoService_IssueServerCertificate_FullMethodName  = "/bisonet.v2.CryptoService/IssueServerCertificate"
 	CryptoService_RevokeIdentity_FullMethodName          = "/bisonet.v2.CryptoService/RevokeIdentity"
 	CryptoService_GetRevocationStatus_FullMethodName     = "/bisonet.v2.CryptoService/GetRevocationStatus"
 	CryptoService_SignConfiguration_FullMethodName       = "/bisonet.v2.CryptoService/SignConfiguration"
@@ -3477,6 +3604,13 @@ type CryptoServiceClient interface {
 	// Après la moitié de la validité de l'actuel, une seule fois par
 	// certificat ; l'ancien reste accepté 24 h. Même durée (90 jours au plus).
 	RenewServiceCertificate(ctx context.Context, in *RenewServiceCertificateRequest, opts ...grpc.CallOption) (*CertificateResponse, error)
+	// IssueServerCertificate : certificat serveur TLS du nœud authentifié
+	// (mTLS), pour son nom MagicDNS et ses adresses Bisonet, signé par l'AC
+	// émettrice (ADR 0023). Le control choisit les noms d'après la carte ;
+	// ceux de la demande sont ignorés. Même durée que le certificat du nœud ;
+	// à redemander dans le dernier tiers. Les clients le vérifient avec
+	// root.crt.
+	IssueServerCertificate(ctx context.Context, in *IssueServerCertificateRequest, opts ...grpc.CallOption) (*CertificateResponse, error)
 	RevokeIdentity(ctx context.Context, in *RevokeIdentityRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	GetRevocationStatus(ctx context.Context, in *IdentityID, opts ...grpc.CallOption) (*RevocationStatus, error)
 	SignConfiguration(ctx context.Context, in *SignObjectRequest, opts ...grpc.CallOption) (*SignedObject, error)
@@ -3517,6 +3651,16 @@ func (c *cryptoServiceClient) RenewServiceCertificate(ctx context.Context, in *R
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CertificateResponse)
 	err := c.cc.Invoke(ctx, CryptoService_RenewServiceCertificate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cryptoServiceClient) IssueServerCertificate(ctx context.Context, in *IssueServerCertificateRequest, opts ...grpc.CallOption) (*CertificateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CertificateResponse)
+	err := c.cc.Invoke(ctx, CryptoService_IssueServerCertificate_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3585,6 +3729,13 @@ type CryptoServiceServer interface {
 	// Après la moitié de la validité de l'actuel, une seule fois par
 	// certificat ; l'ancien reste accepté 24 h. Même durée (90 jours au plus).
 	RenewServiceCertificate(context.Context, *RenewServiceCertificateRequest) (*CertificateResponse, error)
+	// IssueServerCertificate : certificat serveur TLS du nœud authentifié
+	// (mTLS), pour son nom MagicDNS et ses adresses Bisonet, signé par l'AC
+	// émettrice (ADR 0023). Le control choisit les noms d'après la carte ;
+	// ceux de la demande sont ignorés. Même durée que le certificat du nœud ;
+	// à redemander dans le dernier tiers. Les clients le vérifient avec
+	// root.crt.
+	IssueServerCertificate(context.Context, *IssueServerCertificateRequest) (*CertificateResponse, error)
 	RevokeIdentity(context.Context, *RevokeIdentityRequest) (*emptypb.Empty, error)
 	GetRevocationStatus(context.Context, *IdentityID) (*RevocationStatus, error)
 	SignConfiguration(context.Context, *SignObjectRequest) (*SignedObject, error)
@@ -3609,6 +3760,9 @@ func (UnimplementedCryptoServiceServer) RenewNodeCertificate(context.Context, *R
 }
 func (UnimplementedCryptoServiceServer) RenewServiceCertificate(context.Context, *RenewServiceCertificateRequest) (*CertificateResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RenewServiceCertificate not implemented")
+}
+func (UnimplementedCryptoServiceServer) IssueServerCertificate(context.Context, *IssueServerCertificateRequest) (*CertificateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method IssueServerCertificate not implemented")
 }
 func (UnimplementedCryptoServiceServer) RevokeIdentity(context.Context, *RevokeIdentityRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method RevokeIdentity not implemented")
@@ -3696,6 +3850,24 @@ func _CryptoService_RenewServiceCertificate_Handler(srv interface{}, ctx context
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(CryptoServiceServer).RenewServiceCertificate(ctx, req.(*RenewServiceCertificateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CryptoService_IssueServerCertificate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(IssueServerCertificateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CryptoServiceServer).IssueServerCertificate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CryptoService_IssueServerCertificate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CryptoServiceServer).IssueServerCertificate(ctx, req.(*IssueServerCertificateRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -3808,6 +3980,10 @@ var CryptoService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RenewServiceCertificate",
 			Handler:    _CryptoService_RenewServiceCertificate_Handler,
+		},
+		{
+			MethodName: "IssueServerCertificate",
+			Handler:    _CryptoService_IssueServerCertificate_Handler,
 		},
 		{
 			MethodName: "RevokeIdentity",

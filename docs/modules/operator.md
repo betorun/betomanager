@@ -223,7 +223,9 @@ Reste (lot 3 b) : les actions sur les ressources des clients (retour arrière d'
 | `OPERATOR_CONSOLE_ORIGINS` | origines de la console autorisées (CORS), séparées par des virgules |
 | `OPERATOR_KUBECONFIG_DIR` | kubeconfigs des clusters |
 | `OPERATOR_PROMETHEUS` | sources Prometheus, `nom=url` séparées par des virgules (sans identifiants dans l'URL) ; vide = aucune |
-| `OPERATOR_ANTHROPIC_API_KEY_FILE` / `OPERATOR_ANTHROPIC_API_KEY` | clé du modèle (fichier de préférence) ; absente = pas d'agent |
+| `OPERATOR_ANTHROPIC_API_KEY_FILE` / `OPERATOR_ANTHROPIC_API_KEY` | clé du modèle (fichier de préférence) ; ni clé ni passerelle = pas d'agent |
+| `OPERATOR_ANTHROPIC_BASE_URL` | passerelle Bisonet vers les modèles (`https://<nom>.<domaine du réseau>`, ADR 0023 de Bisonet) : la clé d'Anthropic reste dans la passerelle, plus sur ce serveur ; l'agent Bisonet doit tourner sur la machine |
+| `OPERATOR_ANTHROPIC_CA_FILE` | autorité du certificat de la passerelle : `/etc/bisonet/root.crt` |
 | `OPERATOR_NODES` | agents de nœud, `nom=https://hôte:port` séparés par des virgules ; vide = aucun |
 | `OPERATOR_NODE_CERT_FILE`, `OPERATOR_NODE_KEY_FILE`, `OPERATOR_NODE_CA_FILE` | certificat client mTLS de l'Opérateur et autorité des nœuds ; obligatoires avec `OPERATOR_NODES` |
 | `OPERATOR_ORDER_KEY_FILE` | clé Ed25519 des ordres d'écriture (`operator order-key`) ; absente = lecture seule |

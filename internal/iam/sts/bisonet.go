@@ -2,6 +2,7 @@ package sts
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -20,6 +21,9 @@ import (
 //     que Audience), et un jeton de l'API est refusé par Bisonet ;
 //   - btr_org : l'organisation, vérifiée ici par l'IAM puis signée ; Bisonet
 //     en tire le tenant_id, jamais d'un champ envoyé par le client ;
+//   - btr_org_name : nom affiché de l'organisation, que Bisonet garde à
+//     chaque inscription (affichage dans l'application, jamais un accès) ;
+//     absent s'il n'a pas pu être lu ;
 //   - 5 minutes : Bisonet le vérifie sans appeler Bisocloud (il ne voit pas
 //     une session révoquée) ; il ne sert qu'à l'inscription, après quoi la
 //     machine a sa propre identité.
@@ -42,7 +46,12 @@ type BisonetEnrollment struct {
 	SessionID    uuid.UUID
 	ACR          string
 	Organization uuid.UUID
+	// OrganizationName : nom affiché (facultatif).
+	OrganizationName string
 }
+
+// maxBisonetOrgName : limite de Bisonet (tenants.display_name).
+const maxBisonetOrgName = 200
 
 // MintBisonetEnrollment : jeton d'inscription Bisonet (BisonetEnrollTTL).
 func (s *Service) MintBisonetEnrollment(e BisonetEnrollment) (string, time.Time, error) {
@@ -55,5 +64,16 @@ func (s *Service) MintBisonetEnrollment(e BisonetEnrollment) (string, time.Time,
 		SessionID:        e.SessionID.String(),
 		ACR:              e.ACR,
 		Org:              e.Organization.String(),
+		OrgName:          bisonetOrgName(e.OrganizationName),
 	}, BisonetEnrollTTL, BisonetAudience)
+}
+
+// bisonetOrgName : nom sans espaces de bord, coupé à maxBisonetOrgName
+// caractères (au-delà, Bisonet l'ignorerait).
+func bisonetOrgName(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > maxBisonetOrgName {
+		s = strings.TrimSpace(string(r[:maxBisonetOrgName]))
+	}
+	return s
 }

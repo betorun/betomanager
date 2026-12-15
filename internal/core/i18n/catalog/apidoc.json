@@ -4206,5 +4206,21 @@
  {
   "fr": "Identifiant de la cible",
   "en": "Target identifier"
+ },
+ {
+  "fr": "Alertes « appareil hors ligne » du réseau Bisonet : étiquettes surveillées et délai",
+  "en": "\"Device offline\" alerts of the Bisonet network: watched tags and delay"
+ },
+ {
+  "fr": "Choisir les appareils surveillés (par étiquette) et le délai avant l'alerte « hors ligne »",
+  "en": "Choose the watched devices (by tag) and the delay before the \"offline\" alert"
+ },
+ {
+  "fr": "Étiquettes surveillées (tag:nom, 16 au plus) ; vide : aucune alerte",
+  "en": "Watched tags (tag:name, 16 at most); empty: no alert"
+ },
+ {
+  "fr": "Délai sans contact avant l'alerte, en secondes (120 à 3600 ; 0 : 300)",
+  "en": "Time without contact before the alert, in seconds (120 to 3600; 0: 300)"
  }
 ]

@@ -140,6 +140,10 @@ service AgentService {
   // Santé des services que l'appareil sert (ADR 0019, lot 2) : envoyée à
   // chaque changement et à chaque connexion.
   rpc ReportServiceHealth(ServiceHealthReport) returns (google.protobuf.Empty);
+  // Agents IA (ADR 0023, lot 4) : résumé des appels vus par les
+  // applications de l'appareil (proxy MCP, passerelle vers les modèles),
+  // par minute, au journal d'audit de l'organisation. Jamais le contenu.
+  rpc ReportAppEvents(AppEventsReport) returns (google.protobuf.Empty);
   // Exposition publique (ADR 0021) : l'appareil demande ou retire son
   // adresse publique ; le control dit si les règles et l'offre la
   // permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -259,6 +263,55 @@ message NetmapUpdate {
   // lot 3) : identité de chacun de ses clients (section kubernetes des
   // règles). Vide : le proxy refuse tout le monde.
   repeated KubernetesRule kubernetes_rules = 19;
+  // Droits applicatifs des appelants de ce que l'appareil sert (section
+  // grants des règles, ADR 0023, lot 2) : par cible (svc:<nom> ou
+  // tag:<nom>) et par appelant. Bisonet les transmet ; l'application
+  // appelée les interprète (WhoIs). Vide : aucun droit.
+  repeated AppGrant app_grants = 20;
+  // Nom affiché de l'organisation (tenants.display_name, posé par Bisocloud
+  // dans le jeton d'inscription) ; vide s'il n'est pas connu. Affichage
+  // seulement.
+  string tenant_name = 21;
+  // Connecteurs d'applications (ADR 0024) : applications que l'appareil
+  // joint par un connecteur (son résolveur envoie leurs domaines au
+  // connecteur) ; seulement celles qu'une règle lui ouvre (app:<nom>).
+  repeated AppRoute app_routes = 22;
+  // Applications que l'appareil sert comme connecteur ; son filtre porte
+  // les entrées de destination app:<nom> (adresses apprises pour elle).
+  repeated ConnectorApp connector_apps = 23;
+}
+
+// AppRoute : application jointe par un connecteur. domains : « exemple.com »
+// (le nom seul) ou « *.exemple.com » (ses sous-domaines), en minuscules ;
+// connector_node_ids : pairs qui la servent, triés ; routes : ses blocs
+// d'adresses fixes (CIDR), joints par le connecteur sans passer par le DNS.
+message AppRoute {
+  string name = 1;
+  repeated string domains = 2;
+  repeated string connector_node_ids = 3;
+  repeated string routes = 4;
+}
+
+// ConnectorApp : application servie par l'appareil qui reçoit la carte.
+message ConnectorApp {
+  string name = 1;
+  repeated string domains = 2;
+}
+
+// AppGrant : droits d'un appelant sur une cible que l'appareil sert.
+// sources : adresses de l'appelant (/32, /128) ; apps : par application,
+// dans l'ordre des noms.
+message AppGrant {
+  string target = 1;
+  repeated string sources = 2;
+  repeated AppRights apps = 3;
+}
+
+// AppRights : valeurs d'une application (domaine/nom, par exemple
+// bisonet.io/mcp), chacune un objet JSON compact, dans l'ordre des règles.
+message AppRights {
+  string name = 1;
+  repeated string values_json = 2;
 }
 
 // KubernetesRule : un client du proxy de l'API d'un cluster. sources :
@@ -332,6 +385,41 @@ message ServiceAdvertiseState {
 message ServiceHealthReport {
   string node_id = 1;
   repeated ServiceHealth checks = 2;
+}
+
+// AppEventsReport : résumés d'appels (100 au plus par envoi).
+message AppEventsReport {
+  repeated AppEventSummary events = 1;
+}
+
+// AppEventSummary : appels identiques d'un appelant à une application de
+// l'appareil pendant une fenêtre (une minute en général). app : nom
+// domaine/nom des droits (bisonet.io/mcp, bisonet.io/models, ou celui
+// d'une application tierce) ; target : cible servie (svc:<nom>,
+// tag:<nom>, vide) ; caller_node_id : appareil appelant (résolu par le
+// control) ; method : tools/call, prompts/get, resources/read, ou chemin
+// de l'API (/v1/messages) ; name : outil, invite, ressource ou modèle ;
+// provider : fournisseur de modèles (anthropic…), vide sinon ; result :
+// ok, tool_error, error ou refused. duration_ms : somme des durées.
+// Jetons et coût : passerelle vers les modèles ; cost en unités de
+// currency (code à 3 lettres).
+message AppEventSummary {
+  string app = 1;
+  string target = 2;
+  string caller_node_id = 3;
+  string method = 4;
+  string name = 5;
+  string provider = 6;
+  string result = 7;
+  google.protobuf.Timestamp window_start = 8;
+  google.protobuf.Timestamp window_end = 9;
+  int64 count = 10;
+  int64 duration_ms = 11;
+  int64 input_tokens = 12;
+  int64 output_tokens = 13;
+  int64 cache_tokens = 14;
+  double cost = 15;
+  string currency = 16;
 }
 
 // ServiceHealth : healthy faux : l'application ne répond plus ; detail :
@@ -538,6 +626,11 @@ message PeerInfo {
   // Clés d'hôte du serveur SSH du pair (ADR 0017), format authorized_keys ;
   // vide s'il ne sert pas le SSH.
   repeated string ssh_host_keys = 17;
+  // Personne du pair (user:<uuid>) : celle qui l'a inscrit, sinon celle qui
+  // a créé sa clé d'inscription ; pour dire à une application qui l'appelle
+  // (ADR 0023, WhoIs). Vide pour un appareil étiqueté (son identité est son
+  // étiquette) ou une clé créée sans personne. Jamais de nom ni d'e-mail.
+  string user = 18;
 }
 
 message RenewRequest {
@@ -556,11 +649,14 @@ message RenewResponse {
 // liste remplace la précédente (vide : il n'annonce plus rien). ADR 0009.
 // advertise_exit_node : il propose aussi de servir de nœud de sortie
 // (0.0.0.0/0 et ::/0, ADR 0010) ; les routes par défaut sont refusées dans
-// subnet_cidrs.
+// subnet_cidrs. advertise_connector : il propose de servir de connecteur
+// d'applications (ADR 0024) ; il sert celles dont la section apps des
+// règles cite une de ses étiquettes (pas d'approbation à part).
 message RouteAdvertiseRequest {
   string node_id = 1;
   repeated string subnet_cidrs = 2;
   bool advertise_exit_node = 3;
+  bool advertise_connector = 4;
 }
 
 message RouteAdvertiseResponse {
@@ -724,6 +820,11 @@ service AdminService {
   rpc SetPublicExposureBlocked(PublicExposureBlockRequest) returns (PublicExposureRecord);
   rpc SuspendPublicExposure(PublicExposureSuspendRequest) returns (PublicExposureRecord);
   rpc SearchPublicExposures(PublicExposureSearch) returns (PublicExposureList);
+  // Alertes « appareil hors ligne » (ADR 0029 § 3) : étiquettes surveillées
+  // et délai de l'organisation. Lecture pour tout membre, modification
+  // réservée aux administrateurs ; auditée.
+  rpc GetOfflineAlerts(TenantRequest) returns (OfflineAlertConfig);
+  rpc UpdateOfflineAlerts(OfflineAlertConfig) returns (OfflineAlertConfig);
 
   // V2
   rpc ConfigureAuditSink(AuditSinkConfig) returns (AuditSinkConfig);
@@ -1055,6 +1156,21 @@ message AuditEvent {
 message AuditLogPage {
   repeated AuditEvent events = 1;
   string next_page_token = 2;
+}
+
+// Alertes « appareil hors ligne » d'une organisation (ADR 0029 § 3). Un
+// appareil approuvé portant une des étiquettes, sans contact depuis
+// after_seconds, publie NodeOffline une fois, puis NodeOnline à son
+// retour. tags vide : rien n'est surveillé (par défaut).
+message OfflineAlertConfig {
+  string tenant_id = 1;
+  // « tag:… » seulement, 16 au plus.
+  repeated string tags = 2;
+  // De 120 à 3600 ; 0 à l'envoi : 300 (5 minutes).
+  int32 after_seconds = 3;
+  // Réponse seulement : dernière modification et son auteur.
+  google.protobuf.Timestamp updated_at = 4;
+  string updated_by = 5;
 }
 
 message AuditSinkConfig {
@@ -1472,6 +1588,13 @@ service CryptoService {
   // Après la moitié de la validité de l'actuel, une seule fois par
   // certificat ; l'ancien reste accepté 24 h. Même durée (90 jours au plus).
   rpc RenewServiceCertificate(RenewServiceCertificateRequest) returns (CertificateResponse);
+  // IssueServerCertificate : certificat serveur TLS du nœud authentifié
+  // (mTLS), pour son nom MagicDNS et ses adresses Bisonet, signé par l'AC
+  // émettrice (ADR 0023). Le control choisit les noms d'après la carte ;
+  // ceux de la demande sont ignorés. Même durée que le certificat du nœud ;
+  // à redemander dans le dernier tiers. Les clients le vérifient avec
+  // root.crt.
+  rpc IssueServerCertificate(IssueServerCertificateRequest) returns (CertificateResponse);
   rpc RevokeIdentity(RevokeIdentityRequest) returns (google.protobuf.Empty);
   rpc GetRevocationStatus(IdentityID) returns (RevocationStatus);
   rpc SignConfiguration(SignObjectRequest) returns (SignedObject);
@@ -1496,6 +1619,12 @@ message RenewCertificateRequest {
   // CSR PKCS#10 (DER) de la nouvelle clé TLS ; vide : même clé, prouvée par
   // la session mTLS en cours.
   bytes certificate_request = 5;
+}
+
+message IssueServerCertificateRequest {
+  // CSR PKCS#10 (DER) de la clé du serveur (ECDSA P-256 ou Ed25519) ; sujet
+  // et noms ignorés.
+  bytes certificate_request = 1;
 }
 
 message RenewServiceCertificateRequest {
