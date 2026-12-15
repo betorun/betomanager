@@ -201,6 +201,53 @@ navigateur vers le control.
 - Appel limité à 15 s ; connexion paresseuse (un control absent au démarrage
   ne bloque pas l'API).
 
+## Export du journal (ADR 0031 de Bisonet)
+
+Le journal du réseau part en continu vers un outil du client. Code :
+`internal/modules/bisonetlogs`, tables `bisonet_log_streams` et
+`bisonet_log_deliveries` (migration 108).
+
+| Route (sous `/organizations/{id}/bisonet`) | Permission | Copilot |
+|---|---|---|
+| `GET log-streams` | `bisonet.audit.read` | `list_bisonet_log_streams` |
+| `POST log-streams` | personne, `bisonet.logStreams.manage` (éditeur) | hors Copilot |
+| `PATCH log-streams/{stream}` | idem | hors Copilot |
+| `DELETE log-streams/{stream}` | idem | hors Copilot |
+| `POST log-streams/{stream}/test` | idem | hors Copilot |
+| `GET log-streams/{stream}/deliveries` | `bisonet.audit.read` | `list_bisonet_log_stream_deliveries` |
+
+- **Création** : `{"name", "kind": "configuration", "destination_type":
+  "webhook"|"s3", "webhook": {"url"}, "s3": {"endpoint", "region", "bucket",
+  "prefix", "access_key_id", "secret_access_key"}}`.
+  - La réponse porte `signing_secret` (webhook) une seule fois.
+  - Les adresses et les clés sont chiffrées et ne sont jamais relues : la
+    liste montre `webhook.url_hint` et `s3.access_key_hint`.
+  - `kind: network` : 409 jusqu'au lot 3 de l'ADR 0031.
+- **Erreurs** : 400 réglages invalides (adresse non https ou privée,
+  bucket, préfixe, région, clés manquantes) ; 404 ; 409 journal réseau ;
+  422 plafond de 5 destinations par organisation.
+- **Envoi** (worker, une instance à la fois, verrou
+  `bisonet:log-streams`) :
+  - toutes les 10 s, lecture de `CloudSyncService.ReadLogStream` après
+    `after_seq` ; une nouvelle destination part du plus ancien événement
+    gardé par Bisonet ;
+  - lots de 1 000 événements ou 1 Mo ; `after_seq` n'avance qu'après un
+    envoi réussi (au moins une fois : la destination dédoublonne par `id`) ;
+  - webhook : `POST` JSON `{stream_id, organization_id, kind, gap, sent_at,
+    events}`, en-têtes `X-Betorun-Timestamp` et `X-Betorun-Signature`
+    (`sha256=` HMAC de `<timestamp>.<corps>`), comme les webhooks
+    d'alertes ;
+  - S3 : objet `<prefix>/<kind>/AAAA/MM/JJ/HH/<premier>-<dernier>.ndjson.gz`
+    (une ligne JSON par événement), métadonnées `stream-id` et `gap` ;
+  - échec : nouvel essai après 10 s, puis attente doublée jusqu'à 10 min ;
+    après 24 h d'échecs, `paused_reason: failing` (reprise par un `PATCH`) ;
+  - `gap: true` : des événements après la position ont été purgés par la
+    rétention de Bisonet avant d'être envoyés.
+- `PATCH` : un champ absent reste inchangé, une clé absente aussi ; toute
+  modification lève la suspension et relance l'envoi.
+- Création, modification et suppression entrent au journal d'audit de
+  l'organisation (écritures d'une personne).
+
 ## Événements
 
 Bisonet (dépôt `bisonet`) publie ses événements de domaine (`NodeEnrolled`,

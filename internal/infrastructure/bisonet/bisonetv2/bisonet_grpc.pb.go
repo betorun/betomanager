@@ -806,6 +806,7 @@ const (
 	CloudSyncService_RevokeWorkload_FullMethodName          = "/bisonet.v2.CloudSyncService/RevokeWorkload"
 	CloudSyncService_GetTenantNetworkSummary_FullMethodName = "/bisonet.v2.CloudSyncService/GetTenantNetworkSummary"
 	CloudSyncService_WatchEvents_FullMethodName             = "/bisonet.v2.CloudSyncService/WatchEvents"
+	CloudSyncService_ReadLogStream_FullMethodName           = "/bisonet.v2.CloudSyncService/ReadLogStream"
 )
 
 // CloudSyncServiceClient is the client API for CloudSyncService service.
@@ -822,6 +823,9 @@ type CloudSyncServiceClient interface {
 	// Événements de Bisonet lus par Bisocloud (e-mails, console) depuis un
 	// curseur ; au moins une fois, dédoublonnage par event_id (ADR 0001).
 	WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[PlatformEvent], error)
+	// Export du journal en continu (ADR 0031) : journal de l'organisation dans
+	// l'ordre, après after_seq ; betorunapi envoie aux destinations du client.
+	ReadLogStream(ctx context.Context, in *LogStreamRequest, opts ...grpc.CallOption) (*LogStreamPage, error)
 }
 
 type cloudSyncServiceClient struct {
@@ -891,6 +895,16 @@ func (c *cloudSyncServiceClient) WatchEvents(ctx context.Context, in *WatchEvent
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type CloudSyncService_WatchEventsClient = grpc.ServerStreamingClient[PlatformEvent]
 
+func (c *cloudSyncServiceClient) ReadLogStream(ctx context.Context, in *LogStreamRequest, opts ...grpc.CallOption) (*LogStreamPage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LogStreamPage)
+	err := c.cc.Invoke(ctx, CloudSyncService_ReadLogStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CloudSyncServiceServer is the server API for CloudSyncService service.
 // All implementations must embed UnimplementedCloudSyncServiceServer
 // for forward compatibility.
@@ -905,6 +919,9 @@ type CloudSyncServiceServer interface {
 	// Événements de Bisonet lus par Bisocloud (e-mails, console) depuis un
 	// curseur ; au moins une fois, dédoublonnage par event_id (ADR 0001).
 	WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[PlatformEvent]) error
+	// Export du journal en continu (ADR 0031) : journal de l'organisation dans
+	// l'ordre, après after_seq ; betorunapi envoie aux destinations du client.
+	ReadLogStream(context.Context, *LogStreamRequest) (*LogStreamPage, error)
 	mustEmbedUnimplementedCloudSyncServiceServer()
 }
 
@@ -929,6 +946,9 @@ func (UnimplementedCloudSyncServiceServer) GetTenantNetworkSummary(context.Conte
 }
 func (UnimplementedCloudSyncServiceServer) WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[PlatformEvent]) error {
 	return status.Error(codes.Unimplemented, "method WatchEvents not implemented")
+}
+func (UnimplementedCloudSyncServiceServer) ReadLogStream(context.Context, *LogStreamRequest) (*LogStreamPage, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadLogStream not implemented")
 }
 func (UnimplementedCloudSyncServiceServer) mustEmbedUnimplementedCloudSyncServiceServer() {}
 func (UnimplementedCloudSyncServiceServer) testEmbeddedByValue()                          {}
@@ -1034,6 +1054,24 @@ func _CloudSyncService_WatchEvents_Handler(srv interface{}, stream grpc.ServerSt
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type CloudSyncService_WatchEventsServer = grpc.ServerStreamingServer[PlatformEvent]
 
+func _CloudSyncService_ReadLogStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LogStreamRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CloudSyncServiceServer).ReadLogStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CloudSyncService_ReadLogStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CloudSyncServiceServer).ReadLogStream(ctx, req.(*LogStreamRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CloudSyncService_ServiceDesc is the grpc.ServiceDesc for CloudSyncService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1056,6 +1094,10 @@ var CloudSyncService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetTenantNetworkSummary",
 			Handler:    _CloudSyncService_GetTenantNetworkSummary_Handler,
+		},
+		{
+			MethodName: "ReadLogStream",
+			Handler:    _CloudSyncService_ReadLogStream_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

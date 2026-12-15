@@ -177,6 +177,14 @@ func TestCopilotFeatureMap(t *testing.T) {
 
 	// Historique, test et aperçu des règles (ADR 0030 de Bisonet) : lectures
 	// par outil ; le retour arrière se fait dans l'application Bisonet.
+	// Export du journal (ADR 0031 de Bisonet) : lecture par le Copilot,
+	// réglages dans l'application Bisonet (adresses et clés secrètes).
+	out = find("envoyer le journal bisonet vers mon siem ou un bucket s3")
+	assert.Contains(t, out, "list_bisonet_log_streams")
+	assert.NotRegexp(t, `(?i)log-streams[^\n]*action card`, out)
+	out = find("les derniers envois du journal bisonet ont ils echoue")
+	assert.Contains(t, out, "list_bisonet_log_stream_deliveries")
+
 	out = find("historique des regles d acces bisonet")
 	assert.Contains(t, out, "list_bisonet_acl_versions")
 	assert.Contains(t, out, "get_bisonet_acl_version")

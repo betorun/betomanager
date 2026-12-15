@@ -582,5 +582,9 @@
  {
   "fr": "Publier les services d'un cluster Kubernetes dans Bisonet (compte de service de l'opérateur)",
   "en": "Publish a Kubernetes cluster's services in Bisonet (operator service account)"
+ },
+ {
+  "fr": "Envoyer le journal du réseau Bisonet vers un webhook ou un stockage S3",
+  "en": "Send the Bisonet network log to a webhook or S3 storage"
  }
 ]

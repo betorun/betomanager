@@ -99,6 +99,9 @@ var (
 		// règle ouvre l'accès entre elles ; Bisonet en déduit autogroup:admin
 		// (bisonet.RoleAdmin), le propriétaire des étiquettes.
 		BisonetNodesManage, BisonetKeysManage, BisonetPolicyUpdate, BisonetAuditRead,
+		// Exporter le journal du réseau vers un outil du client : même
+		// niveau que l'administrer.
+		BisonetLogStreamsManage,
 	})
 
 	ownerPerms = concat(editorPerms, []Permission{

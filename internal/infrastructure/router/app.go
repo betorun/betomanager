@@ -275,6 +275,8 @@ func (a *App) RunWorker(ctx context.Context) error {
 	a.startVPCReconcile(ctx)
 	// Événements du réseau maillé Bisonet (CloudSyncService.WatchEvents).
 	a.startBisonetEvents(ctx)
+	// Export du journal Bisonet vers les outils des clients (ADR 0031 de Bisonet).
+	a.startBisonetLogStreams(ctx)
 	a.startBisonetCertRenewal(ctx, false)
 
 	// Domaines revendus : commandes à passer et à suivre, renouvellements.

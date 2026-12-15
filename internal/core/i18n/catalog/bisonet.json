@@ -74,5 +74,49 @@
  {
   "fr": "Les offres Bisonet ne sont pas configurées",
   "en": "Bisonet plans are not configured"
+ },
+ {
+  "fr": "Le type de destination doit être webhook ou s3",
+  "en": "destination type must be webhook or s3"
+ },
+ {
+  "fr": "Le journal doit être configuration ou network",
+  "en": "log kind must be configuration or network"
+ },
+ {
+  "fr": "Le nom de l'export doit faire de 1 à 60 caractères",
+  "en": "log stream name must be 1 to 60 characters"
+ },
+ {
+  "fr": "Export du journal introuvable",
+  "en": "log stream not found"
+ },
+ {
+  "fr": "La clé d'accès et la clé secrète S3 sont obligatoires",
+  "en": "the S3 access key and secret key are required"
+ },
+ {
+  "fr": "Le nom du bucket S3 n'est pas valide",
+  "en": "the S3 bucket name is not valid"
+ },
+ {
+  "fr": "Le point d'accès S3 doit être un nom d'hôte public (vide : AWS)",
+  "en": "the S3 endpoint must be a public host name (empty: AWS)"
+ },
+ {
+  "fr": "Le préfixe S3 fait au plus 200 caractères : lettres, chiffres et - _ . /",
+  "en": "the S3 prefix must be at most 200 characters, letters, digits and - _ . /"
+ },
+ {
+  "fr": "La région S3 n'est pas valide",
+  "en": "the S3 region is not valid"
+ },
+ {
+  "fr": "Le nombre maximal d'exports du journal est déjà atteint",
+  "en": "the maximum number of log streams is already reached"
+ },
+ {
+  "fr": "Le journal des flux réseau n'est pas encore disponible",
+  "en": "the network flow log is not available yet"
  }
 ]
