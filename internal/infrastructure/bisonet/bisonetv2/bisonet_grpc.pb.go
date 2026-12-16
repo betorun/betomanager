@@ -49,6 +49,11 @@ type AgentServiceClient interface {
 	// V1
 	EnrollNode(ctx context.Context, in *EnrollRequest, opts ...grpc.CallOption) (*EnrollResponse, error)
 	StreamNetmap(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[NodeUpdate, NetmapUpdate], error)
+	// RenewNodeKey : le nœud authentifié (mTLS) change de clé WireGuard sans
+	// toucher à son échéance, et reçoit un certificat pour cette clé (même
+	// clé TLS). Au plus une fois par heure (RESOURCE_EXHAUSTED) ; redemander
+	// avec la clé déjà enregistrée (réponse perdue) redonne un certificat
+	// sans rien changer. ADR 0012, complément du 2026-12-16.
 	RenewNodeKey(ctx context.Context, in *RenewRequest, opts ...grpc.CallOption) (*RenewResponse, error)
 	AdvertiseRoutes(ctx context.Context, in *RouteAdvertiseRequest, opts ...grpc.CallOption) (*RouteAdvertiseResponse, error)
 	// Relais hébergé par l'appareil (ADR 0015) : annonce ou retrait.
@@ -312,6 +317,11 @@ type AgentServiceServer interface {
 	// V1
 	EnrollNode(context.Context, *EnrollRequest) (*EnrollResponse, error)
 	StreamNetmap(grpc.BidiStreamingServer[NodeUpdate, NetmapUpdate]) error
+	// RenewNodeKey : le nœud authentifié (mTLS) change de clé WireGuard sans
+	// toucher à son échéance, et reçoit un certificat pour cette clé (même
+	// clé TLS). Au plus une fois par heure (RESOURCE_EXHAUSTED) ; redemander
+	// avec la clé déjà enregistrée (réponse perdue) redonne un certificat
+	// sans rien changer. ADR 0012, complément du 2026-12-16.
 	RenewNodeKey(context.Context, *RenewRequest) (*RenewResponse, error)
 	AdvertiseRoutes(context.Context, *RouteAdvertiseRequest) (*RouteAdvertiseResponse, error)
 	// Relais hébergé par l'appareil (ADR 0015) : annonce ou retrait.
@@ -1206,6 +1216,7 @@ const (
 	AdminService_ApproveNode_FullMethodName              = "/bisonet.v2.AdminService/ApproveNode"
 	AdminService_UpdateNodeTags_FullMethodName           = "/bisonet.v2.AdminService/UpdateNodeTags"
 	AdminService_SetNodeExpiry_FullMethodName            = "/bisonet.v2.AdminService/SetNodeExpiry"
+	AdminService_RotateNodeKey_FullMethodName            = "/bisonet.v2.AdminService/RotateNodeKey"
 	AdminService_RenameNode_FullMethodName               = "/bisonet.v2.AdminService/RenameNode"
 	AdminService_DeleteNode_FullMethodName               = "/bisonet.v2.AdminService/DeleteNode"
 	AdminService_CreatePreAuthKey_FullMethodName         = "/bisonet.v2.AdminService/CreatePreAuthKey"
@@ -1251,6 +1262,11 @@ type AdminServiceClient interface {
 	ApproveNode(ctx context.Context, in *ApproveNodeRequest, opts ...grpc.CallOption) (*NodeDetail, error)
 	UpdateNodeTags(ctx context.Context, in *UpdateTagsRequest, opts ...grpc.CallOption) (*NodeDetail, error)
 	SetNodeExpiry(ctx context.Context, in *ExpiryRequest, opts ...grpc.CallOption) (*NodeDetail, error)
+	// RotateNodeKey : un administrateur demande à l'appareil de changer de
+	// clé WireGuard (clé copiée, appareil prêté…). L'appareil le fait dès
+	// qu'il reçoit sa carte (key_rotation_requested_at jusque-là). Audité.
+	// ADR 0012, complément du 2026-12-16.
+	RotateNodeKey(ctx context.Context, in *NodeID, opts ...grpc.CallOption) (*NodeDetail, error)
 	RenameNode(ctx context.Context, in *RenameNodeRequest, opts ...grpc.CallOption) (*NodeDetail, error)
 	DeleteNode(ctx context.Context, in *NodeID, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	CreatePreAuthKey(ctx context.Context, in *PreAuthKeySpec, opts ...grpc.CallOption) (*PreAuthKey, error)
@@ -1358,6 +1374,16 @@ func (c *adminServiceClient) SetNodeExpiry(ctx context.Context, in *ExpiryReques
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(NodeDetail)
 	err := c.cc.Invoke(ctx, AdminService_SetNodeExpiry_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) RotateNodeKey(ctx context.Context, in *NodeID, opts ...grpc.CallOption) (*NodeDetail, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NodeDetail)
+	err := c.cc.Invoke(ctx, AdminService_RotateNodeKey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1677,6 +1703,11 @@ type AdminServiceServer interface {
 	ApproveNode(context.Context, *ApproveNodeRequest) (*NodeDetail, error)
 	UpdateNodeTags(context.Context, *UpdateTagsRequest) (*NodeDetail, error)
 	SetNodeExpiry(context.Context, *ExpiryRequest) (*NodeDetail, error)
+	// RotateNodeKey : un administrateur demande à l'appareil de changer de
+	// clé WireGuard (clé copiée, appareil prêté…). L'appareil le fait dès
+	// qu'il reçoit sa carte (key_rotation_requested_at jusque-là). Audité.
+	// ADR 0012, complément du 2026-12-16.
+	RotateNodeKey(context.Context, *NodeID) (*NodeDetail, error)
 	RenameNode(context.Context, *RenameNodeRequest) (*NodeDetail, error)
 	DeleteNode(context.Context, *NodeID) (*emptypb.Empty, error)
 	CreatePreAuthKey(context.Context, *PreAuthKeySpec) (*PreAuthKey, error)
@@ -1754,6 +1785,9 @@ func (UnimplementedAdminServiceServer) UpdateNodeTags(context.Context, *UpdateTa
 }
 func (UnimplementedAdminServiceServer) SetNodeExpiry(context.Context, *ExpiryRequest) (*NodeDetail, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetNodeExpiry not implemented")
+}
+func (UnimplementedAdminServiceServer) RotateNodeKey(context.Context, *NodeID) (*NodeDetail, error) {
+	return nil, status.Error(codes.Unimplemented, "method RotateNodeKey not implemented")
 }
 func (UnimplementedAdminServiceServer) RenameNode(context.Context, *RenameNodeRequest) (*NodeDetail, error) {
 	return nil, status.Error(codes.Unimplemented, "method RenameNode not implemented")
@@ -1952,6 +1986,24 @@ func _AdminService_SetNodeExpiry_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AdminServiceServer).SetNodeExpiry(ctx, req.(*ExpiryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_RotateNodeKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NodeID)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).RotateNodeKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_RotateNodeKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).RotateNodeKey(ctx, req.(*NodeID))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2522,6 +2574,10 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetNodeExpiry",
 			Handler:    _AdminService_SetNodeExpiry_Handler,
+		},
+		{
+			MethodName: "RotateNodeKey",
+			Handler:    _AdminService_RotateNodeKey_Handler,
 		},
 		{
 			MethodName: "RenameNode",

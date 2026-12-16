@@ -390,6 +390,8 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.SetExpiry, http.StatusOK))
 	grp.AddRoute("/nodes/:node/name", http.MethodPut, "Renommer un appareil (nom MagicDNS) ; nom vide : retour au nom de machine",
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.RenameNode, http.StatusOK))
+	grp.AddRoute("/nodes/:node/rotate-key", http.MethodPost, "Demander à un appareil de changer sa clé WireGuard, sans coupure, à sa prochaine connexion au réseau",
+		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.RotateNodeKey, http.StatusOK))
 	grp.AddRoute("/nodes/:node/routes", http.MethodPut, "Approuver des sous-réseaux annoncés par un appareil, ou en faire un nœud de sortie",
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.ApproveRoutes, http.StatusOK))
 	grp.AddRoute("/nodes/:node/routes", http.MethodDelete, "Retirer l'approbation d'une route ou du nœud de sortie",

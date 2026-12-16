@@ -453,3 +453,39 @@ func TestNodeDetailFields(t *testing.T) {
 	assert.Equal(t, []RelayLatency{{RelayID: "r1", Region: "par", LatencyMs: 7}}, relayLatencies([]*bisonetv2.RelayLatency{{RelayId: "r1", Region: "par", LatencyMs: 7}}))
 	assert.Equal(t, []RelayLatency{}, relayLatencies(nil))
 }
+
+type fakeRotateAdmin struct {
+	fakeAdmin
+	asked *bisonetv2.NodeID
+}
+
+func (f *fakeRotateAdmin) RotateNodeKey(ctx context.Context, in *bisonetv2.NodeID, _ ...grpc.CallOption) (*bisonetv2.NodeDetail, error) {
+	f.ctx, f.asked = ctx, in
+	if f.err != nil {
+		return nil, f.err
+	}
+	changed := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	asked := time.Date(2026, 12, 16, 9, 30, 0, 0, time.UTC)
+	return &bisonetv2.NodeDetail{NodeId: in.GetNodeId(), Hostname: "db", KeyChangedAt: timestamppb.New(changed),
+		KeyRotationRequestedAt: timestamppb.New(asked)}, nil
+}
+
+// Changement de clé WireGuard demandé par une personne : limité à
+// l'organisation, dates relayées ; jamais par un compte de service.
+func TestRotateNodeKey(t *testing.T) {
+	adm := &fakeRotateAdmin{}
+	h := &AdminController{Admin: adm, IAM: &fakeIAM{grant: true}}
+	org := uuid.NewString()
+	n, err := h.RotateNodeKey(ctx(person(uuid.New())), &NodePath{OrganizationPath{org}, "n1"})
+	require.NoError(t, err)
+	assert.Equal(t, org, adm.asked.GetTenantId())
+	assert.Equal(t, "n1", adm.asked.GetNodeId())
+	require.NotNil(t, n.KeyChangedAt)
+	require.NotNil(t, n.KeyRotationRequestedAt)
+	assert.Equal(t, 16, n.KeyRotationRequestedAt.Day())
+
+	adm.asked = nil
+	_, err = h.RotateNodeKey(ctx(serviceAccountCtx(uuid.New())), &NodePath{OrganizationPath{org}, "n1"})
+	require.True(t, betoerrors.Is(err, betoerrors.CodeForbidden), "%v", err)
+	assert.Nil(t, adm.asked)
+}

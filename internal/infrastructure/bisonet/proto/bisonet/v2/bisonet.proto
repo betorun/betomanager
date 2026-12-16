@@ -121,6 +121,11 @@ service AgentService {
   // V1
   rpc EnrollNode(EnrollRequest) returns (EnrollResponse);
   rpc StreamNetmap(stream NodeUpdate) returns (stream NetmapUpdate);
+  // RenewNodeKey : le nœud authentifié (mTLS) change de clé WireGuard sans
+  // toucher à son échéance, et reçoit un certificat pour cette clé (même
+  // clé TLS). Au plus une fois par heure (RESOURCE_EXHAUSTED) ; redemander
+  // avec la clé déjà enregistrée (réponse perdue) redonne un certificat
+  // sans rien changer. ADR 0012, complément du 2026-12-16.
   rpc RenewNodeKey(RenewRequest) returns (RenewResponse);
   rpc AdvertiseRoutes(RouteAdvertiseRequest) returns (RouteAdvertiseResponse);
   // Relais hébergé par l'appareil (ADR 0015) : annonce ou retrait.
@@ -351,6 +356,17 @@ message NetmapUpdate {
   // Joignabilité du relais que l'appareil héberge (ADR 0015, complément) ;
   // absent : il n'en héberge pas d'actif, ou pas encore vérifié.
   RelayCheck self_relay_check = 27;
+  // Changement de clé WireGuard dû (ADR 0012, complément du 2026-12-16) :
+  // demandé par un administrateur (RotateNodeKey), ou rotation régulière
+  // de l'organisation (TenantSettings.key_rotation_days). L'agent change sa
+  // clé (RenewNodeKey) à cette date, aussitôt si elle est passée. Absent :
+  // rien de prévu.
+  google.protobuf.Timestamp self_key_rotation_due = 28;
+  // La date due vient d'une demande d'un administrateur (changement
+  // aussitôt) ; sinon de la rotation régulière, que l'agent étale (un
+  // réglage choisi dans une grande organisation rend dues d'un coup bien
+  // des clés).
+  bool self_key_rotation_requested = 29;
 }
 
 // AppRoute : application jointe par un connecteur. domains : « exemple.com »
@@ -795,15 +811,20 @@ message PeerInfo {
 }
 
 message RenewRequest {
-  string node_id = 1;
-  bytes new_public_key = 2;
+  string node_id = 1; // vide ou celui du certificat présenté
+  bytes new_public_key = 2; // clé publique WireGuard, 32 octets, unique sur Bisonet
+  // Inutilisé : une clé X25519 ne signe pas ; l'unicité de la clé suffit
+  // (un nœud ne peut pas prendre celle d'un autre).
   bytes proof_of_possession = 3;
 }
 
 message RenewResponse {
+  // Échéance de la clé, inchangée ; absente si elle est levée.
   google.protobuf.Timestamp key_expires_at = 1;
-  bytes certificate_chain = 2; // PEM
-  google.protobuf.Timestamp overlap_until = 3; // ancienne clé encore acceptée jusque-là
+  bytes certificate_chain = 2; // PEM : certificat pour la nouvelle clé, puis AC émettrice
+  // Inutilisé : WireGuard ne connaît qu'une clé par pair ; les pairs
+  // passent à la nouvelle avec la carte.
+  google.protobuf.Timestamp overlap_until = 3;
 }
 
 // RouteAdvertiseRequest : routes annoncées par le nœud authentifié ; la
@@ -997,6 +1018,11 @@ service AdminService {
   rpc ApproveNode(ApproveNodeRequest) returns (NodeDetail);
   rpc UpdateNodeTags(UpdateTagsRequest) returns (NodeDetail);
   rpc SetNodeExpiry(ExpiryRequest) returns (NodeDetail);
+  // RotateNodeKey : un administrateur demande à l'appareil de changer de
+  // clé WireGuard (clé copiée, appareil prêté…). L'appareil le fait dès
+  // qu'il reçoit sa carte (key_rotation_requested_at jusque-là). Audité.
+  // ADR 0012, complément du 2026-12-16.
+  rpc RotateNodeKey(NodeID) returns (NodeDetail);
   rpc RenameNode(RenameNodeRequest) returns (NodeDetail);
   rpc DeleteNode(NodeID) returns (google.protobuf.Empty);
   rpc CreatePreAuthKey(PreAuthKeySpec) returns (PreAuthKey);
@@ -1202,6 +1228,12 @@ message NodeDetail {
   // Version exacte du système et réseau de l'appareil vus par son agent.
   string os_version = 37;
   NodeConnectivity connectivity = 38;
+  // Dernier changement de la clé WireGuard (RenewNodeKey ou reconnexion) ;
+  // date d'inscription s'il n'y en a pas eu.
+  google.protobuf.Timestamp key_changed_at = 39;
+  // Changement de clé demandé par un administrateur (RotateNodeKey), pas
+  // encore fait ; absent sinon.
+  google.protobuf.Timestamp key_rotation_requested_at = 40;
 }
 
 message ApproveNodeRequest {
@@ -1384,6 +1416,10 @@ message TenantSettings {
   // reconnexion, de 1 à 180 jours ; 0 : valeur par défaut du control
   // (180 jours). Les appareils étiquetés restent sans échéance.
   int32 key_ttl_days = 3;
+  // key_rotation_days : rotation régulière de la clé WireGuard de chaque
+  // appareil (même appareil, même échéance), de 1 à 365 jours ; 0 :
+  // aucune (seulement à la demande).
+  int32 key_rotation_days = 4;
 }
 
 // FileLimits : plafonds bisodrop de l'offre (ADR 0033) ; 0 : défaut de

@@ -206,6 +206,13 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("les nouveaux appareils bisonet doivent ils etre approuves et combien de jours durent les cles")
 	assert.Contains(t, out, "get_bisonet_settings")
 	assert.NotRegexp(t, `(?i)bisonet/settings[^\n]*action card`, out)
+	// Rotation de la clé WireGuard : date lue sur la fiche de l'appareil,
+	// la demande se fait dans l'application Bisonet.
+	out = find("quand la cle wireguard de cet appareil bisonet a t elle change")
+	assert.Contains(t, out, "get_bisonet_node")
+	assert.NotRegexp(t, `(?i)rotate-key[^\n]*action card`, out)
+	out = find("tous les combien de jours les appareils bisonet changent ils leur cle")
+	assert.Contains(t, out, "get_bisonet_settings")
 
 	out = find("historique des regles d acces bisonet")
 	assert.Contains(t, out, "list_bisonet_acl_versions")

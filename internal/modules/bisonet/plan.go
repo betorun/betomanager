@@ -49,6 +49,7 @@ func networkPlanOut(p *bisonetv2.TenantPlan) *NetworkPlan {
 type NetworkSettings struct {
 	RequireDeviceApproval bool  `json:"require_device_approval" description:"Chaque nouvel appareil attend l'approbation d'un administrateur"`
 	KeyTTLDays            int32 `json:"key_ttl_days" description:"Durée de la clé d'un appareil, de 1 à 180 jours ; 0 : valeur par défaut de Bisonet (180 jours). S'applique aux prochaines inscriptions et reconnexions ; les appareils étiquetés restent sans échéance"`
+	KeyRotationDays       int32 `json:"key_rotation_days" description:"Chaque appareil change sa clé WireGuard tous les N jours, de 1 à 365 ; 0 : aucune rotation régulière"`
 }
 
 // NetworkSettingsInput : réglages complets, remplacés en entier.
@@ -56,6 +57,7 @@ type NetworkSettingsInput struct {
 	OrganizationPath
 	RequireDeviceApproval bool  `json:"require_device_approval" description:"Chaque nouvel appareil attend l'approbation d'un administrateur"`
 	KeyTTLDays            int32 `json:"key_ttl_days" validate:"min=0,max=180" description:"Durée de la clé d'un appareil, de 1 à 180 jours ; 0 : valeur par défaut de Bisonet"`
+	KeyRotationDays       int32 `json:"key_rotation_days" validate:"min=0,max=365" description:"Chaque appareil change sa clé WireGuard tous les N jours, de 1 à 365 ; 0 : aucune rotation régulière"`
 }
 
 // GetNetworkSettings : réglages du réseau, pour tout membre.
@@ -70,7 +72,7 @@ func (h *AdminController) GetNetworkSettings(c *gin.Context, in *OrganizationPat
 func (h *AdminController) UpdateNetworkSettings(c *gin.Context, in *NetworkSettingsInput) (*NetworkSettings, error) {
 	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*NetworkSettings, error) {
 		return settingsOut(h.Admin.UpdateTenantSettings(ctx, &bisonetv2.TenantSettings{TenantId: org,
-			RequireDeviceApproval: in.RequireDeviceApproval, KeyTtlDays: in.KeyTTLDays}))
+			RequireDeviceApproval: in.RequireDeviceApproval, KeyTtlDays: in.KeyTTLDays, KeyRotationDays: in.KeyRotationDays}))
 	})
 }
 
@@ -78,5 +80,6 @@ func settingsOut(s *bisonetv2.TenantSettings, err error) (*NetworkSettings, erro
 	if err != nil {
 		return nil, err
 	}
-	return &NetworkSettings{RequireDeviceApproval: s.GetRequireDeviceApproval(), KeyTTLDays: s.GetKeyTtlDays()}, nil
+	return &NetworkSettings{RequireDeviceApproval: s.GetRequireDeviceApproval(), KeyTTLDays: s.GetKeyTtlDays(),
+		KeyRotationDays: s.GetKeyRotationDays()}, nil
 }

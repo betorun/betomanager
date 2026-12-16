@@ -4854,5 +4854,21 @@
  {
   "fr": "Changer les réglages du réseau Bisonet (remplacés en entier) : approbation des nouveaux appareils, durée des clés de 1 à 180 jours",
   "en": "Change the Bisonet network settings (replaced as a whole): approval of new devices, key lifetime from 1 to 180 days"
+ },
+ {
+  "fr": "Chaque appareil change sa clé WireGuard tous les N jours, de 1 à 365 ; 0 : aucune rotation régulière",
+  "en": "Each device changes its WireGuard key every N days, from 1 to 365; 0: no regular rotation"
+ },
+ {
+  "fr": "Dernier changement de la clé WireGuard ; date d'inscription si elle n'a jamais changé",
+  "en": "Last change of the WireGuard key; enrollment date if it never changed"
+ },
+ {
+  "fr": "Changement de clé WireGuard demandé par un administrateur, pas encore fait par l'appareil ; vide sinon",
+  "en": "WireGuard key change requested by an administrator, not yet done by the device; empty otherwise"
+ },
+ {
+  "fr": "Demander à un appareil de changer sa clé WireGuard, sans coupure, à sa prochaine connexion au réseau",
+  "en": "Ask a device to change its WireGuard key, without a cut, at its next connection to the network"
  }
 ]

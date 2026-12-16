@@ -70,15 +70,16 @@ func TestNetworkSettings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, &NetworkSettings{RequireDeviceApproval: true, KeyTTLDays: 30}, got)
 
-	out, err := h.UpdateNetworkSettings(ctx(person(uuid.New())), &NetworkSettingsInput{OrganizationPath{org}, false, 90})
+	out, err := h.UpdateNetworkSettings(ctx(person(uuid.New())), &NetworkSettingsInput{OrganizationPath{org}, false, 90, 30})
 	require.NoError(t, err)
-	assert.Equal(t, &bisonetv2.TenantSettings{TenantId: org, RequireDeviceApproval: false, KeyTtlDays: 90}, adm.saved)
+	assert.Equal(t, &bisonetv2.TenantSettings{TenantId: org, RequireDeviceApproval: false, KeyTtlDays: 90, KeyRotationDays: 30}, adm.saved)
+	assert.Equal(t, int32(30), out.KeyRotationDays)
 	assert.Equal(t, int32(90), out.KeyTTLDays)
 	_, role, _ := bisonet.ActingUser(adm.ctx)
 	assert.Equal(t, bisonet.RoleAdmin, role)
 
 	adm.saved = nil
-	_, err = h.UpdateNetworkSettings(ctx(serviceAccountCtx(uuid.New())), &NetworkSettingsInput{OrganizationPath{org}, true, 0})
+	_, err = h.UpdateNetworkSettings(ctx(serviceAccountCtx(uuid.New())), &NetworkSettingsInput{OrganizationPath{org}, true, 0, 0})
 	require.True(t, betoerrors.Is(err, betoerrors.CodeForbidden), "%v", err)
 	assert.Nil(t, adm.saved)
 }

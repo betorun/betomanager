@@ -170,6 +170,9 @@ type Node struct {
 	RelayLatencies    []RelayLatency    `json:"relay_latencies" description:"Dernière latence mesurée vers chaque relais, de la plus courte à la plus longue"`
 	RelayLatenciesAt  *time.Time        `json:"relay_latencies_at" description:"Date de la mesure des latences (gardée au plus toutes les 5 minutes)"`
 	Connectivity      *NodeConnectivity `json:"connectivity,omitempty" description:"Ce que l'agent mesure de son réseau ; absent pour un agent ancien"`
+	// Rotation de la clé WireGuard (complément ADR 0034 de Bisonet, 2026-12-16).
+	KeyChangedAt           *time.Time `json:"key_changed_at" description:"Dernier changement de la clé WireGuard ; date d'inscription si elle n'a jamais changé"`
+	KeyRotationRequestedAt *time.Time `json:"key_rotation_requested_at" description:"Changement de clé WireGuard demandé par un administrateur, pas encore fait par l'appareil ; vide sinon"`
 }
 
 // RelayLatency : latence mesurée par l'appareil vers un relais.
@@ -310,6 +313,15 @@ func (h *AdminController) SetExpiry(c *gin.Context, in *ExpiryInput) (*Node, err
 	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
 		req.TenantId = org
 		return nodeResult(h.Admin.SetNodeExpiry(ctx, req))
+	})
+}
+
+// RotateNodeKey : demander à une machine de changer sa clé WireGuard
+// (administrateur). L'appareil le fait à sa prochaine carte du réseau, sans
+// coupure ; une seconde demande garde la date de la première.
+func (h *AdminController) RotateNodeKey(c *gin.Context, in *NodePath) (*Node, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
+		return nodeResult(h.Admin.RotateNodeKey(ctx, &bisonetv2.NodeID{TenantId: org, NodeId: in.NodeID}))
 	})
 }
 
@@ -504,6 +516,7 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		CertificateSHA256: n.GetCertificateSha256(), OSVersion: n.GetOsVersion(),
 		RelayLatencies: relayLatencies(n.GetRelayLatencies()), RelayLatenciesAt: optTime(n.GetRelayLatenciesAt()),
 		Connectivity: connectivityOut(n.GetConnectivity()),
+		KeyChangedAt: optTime(n.GetKeyChangedAt()), KeyRotationRequestedAt: optTime(n.GetKeyRotationRequestedAt()),
 	}
 }
 
