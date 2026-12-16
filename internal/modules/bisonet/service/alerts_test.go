@@ -60,6 +60,13 @@ func (f *fakeAlerts) BisonetRelayReachable(_ context.Context, org, _ uuid.UUID, 
 	f.calls = append(f.calls, alertCall{kind: "relay-up", org: org, hostname: hostname, routes: []string{endpoint}})
 }
 
+func (f *fakeAlerts) BisonetRouteFailover(_ context.Context, org, _ uuid.UUID, prefix, from, to string, fromOnline bool) {
+	f.calls = append(f.calls, alertCall{kind: "failover", org: org, hostname: to, routes: []string{prefix, from}, exit: fromOnline})
+}
+func (f *fakeAlerts) BisonetRelayPending(_ context.Context, org, _ uuid.UUID, hostname, endpoint string) {
+	f.calls = append(f.calls, alertCall{kind: "relay-pending", org: org, hostname: hostname, routes: []string{endpoint}})
+}
+
 func event(typ string, org uuid.UUID, payload string) domain.Event {
 	return domain.Event{ID: uuid.NewString(), TenantID: org.String(), Type: typ, NodeID: uuid.NewString(), Payload: json.RawMessage(payload)}
 }
@@ -165,4 +172,24 @@ func TestRelayCheckAlerts(t *testing.T) {
 		{kind: "relay-down", org: org, hostname: "bisonet-b", routes: []string{"203.0.113.7:8444", "TCP port 8444 not reachable"}},
 		{kind: "relay-up", org: org, hostname: "bisonet-b", routes: []string{"203.0.113.7:8444"}},
 	}, f.calls, "charge illisible : rien")
+}
+
+// Charges de RouteFailover (routes) et NodeRelayAdvertised (noderelays) de Bisonet.
+func TestFailoverAndRelayPendingAlerts(t *testing.T) {
+	f := &fakeAlerts{}
+	h := AlertHandlers(f)
+	org := uuid.New()
+	ctx := context.Background()
+	_ = h[EventRouteFailover].Handle(ctx, event(EventRouteFailover, org,
+		`{"prefix":"192.168.1.0/24","from_node_id":"x","from_hostname":"routeur-a","to_node_id":"y","to_hostname":"routeur-b","from_online":false}`))
+	_ = h[EventRouteFailover].Handle(ctx, event(EventRouteFailover, org, `{"to_hostname":"routeur-b"}`))
+	_ = h[EventNodeRelayAdvertised].Handle(ctx, event(EventNodeRelayAdvertised, org,
+		`{"hostname":"box","advertised":true,"public_endpoint":"203.0.113.7:8443","udp_port":3478,"pending":true}`))
+	_ = h[EventNodeRelayAdvertised].Handle(ctx, event(EventNodeRelayAdvertised, org,
+		`{"hostname":"box","advertised":true,"public_endpoint":"203.0.113.7:8443","udp_port":3478,"pending":false}`))
+	_ = h[EventNodeRelayAdvertised].Handle(ctx, event(EventNodeRelayAdvertised, org, `{"hostname":"box","advertised":false,"public_endpoint":"","pending":false}`))
+	assert.Equal(t, []alertCall{
+		{kind: "failover", org: org, hostname: "routeur-b", routes: []string{"192.168.1.0/24", "routeur-a"}},
+		{kind: "relay-pending", org: org, hostname: "box", routes: []string{"203.0.113.7:8443"}},
+	}, f.calls, "sans préfixe, approuvé d'office ou retiré : rien")
 }

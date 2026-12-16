@@ -161,3 +161,30 @@ func TestBisonetRelayCheck(t *testing.T) {
 	assert.Equal(t, `The relay of "srv" is no longer reachable`, m.sent[4].Subject)
 	assert.NotContains(t, m.sent[4].Text, "Reason given", "sans raison : pas de phrase vide")
 }
+
+func TestBisonetRouteFailover(t *testing.T) {
+	n, m, _ := newBisonetNotifier()
+	org, node := uuid.New(), uuid.New()
+	n.BisonetRouteFailover(context.Background(), org, node, "192.168.1.0/24", "routeur-a", "routeur-b", false)
+	n.BisonetRouteFailover(context.Background(), org, node, "192.168.1.0/24", "routeur-a", "routeur-b", false)
+	n.BisonetRouteFailover(context.Background(), org, node, "10.0.0.0/8", "routeur-a", "routeur-b", true)
+	n.BisonetRouteFailover(context.Background(), org, node, "pas un préfixe", "a", "b", false)
+	require.Len(t, m.sent, 4, "un e-mail par route et par personne ; doublon rapproché et préfixe illisible écartés")
+	assert.Equal(t, "La route 192.168.1.0/24 passe maintenant par « routeur-b »", m.sent[0].Subject)
+	assert.Contains(t, m.sent[0].Text, "à la place de « routeur-a », qui ne répondait plus")
+	assert.Contains(t, m.sent[2].Text, "(qui répondait encore)")
+
+	n.BisonetRouteFailover(i18n.With(context.Background(), i18n.EN), uuid.New(), uuid.New(), "10.1.0.0/16", "", "gw", false)
+	assert.Equal(t, `Route 10.1.0.0/16 now goes through "gw"`, m.sent[4].Subject)
+	assert.NotContains(t, m.sent[4].Text, "instead of", "sans ancien routeur nommé : rien")
+}
+
+func TestBisonetRelayPending(t *testing.T) {
+	n, m, _ := newBisonetNotifier()
+	org, node := uuid.New(), uuid.New()
+	n.BisonetRelayPending(context.Background(), org, node, "box", "203.0.113.7:8443")
+	n.BisonetRelayPending(context.Background(), org, node, "box", "203.0.113.7:8443")
+	require.Len(t, m.sent, 2, "une fois par heure au plus pour un appareil")
+	assert.Equal(t, "« box » propose de servir de relais", m.sent[0].Subject)
+	assert.Contains(t, m.sent[0].Text, "à l'adresse 203.0.113.7:8443")
+}
