@@ -4710,5 +4710,17 @@
  {
   "fr": "Activer (true) ou couper (false) l'envoi de fichiers entre appareils",
   "en": "Turn file sharing between devices on (true) or off (false)"
+ },
+ {
+  "fr": "Nom MagicDNS effectif, celui que les autres appareils résolvent (laptop-2.… quand le nom est déjà pris) ; vide si MagicDNS est coupé ou l'appareil retiré",
+  "en": "Effective MagicDNS name, the one other devices resolve (laptop-2.… when the name is already taken); empty when MagicDNS is off or the device removed"
+ },
+ {
+  "fr": "Vérification faite par les machines qui servent : « tcp » (connexion à chaque port TCP), « http:/chemin » ou « https:/chemin » (GET, sain sous 400)",
+  "en": "Check run by the serving machines: \"tcp\" (connection to each TCP port), \"http:/path\" or \"https:/path\" (GET, healthy below 400)"
+ },
+ {
+  "fr": "« tcp » (connexion, par défaut), « http:/chemin » ou « https:/chemin » (GET, sain sous 400) ; vide à la modification : inchangée ; « tcp » la ramène à la connexion",
+  "en": "\"tcp\" (connection, the default), \"http:/path\" or \"https:/path\" (GET, healthy below 400); empty on update: unchanged; \"tcp\" goes back to the connection check"
  }
 ]

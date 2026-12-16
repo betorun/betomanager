@@ -27,6 +27,7 @@ type VirtualService struct {
 	IPv6        string        `json:"ipv6" description:"Adresse IPv6 propre au service"`
 	DNSName     string        `json:"dns_name" description:"<nom>.svc.<domaine du réseau> ; vide si les noms d'appareils (MagicDNS) sont coupés"`
 	TLSCAPEM    string        `json:"tls_ca_pem" description:"Autorités de certification (PEM) du certificat servi par le service, pour que les clients le vérifient ; vide s'il n'en publie pas"`
+	HealthCheck string        `json:"health_check" description:"Vérification faite par les machines qui servent : « tcp » (connexion à chaque port TCP), « http:/chemin » ou « https:/chemin » (GET, sain sous 400)"`
 	Hosts       []ServiceHost `json:"hosts"`
 	CreatedAt   *time.Time    `json:"created_at"`
 }
@@ -39,9 +40,10 @@ type ServiceHost struct {
 	Approved   bool   `json:"approved" description:"Approuvée par un administrateur ou par les règles (autoApprovers)"`
 	ApprovedBy string `json:"approved_by" description:"rules : approuvée par les règles (autoApprovers) ; user:<id> : par cette personne"`
 	Online     bool   `json:"online"`
-	// Santé de l'application (lot 2) : la machine teste toutes les 10 s une
-	// connexion à chaque port TCP du service (un service seulement UDP n'est
-	// jamais vérifié).
+	// Santé de l'application (lot 2) : la machine fait toutes les 10 s la
+	// vérification du service (health_check : connexion à chaque port TCP
+	// par défaut, ou GET HTTP(S)) ; un service seulement UDP sans GET n'est
+	// jamais vérifié.
 	Healthy         bool       `json:"healthy" description:"Vrai tant que la machine n'a signalé aucune panne de l'application"`
 	HealthDetail    string     `json:"health_detail" description:"Dernière erreur signalée (une ligne) ; vide quand la machine est saine"`
 	HealthCheckedAt *time.Time `json:"health_checked_at" description:"Dernier rapport de santé ; absent avant le premier"`
@@ -67,6 +69,9 @@ type ServiceFields struct {
 	// TLSCAPEM : autorités du certificat servi (ADR 0020 de Bisonet, lot 3) ;
 	// posées par l'opérateur, vérifiées par Bisonet (1 à 4 certificats).
 	TLSCAPEM string `json:"tls_ca_pem" validate:"max=16384" description:"Autorités de certification (PEM, 1 à 4 certificats, 16 Kio au plus) du certificat servi par le service ; vide à la modification : inchangées"`
+	// HealthCheck : vérification de l'application (complément de l'ADR 0019
+	// de Bisonet) ; le control vérifie la forme.
+	HealthCheck string `json:"health_check" validate:"max=300" description:"« tcp » (connexion, par défaut), « http:/chemin » ou « https:/chemin » (GET, sain sous 400) ; vide à la modification : inchangée ; « tcp » la ramène à la connexion"`
 }
 
 // CreateServiceInput : nouveau service.
@@ -141,7 +146,7 @@ func (h *AdminController) CreateService(c *gin.Context, in *CreateServiceInput) 
 	}
 	return runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (*VirtualService, error) {
 		return serviceResult(h.Admin.CreateService(ctx, &bisonetv2.ServiceSpec{TenantId: org, Name: in.Name,
-			Description: in.Description, Ports: in.Ports, Reason: in.Reason, TlsCaPem: in.TLSCAPEM}))
+			Description: in.Description, Ports: in.Ports, Reason: in.Reason, TlsCaPem: in.TLSCAPEM, HealthCheck: in.HealthCheck}))
 	})
 }
 
@@ -152,7 +157,7 @@ func (h *AdminController) UpdateService(c *gin.Context, in *UpdateServiceInput) 
 	}
 	return runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (*VirtualService, error) {
 		return serviceResult(h.Admin.UpdateService(ctx, &bisonetv2.ServiceSpec{TenantId: org, Name: in.Name,
-			Description: in.Description, Ports: in.Ports, Reason: in.Reason, TlsCaPem: in.TLSCAPEM}))
+			Description: in.Description, Ports: in.Ports, Reason: in.Reason, TlsCaPem: in.TLSCAPEM, HealthCheck: in.HealthCheck}))
 	})
 }
 
@@ -201,7 +206,7 @@ func serviceOut(s *bisonetv2.VirtualService) VirtualService {
 			Healthy: x.GetHealthy(), HealthDetail: x.GetHealthDetail(), HealthCheckedAt: optTime(x.GetHealthCheckedAt()), Serving: x.GetServing()})
 	}
 	return VirtualService{Name: s.GetName(), Description: s.GetDescription(), Ports: orEmpty(s.GetPorts()),
-		IPv4: s.GetVirtualIpv4(), IPv6: s.GetVirtualIpv6(), DNSName: s.GetDnsName(), TLSCAPEM: s.GetTlsCaPem(), Hosts: hosts, CreatedAt: optTime(s.GetCreatedAt())}
+		IPv4: s.GetVirtualIpv4(), IPv6: s.GetVirtualIpv6(), DNSName: s.GetDnsName(), TLSCAPEM: s.GetTlsCaPem(), HealthCheck: s.GetHealthCheck(), Hosts: hosts, CreatedAt: optTime(s.GetCreatedAt())}
 }
 
 // approvedBy : « rules » (autoApprovers) ou « user:<id> », comme les routes.

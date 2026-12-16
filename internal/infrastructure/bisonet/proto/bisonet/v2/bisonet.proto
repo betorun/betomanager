@@ -297,6 +297,9 @@ message NetmapUpdate {
   // « aucun appareil ». Faux : réglage actif (par défaut), ou control
   // ancien.
   bool file_sharing_off = 25;
+  // Plafonds de réception de l'offre (ADR 0033) ; absent : défauts de
+  // l'agent (4 Gio par fichier, 10 Gio par boîte).
+  FileLimits file_limits = 26;
 }
 
 // AppRoute : application jointe par un connecteur. domains : « exemple.com »
@@ -378,6 +381,9 @@ message ServedService {
   repeated string ports = 4;
   // dns_name : <nom>.svc.<domaine du réseau> ; vide sans MagicDNS.
   string dns_name = 5;
+  // health_check : vérification à faire (ServiceSpec) ; vide : connexion
+  // TCP à chaque port TCP.
+  string health_check = 6;
 }
 
 // ServiceAdvertiseRequest : noms des services que l'appareil propose.
@@ -417,8 +423,9 @@ message FileTransfersReport {
 // (vide s'il n'est pas dans la carte, peer_addr dit alors d'où venait la
 // demande) ; name : nom nettoyé (255 octets au plus) ; size : taille
 // annoncée ; bytes : octets reçus ; result : ok, refused, too_large,
-// inbox_full, invalid_name, interrupted ou unreachable ; at : fin du
-// transfert.
+// inbox_full, invalid_name, interrupted, corrupted (empreinte fausse) ou
+// unreachable ; at : fin du transfert ; resumed_from : octets déjà reçus
+// avant ce morceau (reprise, ADR 0032 § 3).
 message FileTransfer {
   string direction = 1;
   string peer_node_id = 2;
@@ -429,6 +436,7 @@ message FileTransfer {
   string result = 7;
   int64 duration_ms = 8;
   google.protobuf.Timestamp at = 9;
+  int64 resumed_from = 10;
 }
 
 // AppEventsReport : résumés d'appels (100 au plus par envoi).
@@ -525,6 +533,11 @@ message ServiceSpec {
   // (proxy de l'API Kubernetes, ADR 0020 lot 3), pour que la console la
   // donne aux clients ; vide au changement : inchangée.
   string tls_ca_pem = 6;
+  // health_check : vérification de l'application par les machines qui
+  // servent (ADR 0019 complément) : « tcp » (connexion, par défaut),
+  // « http:/chemin » ou « https:/chemin » (GET, sain sous 400). Vide au
+  // changement : inchangée.
+  string health_check = 7;
 }
 
 // ServiceRef : un service, par son nom.
@@ -557,6 +570,8 @@ message VirtualService {
   google.protobuf.Timestamp created_at = 9;
   // tls_ca_pem : voir ServiceSpec ; vide : aucune.
   string tls_ca_pem = 10;
+  // health_check : voir ServiceSpec ; vide : connexion TCP.
+  string health_check = 11;
 }
 
 // ServiceHost : machine qui propose le service. advertised : elle
@@ -1079,6 +1094,11 @@ message NodeDetail {
   // ses étiquettes), triées ; vide s'il n'en sert aucune.
   bool advertise_connector = 28;
   repeated string connector_apps = 29;
+  // Nom MagicDNS effectif (nom court dédoublonné + domaine de base) : celui
+  // que les pairs résolvent ; il peut différer de given_name quand deux
+  // appareils portent le même nom. Vide si MagicDNS est coupé ou l'appareil
+  // retiré.
+  string dns_name = 30;
 }
 
 message ApproveNodeRequest {
@@ -1235,6 +1255,23 @@ message TenantPlan {
   // (ADR 0021, lot 5) ; faux : page montrée (sauf réglage global du
   // control).
   bool hide_public_warning = 16;
+  // Plafonds de l'offre (ADR 0033) ; 0 : valeur par défaut de Bisonet.
+  // Taille d'un fichier reçu par bisodrop (défaut 4 Gio).
+  int64 max_file_bytes = 17;
+  // Place de la boîte de réception d'un appareil, partiels compris
+  // (défaut 10 Gio).
+  int64 file_inbox_bytes = 18;
+  // Relais d'appareil de l'organisation (ADR 0015 ; défaut 16).
+  int32 max_device_relays = 19;
+  // Services virtuels de l'organisation (ADR 0019 ; défaut 64).
+  int32 max_services = 20;
+}
+
+// FileLimits : plafonds bisodrop de l'offre (ADR 0033) ; 0 : défaut de
+// l'agent.
+message FileLimits {
+  int64 max_file_bytes = 1;
+  int64 inbox_bytes = 2;
 }
 
 // PublicNameRequest : nom public complet (machine-org.<domaine public>).
@@ -1295,7 +1332,8 @@ message AuditLogPage {
 // retour. tags vide : rien n'est surveillé (par défaut).
 message OfflineAlertConfig {
   string tenant_id = 1;
-  // « tag:… » seulement, 16 au plus.
+  // « tag:… » ou « project:<uuid> », 16 au plus ; « * » : tous les
+  // appareils (seul alors, 2026-12-16).
   repeated string tags = 2;
   // De 120 à 3600 ; 0 à l'envoi : 300 (5 minutes).
   int32 after_seconds = 3;
@@ -1476,6 +1514,8 @@ message RelayDirective {
 message RevokedNodeCertificate {
   string serial = 1;          // hexadécimal
   int64 not_after_unix = 2;
+  // Date de la révocation (mesure du retard au relais) ; 0 : inconnue.
+  int64 revoked_at_unix_ms = 3;
 }
 
 // Débit relayé par session d'une organisation (ADR 0013).

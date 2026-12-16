@@ -126,6 +126,7 @@ type Node struct {
 	ID               string   `json:"id"`
 	Hostname         string   `json:"hostname"`
 	GivenName        string   `json:"given_name" description:"Nom donné par un administrateur ; vide : l'appareil porte son nom de machine"`
+	DNSName          string   `json:"dns_name" description:"Nom MagicDNS effectif, celui que les autres appareils résolvent (laptop-2.… quand le nom est déjà pris) ; vide si MagicDNS est coupé ou l'appareil retiré"`
 	OS               string   `json:"os"`
 	AgentVersion     string   `json:"agent_version"`
 	IPv4             string   `json:"ipv4"`
@@ -452,7 +453,7 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		}
 	}
 	return Node{
-		ID: n.GetNodeId(), Hostname: n.GetHostname(), GivenName: n.GetGivenName(), OS: n.GetOs(), AgentVersion: n.GetAgentVersion(),
+		ID: n.GetNodeId(), Hostname: n.GetHostname(), GivenName: n.GetGivenName(), DNSName: n.GetDnsName(), OS: n.GetOs(), AgentVersion: n.GetAgentVersion(),
 		IPv4: n.GetVirtualIpv4(), IPv6: n.GetVirtualIpv6(), Status: statusName(n.GetStatus()),
 		Ephemeral: n.GetEphemeral(), Tags: orEmpty(n.GetTags()), Endpoints: orEmpty(n.GetEndpoints()),
 		AdvertisedRoutes: orEmpty(n.GetAdvertisedRoutes()), ApprovedRoutes: approved, ExitNode: exit,
