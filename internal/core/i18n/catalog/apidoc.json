@@ -4790,5 +4790,25 @@
  {
   "fr": "L'adresse publique vue change selon le relais (NAT symétrique) : les connexions directes sont plus difficiles",
   "en": "The public address seen changes per relay (symmetric NAT): direct connections are harder"
+ },
+ {
+  "fr": "Certificat HTTPS remonté par l'appareil ; absent : jamais signalé",
+  "en": "HTTPS certificate reported by the device; missing: never reported"
+ },
+ {
+  "fr": "Dernier essai d'obtention ou de renouvellement ; absent : certificat repris du cache",
+  "en": "Last attempt to obtain or renew it; missing: certificate taken from the cache"
+ },
+ {
+  "fr": "Raison du dernier échec, en anglais, 300 caractères au plus",
+  "en": "Reason for the last failure, in English, at most 300 characters"
+ },
+ {
+  "fr": "Fin de validité du certificat servi",
+  "en": "Expiry of the certificate being served"
+ },
+ {
+  "fr": "pending : première demande en cours ; ok : valide (error non vide : renouvellement en échec, l'ancien sert encore) ; failed : aucun certificat valide, le site ne répond pas en HTTPS ; unknown : état inconnu",
+  "en": "pending: first request in progress; ok: valid (non-empty error: renewal failed, the old one is still served); failed: no valid certificate, the site does not answer over HTTPS; unknown: unknown state"
  }
 ]

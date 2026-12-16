@@ -36,6 +36,18 @@ type PublicExposure struct {
 	Connections30d  int64            `json:"connections_30d" description:"Connexions publiques raccordées sur 30 jours"`
 	Bytes30d        int64            `json:"bytes_30d" description:"Octets relayés sur 30 jours"`
 	Usage           []PublicUsageDay `json:"usage" description:"Détail par jour UTC sur 30 jours"`
+	// Certificate : certificat HTTPS remonté par l'appareil ; absent : jamais
+	// signalé (agent ancien) ou adresse fermée.
+	Certificate *PublicCertificate `json:"certificate,omitempty" description:"Certificat HTTPS remonté par l'appareil ; absent : jamais signalé"`
+}
+
+// PublicCertificate : certificat HTTPS d'une adresse publique, vu par
+// l'appareil.
+type PublicCertificate struct {
+	State     string     `json:"state" enum:"unknown,pending,ok,failed" description:"pending : première demande en cours ; ok : valide (error non vide : renouvellement en échec, l'ancien sert encore) ; failed : aucun certificat valide, le site ne répond pas en HTTPS ; unknown : état inconnu"`
+	CheckedAt *time.Time `json:"checked_at" description:"Dernier essai d'obtention ou de renouvellement ; absent : certificat repris du cache"`
+	Error     string     `json:"error" description:"Raison du dernier échec, en anglais, 300 caractères au plus"`
+	NotAfter  *time.Time `json:"not_after" description:"Fin de validité du certificat servi"`
 }
 
 // PublicUsageDay : trafic d'un jour UTC.
@@ -94,5 +106,22 @@ func publicOut(e *bisonetv2.PublicExposureRecord) PublicExposure {
 	return PublicExposure{NodeID: e.GetNodeId(), Hostname: e.GetHostname(), PublicName: e.GetPublicName(), Status: e.GetStatus(),
 		EnabledAt: optTime(e.GetEnabledAt()), Blocked: e.GetBlocked(), BlockedBy: e.GetBlockedBy(), BlockedReason: e.GetBlockedReason(),
 		BlockedAt: optTime(e.GetBlockedAt()), Suspended: e.GetSuspended(), SuspendedReason: e.GetSuspendedReason(),
-		SuspendedAt: optTime(e.GetSuspendedAt()), Connections30d: e.GetConnections_30D(), Bytes30d: e.GetBytes_30D(), Usage: usage}
+		SuspendedAt: optTime(e.GetSuspendedAt()), Connections30d: e.GetConnections_30D(), Bytes30d: e.GetBytes_30D(), Usage: usage,
+		Certificate: publicCertOut(e.GetCertificate())}
+}
+
+func publicCertOut(c *bisonetv2.PublicCertificate) *PublicCertificate {
+	if c == nil {
+		return nil
+	}
+	state := "unknown"
+	switch c.GetState() {
+	case bisonetv2.PublicCertState_PUBLIC_CERT_STATE_PENDING:
+		state = "pending"
+	case bisonetv2.PublicCertState_PUBLIC_CERT_STATE_OK:
+		state = "ok"
+	case bisonetv2.PublicCertState_PUBLIC_CERT_STATE_FAILED:
+		state = "failed"
+	}
+	return &PublicCertificate{State: state, CheckedAt: optTime(c.GetCheckedAt()), Error: c.GetError(), NotAfter: optTime(c.GetNotAfter())}
 }

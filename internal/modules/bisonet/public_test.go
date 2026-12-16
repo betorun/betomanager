@@ -72,3 +72,32 @@ func TestPublicExposures(t *testing.T) {
 	require.True(t, betoerrors.Is(err, betoerrors.CodeForbidden), "%v", err)
 	assert.Nil(t, adm.blocked)
 }
+
+// Certificat de l'adresse publique : absent tant que l'appareil n'a rien
+// dit, état et dates sinon.
+func TestPublicCertificateOut(t *testing.T) {
+	assert.Nil(t, publicCertOut(nil), "jamais signalé : rien")
+	at := time.Date(2026, 12, 16, 18, 0, 0, 0, time.UTC)
+	until := at.Add(90 * 24 * time.Hour)
+	ok := publicCertOut(&bisonetv2.PublicCertificate{State: bisonetv2.PublicCertState_PUBLIC_CERT_STATE_OK,
+		CheckedAt: timestamppb.New(at), NotAfter: timestamppb.New(until)})
+	require.NotNil(t, ok)
+	assert.Equal(t, "ok", ok.State)
+	require.NotNil(t, ok.CheckedAt)
+	assert.True(t, ok.CheckedAt.Equal(at))
+	require.NotNil(t, ok.NotAfter)
+	assert.True(t, ok.NotAfter.Equal(until))
+
+	failed := publicCertOut(&bisonetv2.PublicCertificate{State: bisonetv2.PublicCertState_PUBLIC_CERT_STATE_FAILED, Error: "rejectedIdentifier"})
+	assert.Equal(t, "failed", failed.State)
+	assert.Equal(t, "rejectedIdentifier", failed.Error)
+	assert.Nil(t, failed.CheckedAt, "repris du cache : pas d'heure d'essai")
+	assert.Nil(t, failed.NotAfter)
+
+	assert.Equal(t, "pending", publicCertOut(&bisonetv2.PublicCertificate{State: bisonetv2.PublicCertState_PUBLIC_CERT_STATE_PENDING}).State)
+	assert.Equal(t, "unknown", publicCertOut(&bisonetv2.PublicCertificate{}).State)
+
+	out := publicOut(&bisonetv2.PublicExposureRecord{NodeId: "n", Certificate: &bisonetv2.PublicCertificate{State: bisonetv2.PublicCertState_PUBLIC_CERT_STATE_FAILED}})
+	require.NotNil(t, out.Certificate)
+	assert.Equal(t, "failed", out.Certificate.State)
+}

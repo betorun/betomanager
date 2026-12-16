@@ -229,6 +229,28 @@ message NodeUpdate {
   string os_version = 12;
   // Ce que l'agent sait de son réseau (ADR 0034) ; absent : agent ancien.
   NodeConnectivity connectivity = 13;
+  // Certificat HTTPS de l'adresse publique (ADR 0021, complément) ; absent :
+  // pas d'adresse publique active, ou agent ancien. Envoyé quand il change.
+  PublicCertificate public_certificate = 14;
+}
+
+// PublicCertState : certificat HTTPS de l'adresse publique d'un appareil.
+enum PublicCertState {
+  PUBLIC_CERT_STATE_UNSPECIFIED = 0; // inconnu (agent ancien, jamais signalé)
+  PUBLIC_CERT_STATE_PENDING = 1;     // demande en cours (premier certificat)
+  PUBLIC_CERT_STATE_OK = 2;          // valide ; error non vide : renouvellement en échec
+  PUBLIC_CERT_STATE_FAILED = 3;      // pas de certificat valide : le site ne répond pas en HTTPS
+}
+
+// PublicCertificate : état du certificat vu par l'agent. checked_at :
+// dernier essai (obtention ou renouvellement) ; error : raison du dernier
+// échec, 300 caractères au plus (texte de l'autorité, en anglais) ;
+// not_after : fin de validité du certificat servi.
+message PublicCertificate {
+  PublicCertState state = 1;
+  google.protobuf.Timestamp checked_at = 2;
+  string error = 3;
+  google.protobuf.Timestamp not_after = 4;
 }
 
 // NodeConnectivity : réseau de l'appareil vu par son agent (ADR 0034).
@@ -1044,6 +1066,9 @@ message PublicExposureRecord {
   int64 connections_30d = 14;
   int64 bytes_30d = 15;
   repeated PublicUsageDay usage = 16;
+  // Certificat HTTPS remonté par l'appareil (ADR 0021, complément) ;
+  // absent : jamais signalé. Remis à zéro quand l'adresse est fermée.
+  PublicCertificate certificate = 17;
 }
 
 message PublicUsageDay {
@@ -1576,6 +1601,11 @@ message RelayDirective {
   // Parmi public_open, appareils dont l'adresse publique ne sert plus
   // (fermée, suspendue, retirée, hors offre) : connexions coupées.
   repeated string public_cut_node_ids = 7;
+  // Organisations à qui le relais est réservé mais que leur offre ne sert
+  // plus sur lui (max_relays baissé, ADR 0006, complément) : le relais
+  // refuse leurs appareils et coupe leurs sessions. Liste complète à
+  // chaque directive ; vide : toutes servies.
+  repeated string outside_plan_tenant_ids = 8;
 }
 
 // Certificat de nœud révoqué, gardé par le relais jusqu'à sa fin.
