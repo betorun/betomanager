@@ -4722,5 +4722,73 @@
  {
   "fr": "« tcp » (connexion, par défaut), « http:/chemin » ou « https:/chemin » (GET, sain sous 400) ; vide à la modification : inchangée ; « tcp » la ramène à la connexion",
   "en": "\"tcp\" (connection, the default), \"http:/path\" or \"https:/path\" (GET, healthy below 400); empty on update: unchanged; \"tcp\" goes back to the connection check"
+ },
+ {
+  "fr": "Joignabilité du relais depuis Internet, vérifiée par Bisonet ; absent : pas encore vérifiée",
+  "en": "Relay reachability from the Internet, checked by Bisonet; absent: not checked yet"
+ },
+ {
+  "fr": "Date de la vérification",
+  "en": "Check date"
+ },
+ {
+  "fr": "Port HTTPS (TCP puis TLS) : ok, failed, skipped (adresse non publique), unchecked",
+  "en": "HTTPS port (TCP then TLS): ok, failed, skipped (non-public address), unchecked"
+ },
+ {
+  "fr": "Port STUN (UDP) : ok, failed, skipped (pas de port STUN), unchecked",
+  "en": "STUN port (UDP): ok, failed, skipped (no STUN port), unchecked"
+ },
+ {
+  "fr": "Raison en clair (anglais) quand une vérification n'est pas ok ; vide sinon",
+  "en": "Plain reason (English) when a check is not ok; empty otherwise"
+ },
+ {
+  "fr": "Date d'inscription",
+  "en": "Enrollment date"
+ },
+ {
+  "fr": "Qui a inscrit l'appareil : user:<id> (une personne) ou key:<id> (une clé d'inscription) ; vide si inconnu",
+  "en": "Who enrolled the device: user:<id> (a person) or key:<id> (an enrollment key); empty if unknown"
+ },
+ {
+  "fr": "Clé publique WireGuard de l'appareil (base64)",
+  "en": "Device WireGuard public key (base64)"
+ },
+ {
+  "fr": "SHA-256 de la clé publique du certificat en cours (hexadécimal), comme bisonet status ; vide sans certificat valide",
+  "en": "SHA-256 of the current certificate's public key (hex), as in bisonet status; empty without a valid certificate"
+ },
+ {
+  "fr": "Version exacte du système (6.8.0-155-generic, macOS 15.1…) ; vide si l'agent ne la donne pas",
+  "en": "Exact system version (6.8.0-155-generic, macOS 15.1…); empty if the agent doesn't report it"
+ },
+ {
+  "fr": "Dernière latence mesurée vers chaque relais, de la plus courte à la plus longue",
+  "en": "Latest latency measured to each relay, shortest first"
+ },
+ {
+  "fr": "Date de la mesure des latences (gardée au plus toutes les 5 minutes)",
+  "en": "Latency measurement date (kept at most every 5 minutes)"
+ },
+ {
+  "fr": "Ce que l'agent mesure de son réseau ; absent pour un agent ancien",
+  "en": "What the agent measures of its network; absent for an older agent"
+ },
+ {
+  "fr": "Région du relais Bisorun, ou nom de l'appareil pour un relais d'appareil ; vide si le relais a disparu",
+  "en": "Bisorun relay region, or device name for a device relay; empty if the relay is gone"
+ },
+ {
+  "fr": "L'UDP sort (réponse STUN)",
+  "en": "UDP goes out (STUN answer)"
+ },
+ {
+  "fr": "L'appareil a une IPv6 publique",
+  "en": "The device has a public IPv6"
+ },
+ {
+  "fr": "L'adresse publique vue change selon le relais (NAT symétrique) : les connexions directes sont plus difficiles",
+  "en": "The public address seen changes per relay (symmetric NAT): direct connections are harder"
  }
 ]

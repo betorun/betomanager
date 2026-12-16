@@ -224,6 +224,32 @@ message NodeUpdate {
   // complément) : ses pairs passent par lui pour le joindre. Vide : agent
   // qui ne choisit pas (premier relais de la carte par identifiant).
   string home_relay_id = 11;
+  // Version exacte du système (noyau sous Linux, « Android 9 »,
+  // « iOS 27.2.1 ») ; 64 caractères au plus ; vide : inconnue (ADR 0034).
+  string os_version = 12;
+  // Ce que l'agent sait de son réseau (ADR 0034) ; absent : agent ancien.
+  NodeConnectivity connectivity = 13;
+}
+
+// NodeConnectivity : réseau de l'appareil vu par son agent (ADR 0034).
+// udp : un relais de Bisocloud a répondu à STUN dans les 2 dernières
+// minutes ; ipv6 : adresse IPv6 publique ; mapping_varies : deux relais
+// ont vu deux ports publics différents pour la même IPv4 (NAT symétrique).
+// measured_at : posé par le control (date de réception), ignoré à l'envoi.
+message NodeConnectivity {
+  bool udp = 1;
+  bool ipv6 = 2;
+  bool mapping_varies = 3;
+  google.protobuf.Timestamp measured_at = 4;
+}
+
+// RelayLatency : dernière latence mesurée par l'appareil vers un relais
+// (STUN, ADR 0034). region : région du relais de Bisocloud, ou nom de
+// l'appareil pour un relais d'appareil ; vide si le relais a disparu.
+message RelayLatency {
+  string relay_id = 1;
+  string region = 2;
+  uint32 latency_ms = 3;
 }
 
 message NetmapUpdate {
@@ -300,6 +326,9 @@ message NetmapUpdate {
   // Plafonds de réception de l'offre (ADR 0033) ; absent : défauts de
   // l'agent (4 Gio par fichier, 10 Gio par boîte).
   FileLimits file_limits = 26;
+  // Joignabilité du relais que l'appareil héberge (ADR 0015, complément) ;
+  // absent : il n'en héberge pas d'actif, ou pas encore vérifié.
+  RelayCheck self_relay_check = 27;
 }
 
 // AppRoute : application jointe par un connecteur. domains : « exemple.com »
@@ -788,6 +817,29 @@ message NodeRelayRecord {
   bool advertised = 5;
   bool approved = 6;
   string approved_by = 7;
+  // Joignabilité vérifiée par le control depuis Internet (ADR 0015,
+  // complément du 2026-12-16) ; absent : pas encore vérifié.
+  RelayCheck check = 8;
+}
+
+// RelayCheckState : résultat d'une vérification.
+enum RelayCheckState {
+  RELAY_CHECK_STATE_UNSPECIFIED = 0; // pas encore vérifié
+  RELAY_CHECK_STATE_OK = 1;
+  RELAY_CHECK_STATE_FAILED = 2;
+  // Non vérifiable : adresse non publique, ou pas de port STUN annoncé.
+  RELAY_CHECK_STATE_SKIPPED = 3;
+}
+
+// RelayCheck : joignabilité d'un relais d'appareil depuis Internet. https :
+// TCP puis TLS avec le certificat d'appareil du nœud ; stun : réponse STUN
+// sur udp_port. error : raison en clair (anglais) quand un état n'est pas
+// OK.
+message RelayCheck {
+  google.protobuf.Timestamp checked_at = 1;
+  RelayCheckState https = 2;
+  RelayCheckState stun = 3;
+  string error = 4;
 }
 
 // DeregisterRequest : le nœud authentifié quitte le réseau (bisonet logout).
@@ -1099,6 +1151,22 @@ message NodeDetail {
   // appareils portent le même nom. Vide si MagicDNS est coupé ou l'appareil
   // retiré.
   string dns_name = 30;
+  // Fiche appareil (ADR 0034). enrolled_by : « user:<id> » (inscription par
+  // une personne) ou « key:<id> » (clé de pré-auth). node_key : clé
+  // publique WireGuard (base64). certificate_sha256 : SHA-256 de la clé
+  // publique du certificat d'appareil en cours (hexadécimal), vide sans
+  // certificat valide.
+  google.protobuf.Timestamp created_at = 31;
+  string enrolled_by = 32;
+  string node_key = 33;
+  string certificate_sha256 = 34;
+  // Dernières latences reçues de l'appareil, de la plus courte à la plus
+  // longue, et leur date (gardées au plus toutes les 5 minutes).
+  repeated RelayLatency relay_latencies = 35;
+  google.protobuf.Timestamp relay_latencies_at = 36;
+  // Version exacte du système et réseau de l'appareil vus par son agent.
+  string os_version = 37;
+  NodeConnectivity connectivity = 38;
 }
 
 message ApproveNodeRequest {
@@ -1757,12 +1825,15 @@ message PolicyValidationResult {
 // PolicyIssue : une erreur ou un avertissement. line et column à partir de
 // 1 (colonne en caractères) ; 0 : non situé. path : élément en cause
 // (rules[2].dst[0], groups.group:dev, tagOwners…), vide si inconnu.
+// column_utf16 : la colonne en unités UTF-16, celle des éditeurs
+// JavaScript (Monaco, CodeMirror) ; diffère de column après un émoji.
 message PolicyIssue {
   string severity = 1;
   string message = 2;
   int32 line = 3;
   int32 column = 4;
   string path = 5;
+  int32 column_utf16 = 6;
 }
 
 message PolicyCompileRequest {

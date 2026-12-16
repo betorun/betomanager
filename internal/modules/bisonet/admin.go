@@ -161,6 +161,30 @@ type Node struct {
 	// réponses des modifications.
 	AdvertiseConnector bool     `json:"advertise_connector" description:"L'appareil se déclare connecteur d'applications"`
 	ConnectorApps      []string `json:"connector_apps" description:"Applications servies par l'appareil d'après les règles en vigueur, triées ; vide s'il n'en sert aucune"`
+	// Fiche d'un appareil (ADR 0034 de Bisonet).
+	CreatedAt         *time.Time        `json:"created_at" description:"Date d'inscription"`
+	EnrolledBy        string            `json:"enrolled_by" description:"Qui a inscrit l'appareil : user:<id> (une personne) ou key:<id> (une clé d'inscription) ; vide si inconnu"`
+	NodeKey           string            `json:"node_key" description:"Clé publique WireGuard de l'appareil (base64)"`
+	CertificateSHA256 string            `json:"certificate_sha256" description:"SHA-256 de la clé publique du certificat en cours (hexadécimal), comme bisonet status ; vide sans certificat valide"`
+	OSVersion         string            `json:"os_version" description:"Version exacte du système (6.8.0-155-generic, macOS 15.1…) ; vide si l'agent ne la donne pas"`
+	RelayLatencies    []RelayLatency    `json:"relay_latencies" description:"Dernière latence mesurée vers chaque relais, de la plus courte à la plus longue"`
+	RelayLatenciesAt  *time.Time        `json:"relay_latencies_at" description:"Date de la mesure des latences (gardée au plus toutes les 5 minutes)"`
+	Connectivity      *NodeConnectivity `json:"connectivity,omitempty" description:"Ce que l'agent mesure de son réseau ; absent pour un agent ancien"`
+}
+
+// RelayLatency : latence mesurée par l'appareil vers un relais.
+type RelayLatency struct {
+	RelayID   string `json:"relay_id"`
+	Region    string `json:"region" description:"Région du relais Bisorun, ou nom de l'appareil pour un relais d'appareil ; vide si le relais a disparu"`
+	LatencyMs uint32 `json:"latency_ms"`
+}
+
+// NodeConnectivity : réseau de l'appareil, mesuré par son agent.
+type NodeConnectivity struct {
+	UDP           bool       `json:"udp" description:"L'UDP sort (réponse STUN)"`
+	IPv6          bool       `json:"ipv6" description:"L'appareil a une IPv6 publique"`
+	MappingVaries bool       `json:"mapping_varies" description:"L'adresse publique vue change selon le relais (NAT symétrique) : les connexions directes sont plus difficiles"`
+	MeasuredAt    *time.Time `json:"measured_at"`
 }
 
 // NodeRelay : relais tenu par un appareil de l'organisation (ADR 0015 de Bisonet).
@@ -171,6 +195,17 @@ type NodeRelay struct {
 	Approved       bool   `json:"approved" description:"Un administrateur ou les règles d'accès l'ont accepté"`
 	ApprovedBy     string `json:"approved_by" description:"rules (règles d'accès), user:<id>, vide si non approuvé"`
 	State          string `json:"state" enum:"pending,active,idle" description:"pending : annoncé, à approuver ; active : annoncé et approuvé ; idle : approuvé, plus annoncé"`
+	// Check : joignabilité vérifiée par le control depuis Internet (ADR 0015
+	// de Bisonet, complément du 2026-12-16) ; absent : pas encore vérifié.
+	Check *RelayCheck `json:"check,omitempty" description:"Joignabilité du relais depuis Internet, vérifiée par Bisonet ; absent : pas encore vérifiée"`
+}
+
+// RelayCheck : dernière vérification d'un relais d'appareil.
+type RelayCheck struct {
+	CheckedAt *time.Time `json:"checked_at" description:"Date de la vérification"`
+	HTTPS     string     `json:"https" enum:"unchecked,ok,failed,skipped" description:"Port HTTPS (TCP puis TLS) : ok, failed, skipped (adresse non publique), unchecked"`
+	STUN      string     `json:"stun" enum:"unchecked,ok,failed,skipped" description:"Port STUN (UDP) : ok, failed, skipped (pas de port STUN), unchecked"`
+	Error     string     `json:"error" description:"Raison en clair (anglais) quand une vérification n'est pas ok ; vide sinon"`
 }
 
 // ListNodesInput : filtres de la liste.
@@ -465,7 +500,34 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		Relay:           relayOut(n.GetRelay()),
 		PublicName:      n.GetPublicName(), PublicStatus: n.GetPublicStatus(),
 		AdvertiseConnector: n.GetAdvertiseConnector(), ConnectorApps: orEmpty(n.GetConnectorApps()),
+		CreatedAt: optTime(n.GetCreatedAt()), EnrolledBy: enrolledBy(n.GetEnrolledBy()), NodeKey: n.GetNodeKey(),
+		CertificateSHA256: n.GetCertificateSha256(), OSVersion: n.GetOsVersion(),
+		RelayLatencies: relayLatencies(n.GetRelayLatencies()), RelayLatenciesAt: optTime(n.GetRelayLatenciesAt()),
+		Connectivity: connectivityOut(n.GetConnectivity()),
 	}
+}
+
+// enrolledBy : « user:<id> » (sans le service éventuel) ou « key:<id> ».
+func enrolledBy(by string) string {
+	if strings.HasPrefix(by, "user:") {
+		by, _, _ = strings.Cut(by, " ")
+	}
+	return by
+}
+
+func relayLatencies(in []*bisonetv2.RelayLatency) []RelayLatency {
+	out := make([]RelayLatency, 0, len(in))
+	for _, r := range in {
+		out = append(out, RelayLatency{RelayID: r.GetRelayId(), Region: r.GetRegion(), LatencyMs: r.GetLatencyMs()})
+	}
+	return out
+}
+
+func connectivityOut(c *bisonetv2.NodeConnectivity) *NodeConnectivity {
+	if c == nil {
+		return nil
+	}
+	return &NodeConnectivity{UDP: c.GetUdp(), IPv6: c.GetIpv6(), MappingVaries: c.GetMappingVaries(), MeasuredAt: optTime(c.GetMeasuredAt())}
 }
 
 func relayOut(r *bisonetv2.NodeRelayRecord) *NodeRelay {
@@ -480,7 +542,28 @@ func relayOut(r *bisonetv2.NodeRelayRecord) *NodeRelay {
 		state = "pending"
 	}
 	return &NodeRelay{PublicEndpoint: r.GetPublicEndpoint(), UDPPort: r.GetUdpPort(), Advertised: r.GetAdvertised(),
-		Approved: r.GetApproved(), ApprovedBy: approvers(map[string]string{"": r.GetApprovedBy()})[""], State: state}
+		Approved: r.GetApproved(), ApprovedBy: approvers(map[string]string{"": r.GetApprovedBy()})[""], State: state,
+		Check: relayCheckOut(r.GetCheck())}
+}
+
+func relayCheckOut(c *bisonetv2.RelayCheck) *RelayCheck {
+	if c == nil {
+		return nil
+	}
+	return &RelayCheck{CheckedAt: optTime(c.GetCheckedAt()), HTTPS: relayCheckState(c.GetHttps()), STUN: relayCheckState(c.GetStun()),
+		Error: c.GetError()}
+}
+
+func relayCheckState(s bisonetv2.RelayCheckState) string {
+	switch s {
+	case bisonetv2.RelayCheckState_RELAY_CHECK_STATE_OK:
+		return "ok"
+	case bisonetv2.RelayCheckState_RELAY_CHECK_STATE_FAILED:
+		return "failed"
+	case bisonetv2.RelayCheckState_RELAY_CHECK_STATE_SKIPPED:
+		return "skipped"
+	}
+	return "unchecked"
 }
 
 // approvers : « policy:autoApprovers » → « rules », « user:<uuid> via

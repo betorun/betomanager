@@ -430,3 +430,26 @@ func TestQueryAuditFilters(t *testing.T) {
 	assert.Empty(t, adm.got.GetResourceType())
 	assert.Nil(t, adm.got.GetFrom())
 }
+
+func TestRelayCheckOut(t *testing.T) {
+	assert.Nil(t, relayCheckOut(nil))
+	got := relayCheckOut(&bisonetv2.RelayCheck{CheckedAt: timestamppb.New(time.Unix(1_800_000_000, 0)),
+		Https: bisonetv2.RelayCheckState_RELAY_CHECK_STATE_FAILED, Stun: bisonetv2.RelayCheckState_RELAY_CHECK_STATE_SKIPPED,
+		Error: "TCP port 8444 not reachable"})
+	assert.Equal(t, "failed", got.HTTPS)
+	assert.Equal(t, "skipped", got.STUN)
+	assert.Equal(t, "TCP port 8444 not reachable", got.Error)
+	assert.NotNil(t, got.CheckedAt)
+	assert.Equal(t, "unchecked", relayCheckState(bisonetv2.RelayCheckState_RELAY_CHECK_STATE_UNSPECIFIED))
+	assert.Equal(t, "ok", relayCheckState(bisonetv2.RelayCheckState_RELAY_CHECK_STATE_OK))
+}
+
+func TestNodeDetailFields(t *testing.T) {
+	assert.Equal(t, "user:11111111-1111-1111-1111-111111111111", enrolledBy("user:11111111-1111-1111-1111-111111111111 via betorunapi"))
+	assert.Equal(t, "key:abc", enrolledBy("key:abc"))
+	assert.Nil(t, connectivityOut(nil))
+	c := connectivityOut(&bisonetv2.NodeConnectivity{Udp: true, Ipv6: true})
+	assert.True(t, c.UDP && c.IPv6 && !c.MappingVaries)
+	assert.Equal(t, []RelayLatency{{RelayID: "r1", Region: "par", LatencyMs: 7}}, relayLatencies([]*bisonetv2.RelayLatency{{RelayId: "r1", Region: "par", LatencyMs: 7}}))
+	assert.Equal(t, []RelayLatency{}, relayLatencies(nil))
+}
