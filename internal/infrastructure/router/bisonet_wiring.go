@@ -491,6 +491,12 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 	grp.AddRoute("/network-flow-logs", http.MethodPut, "Activer ou couper le journal des flux réseau Bisonet (désactivé par défaut ; exportable par log-streams)",
 		g.PersonPerm(iam.BisonetLogStreamsManage, org), tonic.Handler(h.UpdateFlowLogs, http.StatusOK))
 
+	grp.AddRoute("/file-sharing", http.MethodGet, "Envoi de fichiers entre appareils Bisonet : activé ou non (activé par défaut)",
+		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.GetFileSharing, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "get_bisonet_file_sharing"})
+	grp.AddRoute("/file-sharing", http.MethodPut, "Activer ou couper l'envoi de fichiers entre les appareils Bisonet de l'organisation",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdateFileSharing, http.StatusOK))
+
 	grp.AddRoute("/audit", http.MethodGet, "Journal du réseau Bisonet : qui a fait quoi, sur quel appareil (inscriptions, approbations, règles, connexions refusées)",
 		g.Perm(iam.BisonetAuditRead, org), tonic.Handler(h.QueryAudit, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "list_bisonet_audit"})

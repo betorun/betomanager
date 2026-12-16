@@ -36,10 +36,6 @@
   "en": "webhook not found"
  },
  {
-  "fr": "Le type de webhook doit être slack, telegram, discord, mattermost, email ou json",
-  "en": "webhook type must be slack, telegram, discord, mattermost, email or json"
- },
- {
   "fr": "Le jeton du bot Telegram est invalide",
   "en": "the Telegram bot token is invalid"
  },
@@ -74,5 +70,33 @@
  {
   "fr": "Alerte inconnue dans events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated)",
   "en": "unknown alert in events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated)"
+ },
+ {
+  "fr": "WhatsApp est injoignable, réessayez",
+  "en": "WhatsApp could not be reached, try again"
+ },
+ {
+  "fr": "Le jeton d'accès WhatsApp est invalide ou expiré",
+  "en": "the WhatsApp access token is invalid or expired"
+ },
+ {
+  "fr": "L'identifiant du numéro WhatsApp n'est pas valide ou pas accessible avec ce jeton",
+  "en": "the WhatsApp phone number ID is not valid or not reachable with this token"
+ },
+ {
+  "fr": "Le destinataire WhatsApp doit être un numéro avec son indicatif, comme +237612345678",
+  "en": "the WhatsApp recipient must be a phone number with its country code, like +237612345678"
+ },
+ {
+  "fr": "Le nom ou la langue du modèle WhatsApp n'est pas valide",
+  "en": "the WhatsApp template name or language is not valid"
+ },
+ {
+  "fr": "Le nombre de variables du modèle WhatsApp doit être entre 0 et 3",
+  "en": "the number of WhatsApp template variables must be between 0 and 3"
+ },
+ {
+  "fr": "Le type de webhook doit être slack, telegram, whatsapp, discord, mattermost, email ou json",
+  "en": "webhook type must be slack, telegram, whatsapp, discord, mattermost, email or json"
  }
 ]

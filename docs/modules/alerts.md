@@ -41,7 +41,7 @@ Langue : celle enregistrée sur le compte du destinataire (`users.locale`, mise 
 - **Lien de désabonnement** dans chaque alerte d'une catégorie : jeton HMAC-SHA256 (clé dérivée du poivre des clés API, 16 octets) sur `<user>.<catégorie>`, sans expiration. Pied de l'e-mail vers la page console `/unsubscribe?token=…` ; en-têtes `List-Unsubscribe` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click` vers `<builds.public_api_url>/alerts/unsubscribe?token=…` (RFC 8058, un clic dans le client de messagerie).
 - Le filtre `Store.Muted` s'applique après la réservation : une personne qui a tout coupé ne débloque pas l'envoi pour les autres.
 
-## Webhooks (Slack, Telegram, Discord, Mattermost, e-mail, JSON signé)
+## Webhooks (Slack, Telegram, WhatsApp, Discord, Mattermost, e-mail, JSON signé)
 
 - Table `alert_webhooks` (migration 000050), **5 par projet** au plus. L'adresse est chiffrée (`auth.Sealer`, clé `iam.sts_key_encryption_key`) ; seul un indice (`hooks.slack.com/…/abcd`) est rendu.
 - **Routes** : `GET /projects/:id/alert-webhooks` (lecture du projet), `POST`, `POST /:webhookID/test`, `DELETE /:webhookID` (modification du projet).
@@ -51,13 +51,18 @@ Langue : celle enregistrée sur le compte du destinataire (`users.locale`, mise 
 - Les webhooks reçoivent toutes les alertes du projet (pas de préférence par catégorie), dans la langue choisie à la création.
 - **Discord** (migration 000107) : adresse `https://discord.com/api/webhooks/…` vérifiée à l'ajout ; corps `{"embeds": [{title, description, url, color}], "allowed_mentions": {"parse": []}}` (aucune mention possible, même `@everyone` dans un nom d'appareil).
 - **Mattermost** : webhook entrant `https://<serveur>/hooks/<id>` (serveur joignable depuis Internet) ; corps `{"text": "#### titre\ntexte\n[projet](lien)"}`, texte échappé (ni lien, ni mention, ni mise en forme venus d'un nom choisi par le client).
+- **WhatsApp** (ADR 0029 de Bisonet, lot 5) : le **compte WhatsApp Business du client** (API Cloud de Meta). Champs : `phone_number_id`, `access_token` (jeton d'utilisateur système conseillé : il n'expire pas), `to` (numéro avec indicatif, normalisé en `+…`), `template` (modèle approuvé), `language` (vide : langue de la console), `variables` (0 à 3).
+  - À l'ajout, `GET https://graph.facebook.com/v25.0/<phone_number_id>?fields=display_phone_number,verified_name` vérifie numéro et jeton ; libellé `WhatsApp · <nom vérifié> → …<4 derniers chiffres>`. Le jeton est chiffré à part (comme le secret du JSON) et jamais rendu.
+  - Envoi : `POST …/<phone_number_id>/messages`, `Authorization: Bearer`, message de modèle (`type: template`). Variables du corps : 1 = « titre : texte lien » ; 2 = titre, puis « texte lien » ; 3 = titre, texte, lien ; 0 = modèle sans variable (ex. `hello_world`). Retours à la ligne, tabulations et suites d'espaces remplacés par un espace (Meta les refuse), textes coupés.
+  - État : `ok`, ou `HTTP <code> (<code Meta>)`, par ex. `HTTP 404 (132001)` modèle inconnu dans cette langue, `HTTP 400 (132000)` nombre de variables différent du modèle, `HTTP 401 (190)` jeton expiré.
+  - Meta facture les conversations au client ; Bisorun n'envoie rien en son nom.
 
 ### Webhooks d'une organisation (alertes Bisonet)
 
 ADR 0029 de Bisonet, lot 4. Un webhook appartient à un projet **ou** à une organisation (contrainte `alert_webhooks_scope`, migration 000107).
 
 - **Routes** : `GET /organizations/:id/bisonet/alert-webhooks` (`bisonet.policy.get`, outil du Copilot `list_bisonet_alert_webhooks`), `POST`, `POST /telegram/chats`, `PUT /:webhookID/events`, `POST /:webhookID/test`, `DELETE /:webhookID` (`bisonet.policy.update`, par la personne seulement : hors Copilot).
-- Sortes : Slack, Telegram, Discord, Mattermost, JSON signé ; pas d'« email » (les propriétaires et éditeurs reçoivent déjà les e-mails). **5 par organisation**.
+- Sortes : Slack, Telegram, WhatsApp, Discord, Mattermost, JSON signé ; pas d'« email » (les propriétaires et éditeurs reçoivent déjà les e-mails). **5 par organisation**.
 - **Alertes au choix** (`events`) : `node_pending`, `node_enrolled`, `node_offline` (et le retour), `routes_pending`, `key_expiry`, `acl_updated`. Par défaut : toutes sauf `node_enrolled`. Liste vide : webhook en pause.
 - **Envoi** : dans `deliverBisonet`, juste après la réservation de l'e-mail (mêmes limites d'envoi), même si chaque personne a coupé la catégorie `bisonet`.
 - **JSON signé** d'organisation : `{type (bisonet.node_offline…), id, organization_id, organization, device_id, device, title, text, link, sent_at}`, mêmes en-têtes de signature ; `id` est le même pour tous les webhooks d'une alerte (dédoublonnage chez le destinataire).

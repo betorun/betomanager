@@ -3080,10 +3080,6 @@
   "en": "Email: address that will receive the alerts once confirmed"
  },
  {
-  "fr": "slack, telegram, discord, mattermost, email ou json",
-  "en": "slack, telegram, discord, mattermost, email or json"
- },
- {
   "fr": "Ajouter un webhook d'alertes (Slack, Telegram, Discord, Mattermost, e-mail confirmé ou JSON signé ; secret de signature montré une fois)",
   "en": "Add an alert webhook (Slack, Telegram, Discord, Mattermost, confirmed email or signed JSON; signing secret shown once)"
  },
@@ -4670,5 +4666,49 @@
  {
   "fr": "Envoyer le journal du réseau Bisonet vers un webhook JSON signé, un stockage S3, Splunk HEC, Datadog, Axiom ou Elasticsearch (secret de signature du webhook montré une fois)",
   "en": "Send the Bisonet network log to a signed JSON webhook, S3 storage, Splunk HEC, Datadog, Axiom or Elasticsearch (webhook signing secret shown once)"
+ },
+ {
+  "fr": "slack, telegram, whatsapp, discord, mattermost, email ou json",
+  "en": "slack, telegram, whatsapp, discord, mattermost, email or json"
+ },
+ {
+  "fr": "WhatsApp : identifiant du numéro de l'entreprise (Phone number ID chez Meta)",
+  "en": "WhatsApp: business phone number ID (Phone number ID at Meta)"
+ },
+ {
+  "fr": "WhatsApp : jeton d'accès (jeton d'utilisateur système conseillé), jamais renvoyé",
+  "en": "WhatsApp: access token (a system user token is advised), never returned"
+ },
+ {
+  "fr": "WhatsApp : langue du modèle (ex. fr, en_US) ; vide : celle de la console",
+  "en": "WhatsApp: template language (e.g. fr, en_US); empty: the console's language"
+ },
+ {
+  "fr": "WhatsApp : nom d'un modèle de message approuvé",
+  "en": "WhatsApp: name of an approved message template"
+ },
+ {
+  "fr": "WhatsApp : numéro qui reçoit les alertes, avec l'indicatif (ex. +237612345678)",
+  "en": "WhatsApp: number that receives the alerts, with its country code (e.g. +237612345678)"
+ },
+ {
+  "fr": "WhatsApp : variables du corps du modèle : 0 ; 1 (titre, texte et lien) ; 2 (titre, puis texte et lien) ; 3 (titre, texte, lien)",
+  "en": "WhatsApp: template body variables: 0; 1 (title, text and link); 2 (title, then text and link); 3 (title, text, link)"
+ },
+ {
+  "fr": "Envoi de fichiers entre appareils Bisonet : activé ou non (activé par défaut)",
+  "en": "Bisonet file sharing between devices: enabled or not (enabled by default)"
+ },
+ {
+  "fr": "Activer ou couper l'envoi de fichiers entre les appareils Bisonet de l'organisation",
+  "en": "Turn file sharing between the organization's Bisonet devices on or off"
+ },
+ {
+  "fr": "Envoi de fichiers entre appareils activé",
+  "en": "File sharing between devices enabled"
+ },
+ {
+  "fr": "Activer (true) ou couper (false) l'envoi de fichiers entre appareils",
+  "en": "Turn file sharing between devices on (true) or off (false)"
  }
 ]

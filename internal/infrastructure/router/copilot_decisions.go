@@ -344,6 +344,7 @@ var copilotDecisions = map[string]copilotDecision{
 	"PUT /organizations/:id/bisonet/services/:service/hosts/:node":    outOfCopilot(outBisonet),
 	"DELETE /organizations/:id/bisonet/services/:service/hosts/:node": outOfCopilot(outBisonet),
 	"PUT /organizations/:id/bisonet/network-flow-logs":                outOfCopilot(outBisonet),
+	"PUT /organizations/:id/bisonet/file-sharing":                     outOfCopilot(outBisonet),
 	"POST /organizations/:id/bisonet/alert-webhooks":                  outOfCopilot(outBisonet),
 	"POST /organizations/:id/bisonet/alert-webhooks/telegram/chats":   outOfCopilot(outBisonet),
 	"PUT /organizations/:id/bisonet/alert-webhooks/:webhookID/events": outOfCopilot(outBisonet),
