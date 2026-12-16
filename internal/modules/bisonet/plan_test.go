@@ -9,8 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
-	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet/bisonetv2"
 	betoerrors "github.com/thekrauss/beto-shared/pkg/errors"
+	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet"
+	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet/bisonetv2"
 )
 
 type fakePlanAdmin struct {
@@ -40,4 +41,44 @@ func TestGetNetworkPlan(t *testing.T) {
 
 	_, err = h.GetNetworkPlan(ctx(serviceAccountCtx(uuid.New())), &OrganizationPath{org})
 	require.True(t, betoerrors.Is(err, betoerrors.CodeForbidden), "%v", err)
+}
+
+type fakeSettingsAdmin struct {
+	fakeAdmin
+	saved *bisonetv2.TenantSettings
+}
+
+func (f *fakeSettingsAdmin) GetTenantSettings(ctx context.Context, in *bisonetv2.TenantRequest, _ ...grpc.CallOption) (*bisonetv2.TenantSettings, error) {
+	f.ctx = ctx
+	return &bisonetv2.TenantSettings{TenantId: in.GetTenantId(), RequireDeviceApproval: true, KeyTtlDays: 30}, f.err
+}
+
+func (f *fakeSettingsAdmin) UpdateTenantSettings(ctx context.Context, in *bisonetv2.TenantSettings, _ ...grpc.CallOption) (*bisonetv2.TenantSettings, error) {
+	f.ctx, f.saved = ctx, in
+	return in, f.err
+}
+
+// Réglages du réseau : lus par un membre, remplacés en entier par un
+// administrateur (rôle admin transmis au control) ; jamais par un compte de
+// service.
+func TestNetworkSettings(t *testing.T) {
+	adm := &fakeSettingsAdmin{}
+	h := &AdminController{Admin: adm, IAM: &fakeIAM{grant: true}}
+	org := uuid.NewString()
+
+	got, err := h.GetNetworkSettings(ctx(person(uuid.New())), &OrganizationPath{org})
+	require.NoError(t, err)
+	assert.Equal(t, &NetworkSettings{RequireDeviceApproval: true, KeyTTLDays: 30}, got)
+
+	out, err := h.UpdateNetworkSettings(ctx(person(uuid.New())), &NetworkSettingsInput{OrganizationPath{org}, false, 90})
+	require.NoError(t, err)
+	assert.Equal(t, &bisonetv2.TenantSettings{TenantId: org, RequireDeviceApproval: false, KeyTtlDays: 90}, adm.saved)
+	assert.Equal(t, int32(90), out.KeyTTLDays)
+	_, role, _ := bisonet.ActingUser(adm.ctx)
+	assert.Equal(t, bisonet.RoleAdmin, role)
+
+	adm.saved = nil
+	_, err = h.UpdateNetworkSettings(ctx(serviceAccountCtx(uuid.New())), &NetworkSettingsInput{OrganizationPath{org}, true, 0})
+	require.True(t, betoerrors.Is(err, betoerrors.CodeForbidden), "%v", err)
+	assert.Nil(t, adm.saved)
 }

@@ -4838,5 +4838,21 @@
  {
   "fr": "Offre Bisonet de l'organisation : appareils, relais et adresses publiques compris, conservation du journal, approbation des appareils",
   "en": "The organization's Bisonet plan: devices, relays and public addresses included, log retention, device approval"
+ },
+ {
+  "fr": "Durée de la clé d'un appareil, de 1 à 180 jours ; 0 : valeur par défaut de Bisonet (180 jours). S'applique aux prochaines inscriptions et reconnexions ; les appareils étiquetés restent sans échéance",
+  "en": "Device key lifetime, from 1 to 180 days; 0: Bisonet's default (180 days). Applies to the next enrollments and reconnections; tagged devices never expire"
+ },
+ {
+  "fr": "Durée de la clé d'un appareil, de 1 à 180 jours ; 0 : valeur par défaut de Bisonet",
+  "en": "Device key lifetime, from 1 to 180 days; 0: Bisonet's default"
+ },
+ {
+  "fr": "Réglages du réseau Bisonet : approbation des nouveaux appareils, durée des clés des appareils",
+  "en": "Bisonet network settings: approval of new devices, device key lifetime"
+ },
+ {
+  "fr": "Changer les réglages du réseau Bisonet (remplacés en entier) : approbation des nouveaux appareils, durée des clés de 1 à 180 jours",
+  "en": "Change the Bisonet network settings (replaced as a whole): approval of new devices, key lifetime from 1 to 180 days"
  }
 ]

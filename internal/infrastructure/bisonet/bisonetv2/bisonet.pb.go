@@ -4650,9 +4650,14 @@ type PeerInfo struct {
 	Os string `protobuf:"bytes,19,opt,name=os,proto3" json:"os,omitempty"`
 	// Le pair a donné des nouvelles au control récemment (90 s) ; changé par
 	// la tâche de présence, qui renvoie la carte (ADR 0032 § 4).
-	Online        bool `protobuf:"varint,20,opt,name=online,proto3" json:"online,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Online bool `protobuf:"varint,20,opt,name=online,proto3" json:"online,omitempty"`
+	// home_relay_latency_ms : latence du pair vers son relais de
+	// rattachement (ms, sa dernière mesure de moins de 15 min) ; 0 :
+	// inconnue. Sert à estimer un chemin par relais (choix automatique du
+	// nœud de sortie, ADR 0010, complément du 2026-12-16).
+	HomeRelayLatencyMs uint32 `protobuf:"varint,21,opt,name=home_relay_latency_ms,json=homeRelayLatencyMs,proto3" json:"home_relay_latency_ms,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *PeerInfo) Reset() {
@@ -4823,6 +4828,13 @@ func (x *PeerInfo) GetOnline() bool {
 		return x.Online
 	}
 	return false
+}
+
+func (x *PeerInfo) GetHomeRelayLatencyMs() uint32 {
+	if x != nil {
+		return x.HomeRelayLatencyMs
+	}
+	return 0
 }
 
 type RenewRequest struct {
@@ -8161,18 +8173,20 @@ func (x *DNSRoute) GetNameservers() []string {
 }
 
 type TenantPlan struct {
-	state                     protoimpl.MessageState `protogen:"open.v1"`
-	TenantId                  string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	PlanTier                  string                 `protobuf:"bytes,2,opt,name=plan_tier,json=planTier,proto3" json:"plan_tier,omitempty"`
-	MaxNodes                  int32                  `protobuf:"varint,3,opt,name=max_nodes,json=maxNodes,proto3" json:"max_nodes,omitempty"`
-	MaxRelays                 int32                  `protobuf:"varint,4,opt,name=max_relays,json=maxRelays,proto3" json:"max_relays,omitempty"`
-	AuditRetentionDays        int32                  `protobuf:"varint,5,opt,name=audit_retention_days,json=auditRetentionDays,proto3" json:"audit_retention_days,omitempty"`
-	RequireDeviceApproval     bool                   `protobuf:"varint,6,opt,name=require_device_approval,json=requireDeviceApproval,proto3" json:"require_device_approval,omitempty"`
-	PostureCheckEnabled       bool                   `protobuf:"varint,7,opt,name=posture_check_enabled,json=postureCheckEnabled,proto3" json:"posture_check_enabled,omitempty"`
-	CrossTenantSharingEnabled bool                   `protobuf:"varint,8,opt,name=cross_tenant_sharing_enabled,json=crossTenantSharingEnabled,proto3" json:"cross_tenant_sharing_enabled,omitempty"`
-	CryptoLockEnabled         bool                   `protobuf:"varint,9,opt,name=crypto_lock_enabled,json=cryptoLockEnabled,proto3" json:"crypto_lock_enabled,omitempty"`
-	MaxShares                 int32                  `protobuf:"varint,10,opt,name=max_shares,json=maxShares,proto3" json:"max_shares,omitempty"`
-	BandwidthQuotaBytes       int64                  `protobuf:"varint,11,opt,name=bandwidth_quota_bytes,json=bandwidthQuotaBytes,proto3" json:"bandwidth_quota_bytes,omitempty"`
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	TenantId           string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	PlanTier           string                 `protobuf:"bytes,2,opt,name=plan_tier,json=planTier,proto3" json:"plan_tier,omitempty"`
+	MaxNodes           int32                  `protobuf:"varint,3,opt,name=max_nodes,json=maxNodes,proto3" json:"max_nodes,omitempty"`
+	MaxRelays          int32                  `protobuf:"varint,4,opt,name=max_relays,json=maxRelays,proto3" json:"max_relays,omitempty"`
+	AuditRetentionDays int32                  `protobuf:"varint,5,opt,name=audit_retention_days,json=auditRetentionDays,proto3" json:"audit_retention_days,omitempty"`
+	// require_device_approval : lu ici ; changé par UpdateTenantSettings
+	// seulement (UpdateTenantPlan l'ignore depuis le 2026-12-16).
+	RequireDeviceApproval     bool  `protobuf:"varint,6,opt,name=require_device_approval,json=requireDeviceApproval,proto3" json:"require_device_approval,omitempty"`
+	PostureCheckEnabled       bool  `protobuf:"varint,7,opt,name=posture_check_enabled,json=postureCheckEnabled,proto3" json:"posture_check_enabled,omitempty"`
+	CrossTenantSharingEnabled bool  `protobuf:"varint,8,opt,name=cross_tenant_sharing_enabled,json=crossTenantSharingEnabled,proto3" json:"cross_tenant_sharing_enabled,omitempty"`
+	CryptoLockEnabled         bool  `protobuf:"varint,9,opt,name=crypto_lock_enabled,json=cryptoLockEnabled,proto3" json:"crypto_lock_enabled,omitempty"`
+	MaxShares                 int32 `protobuf:"varint,10,opt,name=max_shares,json=maxShares,proto3" json:"max_shares,omitempty"`
+	BandwidthQuotaBytes       int64 `protobuf:"varint,11,opt,name=bandwidth_quota_bytes,json=bandwidthQuotaBytes,proto3" json:"bandwidth_quota_bytes,omitempty"`
 	// Débit relayé par session (ADR 0013), en octets par seconde, et rafale
 	// en octets. 0 : la valeur par défaut du relais ; rafale 0 : deux
 	// secondes de débit.
@@ -8373,6 +8387,74 @@ func (x *TenantPlan) GetMaxServices() int32 {
 	return 0
 }
 
+// TenantSettings : réglages de l'organisation décidés par ses
+// administrateurs (ADR 0012, complément du 2026-12-16). Un message entier
+// à chaque UpdateTenantSettings ; d'autres réglages s'y ajouteront.
+type TenantSettings struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	TenantId string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	// require_device_approval : un nouvel appareil attend l'approbation
+	// d'un administrateur.
+	RequireDeviceApproval bool `protobuf:"varint,2,opt,name=require_device_approval,json=requireDeviceApproval,proto3" json:"require_device_approval,omitempty"`
+	// key_ttl_days : durée de la clé d'un appareil à l'inscription et à la
+	// reconnexion, de 1 à 180 jours ; 0 : valeur par défaut du control
+	// (180 jours). Les appareils étiquetés restent sans échéance.
+	KeyTtlDays    int32 `protobuf:"varint,3,opt,name=key_ttl_days,json=keyTtlDays,proto3" json:"key_ttl_days,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TenantSettings) Reset() {
+	*x = TenantSettings{}
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TenantSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TenantSettings) ProtoMessage() {}
+
+func (x *TenantSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TenantSettings.ProtoReflect.Descriptor instead.
+func (*TenantSettings) Descriptor() ([]byte, []int) {
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *TenantSettings) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *TenantSettings) GetRequireDeviceApproval() bool {
+	if x != nil {
+		return x.RequireDeviceApproval
+	}
+	return false
+}
+
+func (x *TenantSettings) GetKeyTtlDays() int32 {
+	if x != nil {
+		return x.KeyTtlDays
+	}
+	return 0
+}
+
 // FileLimits : plafonds bisodrop de l'offre (ADR 0033) ; 0 : défaut de
 // l'agent.
 type FileLimits struct {
@@ -8385,7 +8467,7 @@ type FileLimits struct {
 
 func (x *FileLimits) Reset() {
 	*x = FileLimits{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[90]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8397,7 +8479,7 @@ func (x *FileLimits) String() string {
 func (*FileLimits) ProtoMessage() {}
 
 func (x *FileLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[90]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8410,7 +8492,7 @@ func (x *FileLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileLimits.ProtoReflect.Descriptor instead.
 func (*FileLimits) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{90}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *FileLimits) GetMaxFileBytes() int64 {
@@ -8437,7 +8519,7 @@ type PublicNameRequest struct {
 
 func (x *PublicNameRequest) Reset() {
 	*x = PublicNameRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[91]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8449,7 +8531,7 @@ func (x *PublicNameRequest) String() string {
 func (*PublicNameRequest) ProtoMessage() {}
 
 func (x *PublicNameRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[91]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8462,7 +8544,7 @@ func (x *PublicNameRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicNameRequest.ProtoReflect.Descriptor instead.
 func (*PublicNameRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{91}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *PublicNameRequest) GetName() string {
@@ -8488,7 +8570,7 @@ type PublicNameTarget struct {
 
 func (x *PublicNameTarget) Reset() {
 	*x = PublicNameTarget{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[92]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8500,7 +8582,7 @@ func (x *PublicNameTarget) String() string {
 func (*PublicNameTarget) ProtoMessage() {}
 
 func (x *PublicNameTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[92]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8513,7 +8595,7 @@ func (x *PublicNameTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicNameTarget.ProtoReflect.Descriptor instead.
 func (*PublicNameTarget) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{92}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *PublicNameTarget) GetNodeId() string {
@@ -8562,7 +8644,7 @@ type AuditFilter struct {
 
 func (x *AuditFilter) Reset() {
 	*x = AuditFilter{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[93]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8574,7 +8656,7 @@ func (x *AuditFilter) String() string {
 func (*AuditFilter) ProtoMessage() {}
 
 func (x *AuditFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[93]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8587,7 +8669,7 @@ func (x *AuditFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditFilter.ProtoReflect.Descriptor instead.
 func (*AuditFilter) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{93}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *AuditFilter) GetTenantId() string {
@@ -8683,7 +8765,7 @@ type AuditEvent struct {
 
 func (x *AuditEvent) Reset() {
 	*x = AuditEvent{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[94]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8695,7 +8777,7 @@ func (x *AuditEvent) String() string {
 func (*AuditEvent) ProtoMessage() {}
 
 func (x *AuditEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[94]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8708,7 +8790,7 @@ func (x *AuditEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditEvent.ProtoReflect.Descriptor instead.
 func (*AuditEvent) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{94}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *AuditEvent) GetEventId() string {
@@ -8826,7 +8908,7 @@ type AuditLogPage struct {
 
 func (x *AuditLogPage) Reset() {
 	*x = AuditLogPage{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[95]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8838,7 +8920,7 @@ func (x *AuditLogPage) String() string {
 func (*AuditLogPage) ProtoMessage() {}
 
 func (x *AuditLogPage) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[95]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8851,7 +8933,7 @@ func (x *AuditLogPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditLogPage.ProtoReflect.Descriptor instead.
 func (*AuditLogPage) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{95}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *AuditLogPage) GetEvents() []*AuditEvent {
@@ -8889,7 +8971,7 @@ type OfflineAlertConfig struct {
 
 func (x *OfflineAlertConfig) Reset() {
 	*x = OfflineAlertConfig{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[96]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8901,7 +8983,7 @@ func (x *OfflineAlertConfig) String() string {
 func (*OfflineAlertConfig) ProtoMessage() {}
 
 func (x *OfflineAlertConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[96]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8914,7 +8996,7 @@ func (x *OfflineAlertConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OfflineAlertConfig.ProtoReflect.Descriptor instead.
 func (*OfflineAlertConfig) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{96}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *OfflineAlertConfig) GetTenantId() string {
@@ -8965,7 +9047,7 @@ type FlowLogsConfig struct {
 
 func (x *FlowLogsConfig) Reset() {
 	*x = FlowLogsConfig{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[97]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8977,7 +9059,7 @@ func (x *FlowLogsConfig) String() string {
 func (*FlowLogsConfig) ProtoMessage() {}
 
 func (x *FlowLogsConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[97]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8990,7 +9072,7 @@ func (x *FlowLogsConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowLogsConfig.ProtoReflect.Descriptor instead.
 func (*FlowLogsConfig) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{97}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *FlowLogsConfig) GetTenantId() string {
@@ -9034,7 +9116,7 @@ type FileSharingConfig struct {
 
 func (x *FileSharingConfig) Reset() {
 	*x = FileSharingConfig{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[98]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9046,7 +9128,7 @@ func (x *FileSharingConfig) String() string {
 func (*FileSharingConfig) ProtoMessage() {}
 
 func (x *FileSharingConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[98]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9059,7 +9141,7 @@ func (x *FileSharingConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileSharingConfig.ProtoReflect.Descriptor instead.
 func (*FileSharingConfig) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{98}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *FileSharingConfig) GetTenantId() string {
@@ -9103,7 +9185,7 @@ type AuditSinkConfig struct {
 
 func (x *AuditSinkConfig) Reset() {
 	*x = AuditSinkConfig{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[99]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9115,7 +9197,7 @@ func (x *AuditSinkConfig) String() string {
 func (*AuditSinkConfig) ProtoMessage() {}
 
 func (x *AuditSinkConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[99]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9128,7 +9210,7 @@ func (x *AuditSinkConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkConfig.ProtoReflect.Descriptor instead.
 func (*AuditSinkConfig) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{99}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *AuditSinkConfig) GetTenantId() string {
@@ -9177,7 +9259,7 @@ type QuarantineNodeRequest struct {
 
 func (x *QuarantineNodeRequest) Reset() {
 	*x = QuarantineNodeRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[100]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9189,7 +9271,7 @@ func (x *QuarantineNodeRequest) String() string {
 func (*QuarantineNodeRequest) ProtoMessage() {}
 
 func (x *QuarantineNodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[100]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9202,7 +9284,7 @@ func (x *QuarantineNodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuarantineNodeRequest.ProtoReflect.Descriptor instead.
 func (*QuarantineNodeRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{100}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *QuarantineNodeRequest) GetTenantId() string {
@@ -9247,7 +9329,7 @@ type RelayEndpoint struct {
 
 func (x *RelayEndpoint) Reset() {
 	*x = RelayEndpoint{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[101]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9259,7 +9341,7 @@ func (x *RelayEndpoint) String() string {
 func (*RelayEndpoint) ProtoMessage() {}
 
 func (x *RelayEndpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[101]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9272,7 +9354,7 @@ func (x *RelayEndpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayEndpoint.ProtoReflect.Descriptor instead.
 func (*RelayEndpoint) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{101}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *RelayEndpoint) GetRelayId() string {
@@ -9353,7 +9435,7 @@ type RelayNode struct {
 
 func (x *RelayNode) Reset() {
 	*x = RelayNode{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[102]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9365,7 +9447,7 @@ func (x *RelayNode) String() string {
 func (*RelayNode) ProtoMessage() {}
 
 func (x *RelayNode) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[102]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9378,7 +9460,7 @@ func (x *RelayNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayNode.ProtoReflect.Descriptor instead.
 func (*RelayNode) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{102}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *RelayNode) GetRelayId() string {
@@ -9495,7 +9577,7 @@ type RegisterRelayRequest struct {
 
 func (x *RegisterRelayRequest) Reset() {
 	*x = RegisterRelayRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[103]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9507,7 +9589,7 @@ func (x *RegisterRelayRequest) String() string {
 func (*RegisterRelayRequest) ProtoMessage() {}
 
 func (x *RegisterRelayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[103]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9520,7 +9602,7 @@ func (x *RegisterRelayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterRelayRequest.ProtoReflect.Descriptor instead.
 func (*RegisterRelayRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{103}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *RegisterRelayRequest) GetRegion() string {
@@ -9606,7 +9688,7 @@ type RelayHeartbeat struct {
 
 func (x *RelayHeartbeat) Reset() {
 	*x = RelayHeartbeat{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[104]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9618,7 +9700,7 @@ func (x *RelayHeartbeat) String() string {
 func (*RelayHeartbeat) ProtoMessage() {}
 
 func (x *RelayHeartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[104]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9631,7 +9713,7 @@ func (x *RelayHeartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayHeartbeat.ProtoReflect.Descriptor instead.
 func (*RelayHeartbeat) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{104}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *RelayHeartbeat) GetRelayId() string {
@@ -9721,7 +9803,7 @@ type PublicNode struct {
 
 func (x *PublicNode) Reset() {
 	*x = PublicNode{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[105]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9733,7 +9815,7 @@ func (x *PublicNode) String() string {
 func (*PublicNode) ProtoMessage() {}
 
 func (x *PublicNode) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[105]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9746,7 +9828,7 @@ func (x *PublicNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicNode.ProtoReflect.Descriptor instead.
 func (*PublicNode) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{105}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *PublicNode) GetTenantId() string {
@@ -9763,17 +9845,23 @@ func (x *PublicNode) GetNodeId() string {
 	return ""
 }
 
-// PublicChange : une adresse publique peut avoir changé (sans détail).
+// PublicChange : une adresse publique peut avoir changé. tenant_ids :
+// organisations concernées (256 au plus) ; vide : toutes (ouverture du
+// flux, notifications possiblement perdues, control plus ancien).
+// keepalive : maintien du flux seulement, rien n'a changé (ADR 0021,
+// complément du 2026-12-16).
 type PublicChange struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AtUnixMs      int64                  `protobuf:"varint,1,opt,name=at_unix_ms,json=atUnixMs,proto3" json:"at_unix_ms,omitempty"`
+	TenantIds     []string               `protobuf:"bytes,2,rep,name=tenant_ids,json=tenantIds,proto3" json:"tenant_ids,omitempty"`
+	Keepalive     bool                   `protobuf:"varint,3,opt,name=keepalive,proto3" json:"keepalive,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PublicChange) Reset() {
 	*x = PublicChange{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[106]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9785,7 +9873,7 @@ func (x *PublicChange) String() string {
 func (*PublicChange) ProtoMessage() {}
 
 func (x *PublicChange) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[106]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9798,7 +9886,7 @@ func (x *PublicChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicChange.ProtoReflect.Descriptor instead.
 func (*PublicChange) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{106}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *PublicChange) GetAtUnixMs() int64 {
@@ -9806,6 +9894,20 @@ func (x *PublicChange) GetAtUnixMs() int64 {
 		return x.AtUnixMs
 	}
 	return 0
+}
+
+func (x *PublicChange) GetTenantIds() []string {
+	if x != nil {
+		return x.TenantIds
+	}
+	return nil
+}
+
+func (x *PublicChange) GetKeepalive() bool {
+	if x != nil {
+		return x.Keepalive
+	}
+	return false
 }
 
 // PublicNodeList : appareils qui ont des connexions publiques ouvertes
@@ -9819,7 +9921,7 @@ type PublicNodeList struct {
 
 func (x *PublicNodeList) Reset() {
 	*x = PublicNodeList{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[107]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9831,7 +9933,7 @@ func (x *PublicNodeList) String() string {
 func (*PublicNodeList) ProtoMessage() {}
 
 func (x *PublicNodeList) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[107]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9844,7 +9946,7 @@ func (x *PublicNodeList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicNodeList.ProtoReflect.Descriptor instead.
 func (*PublicNodeList) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{107}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *PublicNodeList) GetNodes() []*PublicNode {
@@ -9864,7 +9966,7 @@ type PublicCutList struct {
 
 func (x *PublicCutList) Reset() {
 	*x = PublicCutList{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[108]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9876,7 +9978,7 @@ func (x *PublicCutList) String() string {
 func (*PublicCutList) ProtoMessage() {}
 
 func (x *PublicCutList) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[108]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9889,7 +9991,7 @@ func (x *PublicCutList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicCutList.ProtoReflect.Descriptor instead.
 func (*PublicCutList) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{108}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *PublicCutList) GetNodeIds() []string {
@@ -9911,7 +10013,7 @@ type PublicUsage struct {
 
 func (x *PublicUsage) Reset() {
 	*x = PublicUsage{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[109]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9923,7 +10025,7 @@ func (x *PublicUsage) String() string {
 func (*PublicUsage) ProtoMessage() {}
 
 func (x *PublicUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[109]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9936,7 +10038,7 @@ func (x *PublicUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicUsage.ProtoReflect.Descriptor instead.
 func (*PublicUsage) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{109}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *PublicUsage) GetTenantId() string {
@@ -9994,7 +10096,7 @@ type RelayDirective struct {
 
 func (x *RelayDirective) Reset() {
 	*x = RelayDirective{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[110]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10006,7 +10108,7 @@ func (x *RelayDirective) String() string {
 func (*RelayDirective) ProtoMessage() {}
 
 func (x *RelayDirective) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[110]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10019,7 +10121,7 @@ func (x *RelayDirective) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayDirective.ProtoReflect.Descriptor instead.
 func (*RelayDirective) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{110}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *RelayDirective) GetTargetState() RelayHealthState {
@@ -10091,7 +10193,7 @@ type RevokedNodeCertificate struct {
 
 func (x *RevokedNodeCertificate) Reset() {
 	*x = RevokedNodeCertificate{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[111]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10103,7 +10205,7 @@ func (x *RevokedNodeCertificate) String() string {
 func (*RevokedNodeCertificate) ProtoMessage() {}
 
 func (x *RevokedNodeCertificate) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[111]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10116,7 +10218,7 @@ func (x *RevokedNodeCertificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokedNodeCertificate.ProtoReflect.Descriptor instead.
 func (*RevokedNodeCertificate) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{111}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *RevokedNodeCertificate) GetSerial() string {
@@ -10153,7 +10255,7 @@ type RelayTenantLimit struct {
 
 func (x *RelayTenantLimit) Reset() {
 	*x = RelayTenantLimit{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[112]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10165,7 +10267,7 @@ func (x *RelayTenantLimit) String() string {
 func (*RelayTenantLimit) ProtoMessage() {}
 
 func (x *RelayTenantLimit) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[112]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10178,7 +10280,7 @@ func (x *RelayTenantLimit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayTenantLimit.ProtoReflect.Descriptor instead.
 func (*RelayTenantLimit) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{112}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *RelayTenantLimit) GetBytesPerSecond() int64 {
@@ -10215,7 +10317,7 @@ type ListRelaysRequest struct {
 
 func (x *ListRelaysRequest) Reset() {
 	*x = ListRelaysRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[113]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10227,7 +10329,7 @@ func (x *ListRelaysRequest) String() string {
 func (*ListRelaysRequest) ProtoMessage() {}
 
 func (x *ListRelaysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[113]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10240,7 +10342,7 @@ func (x *ListRelaysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRelaysRequest.ProtoReflect.Descriptor instead.
 func (*ListRelaysRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{113}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *ListRelaysRequest) GetRegionFilter() string {
@@ -10288,7 +10390,7 @@ type ListRelaysResponse struct {
 
 func (x *ListRelaysResponse) Reset() {
 	*x = ListRelaysResponse{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[114]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10300,7 +10402,7 @@ func (x *ListRelaysResponse) String() string {
 func (*ListRelaysResponse) ProtoMessage() {}
 
 func (x *ListRelaysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[114]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10313,7 +10415,7 @@ func (x *ListRelaysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRelaysResponse.ProtoReflect.Descriptor instead.
 func (*ListRelaysResponse) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{114}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *ListRelaysResponse) GetRelays() []*RelayNode {
@@ -10340,7 +10442,7 @@ type RelayMapRequest struct {
 
 func (x *RelayMapRequest) Reset() {
 	*x = RelayMapRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[115]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10352,7 +10454,7 @@ func (x *RelayMapRequest) String() string {
 func (*RelayMapRequest) ProtoMessage() {}
 
 func (x *RelayMapRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[115]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10365,7 +10467,7 @@ func (x *RelayMapRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayMapRequest.ProtoReflect.Descriptor instead.
 func (*RelayMapRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{115}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *RelayMapRequest) GetNodeId() string {
@@ -10394,7 +10496,7 @@ type RelayMap struct {
 
 func (x *RelayMap) Reset() {
 	*x = RelayMap{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[116]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10406,7 +10508,7 @@ func (x *RelayMap) String() string {
 func (*RelayMap) ProtoMessage() {}
 
 func (x *RelayMap) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[116]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10419,7 +10521,7 @@ func (x *RelayMap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayMap.ProtoReflect.Descriptor instead.
 func (*RelayMap) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{116}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *RelayMap) GetVersion() uint64 {
@@ -10461,7 +10563,7 @@ type DrainRelayRequest struct {
 
 func (x *DrainRelayRequest) Reset() {
 	*x = DrainRelayRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[117]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10473,7 +10575,7 @@ func (x *DrainRelayRequest) String() string {
 func (*DrainRelayRequest) ProtoMessage() {}
 
 func (x *DrainRelayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[117]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10486,7 +10588,7 @@ func (x *DrainRelayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DrainRelayRequest.ProtoReflect.Descriptor instead.
 func (*DrainRelayRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{117}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *DrainRelayRequest) GetRelayId() string {
@@ -10519,7 +10621,7 @@ type RelayMetricsRequest struct {
 
 func (x *RelayMetricsRequest) Reset() {
 	*x = RelayMetricsRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[118]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10531,7 +10633,7 @@ func (x *RelayMetricsRequest) String() string {
 func (*RelayMetricsRequest) ProtoMessage() {}
 
 func (x *RelayMetricsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[118]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10544,7 +10646,7 @@ func (x *RelayMetricsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayMetricsRequest.ProtoReflect.Descriptor instead.
 func (*RelayMetricsRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{118}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *RelayMetricsRequest) GetRelayId() string {
@@ -10567,7 +10669,7 @@ type RelayMetrics struct {
 
 func (x *RelayMetrics) Reset() {
 	*x = RelayMetrics{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[119]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10579,7 +10681,7 @@ func (x *RelayMetrics) String() string {
 func (*RelayMetrics) ProtoMessage() {}
 
 func (x *RelayMetrics) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[119]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10592,7 +10694,7 @@ func (x *RelayMetrics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayMetrics.ProtoReflect.Descriptor instead.
 func (*RelayMetrics) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{119}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *RelayMetrics) GetRelayId() string {
@@ -10650,7 +10752,7 @@ type DevicePostureReport struct {
 
 func (x *DevicePostureReport) Reset() {
 	*x = DevicePostureReport{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[120]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10662,7 +10764,7 @@ func (x *DevicePostureReport) String() string {
 func (*DevicePostureReport) ProtoMessage() {}
 
 func (x *DevicePostureReport) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[120]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10675,7 +10777,7 @@ func (x *DevicePostureReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePostureReport.ProtoReflect.Descriptor instead.
 func (*DevicePostureReport) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{120}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *DevicePostureReport) GetTenantId() string {
@@ -10775,7 +10877,7 @@ type DevicePosture struct {
 
 func (x *DevicePosture) Reset() {
 	*x = DevicePosture{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[121]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10787,7 +10889,7 @@ func (x *DevicePosture) String() string {
 func (*DevicePosture) ProtoMessage() {}
 
 func (x *DevicePosture) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[121]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10800,7 +10902,7 @@ func (x *DevicePosture) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePosture.ProtoReflect.Descriptor instead.
 func (*DevicePosture) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{121}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *DevicePosture) GetTenantId() string {
@@ -10848,7 +10950,7 @@ type PostureEvaluationRequest struct {
 
 func (x *PostureEvaluationRequest) Reset() {
 	*x = PostureEvaluationRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[122]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10860,7 +10962,7 @@ func (x *PostureEvaluationRequest) String() string {
 func (*PostureEvaluationRequest) ProtoMessage() {}
 
 func (x *PostureEvaluationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[122]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10873,7 +10975,7 @@ func (x *PostureEvaluationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostureEvaluationRequest.ProtoReflect.Descriptor instead.
 func (*PostureEvaluationRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{122}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *PostureEvaluationRequest) GetTenantId() string {
@@ -10905,7 +11007,7 @@ type PostureEvaluation struct {
 
 func (x *PostureEvaluation) Reset() {
 	*x = PostureEvaluation{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[123]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10917,7 +11019,7 @@ func (x *PostureEvaluation) String() string {
 func (*PostureEvaluation) ProtoMessage() {}
 
 func (x *PostureEvaluation) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[123]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10930,7 +11032,7 @@ func (x *PostureEvaluation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostureEvaluation.ProtoReflect.Descriptor instead.
 func (*PostureEvaluation) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{123}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *PostureEvaluation) GetTenantId() string {
@@ -10999,7 +11101,7 @@ type PosturePolicy struct {
 
 func (x *PosturePolicy) Reset() {
 	*x = PosturePolicy{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[124]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11011,7 +11113,7 @@ func (x *PosturePolicy) String() string {
 func (*PosturePolicy) ProtoMessage() {}
 
 func (x *PosturePolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[124]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11024,7 +11126,7 @@ func (x *PosturePolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PosturePolicy.ProtoReflect.Descriptor instead.
 func (*PosturePolicy) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{124}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *PosturePolicy) GetTenantId() string {
@@ -11109,7 +11211,7 @@ type NetworkShare struct {
 
 func (x *NetworkShare) Reset() {
 	*x = NetworkShare{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[125]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11121,7 +11223,7 @@ func (x *NetworkShare) String() string {
 func (*NetworkShare) ProtoMessage() {}
 
 func (x *NetworkShare) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[125]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11134,7 +11236,7 @@ func (x *NetworkShare) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetworkShare.ProtoReflect.Descriptor instead.
 func (*NetworkShare) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{125}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *NetworkShare) GetShareId() string {
@@ -11230,7 +11332,7 @@ type CreateNetworkShareRequest struct {
 
 func (x *CreateNetworkShareRequest) Reset() {
 	*x = CreateNetworkShareRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[126]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11242,7 +11344,7 @@ func (x *CreateNetworkShareRequest) String() string {
 func (*CreateNetworkShareRequest) ProtoMessage() {}
 
 func (x *CreateNetworkShareRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[126]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11255,7 +11357,7 @@ func (x *CreateNetworkShareRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateNetworkShareRequest.ProtoReflect.Descriptor instead.
 func (*CreateNetworkShareRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{126}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *CreateNetworkShareRequest) GetSourceTenantId() string {
@@ -11325,7 +11427,7 @@ type ShareDecisionRequest struct {
 
 func (x *ShareDecisionRequest) Reset() {
 	*x = ShareDecisionRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[127]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11337,7 +11439,7 @@ func (x *ShareDecisionRequest) String() string {
 func (*ShareDecisionRequest) ProtoMessage() {}
 
 func (x *ShareDecisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[127]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11350,7 +11452,7 @@ func (x *ShareDecisionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShareDecisionRequest.ProtoReflect.Descriptor instead.
 func (*ShareDecisionRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{127}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *ShareDecisionRequest) GetShareId() string {
@@ -11387,7 +11489,7 @@ type ListNetworkSharesRequest struct {
 
 func (x *ListNetworkSharesRequest) Reset() {
 	*x = ListNetworkSharesRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[128]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11399,7 +11501,7 @@ func (x *ListNetworkSharesRequest) String() string {
 func (*ListNetworkSharesRequest) ProtoMessage() {}
 
 func (x *ListNetworkSharesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[128]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11412,7 +11514,7 @@ func (x *ListNetworkSharesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNetworkSharesRequest.ProtoReflect.Descriptor instead.
 func (*ListNetworkSharesRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{128}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *ListNetworkSharesRequest) GetTenantId() string {
@@ -11460,7 +11562,7 @@ type ListNetworkSharesResponse struct {
 
 func (x *ListNetworkSharesResponse) Reset() {
 	*x = ListNetworkSharesResponse{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[129]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11472,7 +11574,7 @@ func (x *ListNetworkSharesResponse) String() string {
 func (*ListNetworkSharesResponse) ProtoMessage() {}
 
 func (x *ListNetworkSharesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[129]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11485,7 +11587,7 @@ func (x *ListNetworkSharesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNetworkSharesResponse.ProtoReflect.Descriptor instead.
 func (*ListNetworkSharesResponse) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{129}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *ListNetworkSharesResponse) GetShares() []*NetworkShare {
@@ -11514,7 +11616,7 @@ type UpdateSharePolicyRequest struct {
 
 func (x *UpdateSharePolicyRequest) Reset() {
 	*x = UpdateSharePolicyRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[130]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11526,7 +11628,7 @@ func (x *UpdateSharePolicyRequest) String() string {
 func (*UpdateSharePolicyRequest) ProtoMessage() {}
 
 func (x *UpdateSharePolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[130]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11539,7 +11641,7 @@ func (x *UpdateSharePolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSharePolicyRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSharePolicyRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{130}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *UpdateSharePolicyRequest) GetShareId() string {
@@ -11591,7 +11693,7 @@ type AccessDecisionRequest struct {
 
 func (x *AccessDecisionRequest) Reset() {
 	*x = AccessDecisionRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[131]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11603,7 +11705,7 @@ func (x *AccessDecisionRequest) String() string {
 func (*AccessDecisionRequest) ProtoMessage() {}
 
 func (x *AccessDecisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[131]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11616,7 +11718,7 @@ func (x *AccessDecisionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessDecisionRequest.ProtoReflect.Descriptor instead.
 func (*AccessDecisionRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{131}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *AccessDecisionRequest) GetTenantId() string {
@@ -11681,7 +11783,7 @@ type AccessDecision struct {
 
 func (x *AccessDecision) Reset() {
 	*x = AccessDecision{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[132]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11693,7 +11795,7 @@ func (x *AccessDecision) String() string {
 func (*AccessDecision) ProtoMessage() {}
 
 func (x *AccessDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[132]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11706,7 +11808,7 @@ func (x *AccessDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessDecision.ProtoReflect.Descriptor instead.
 func (*AccessDecision) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{132}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *AccessDecision) GetDecisionId() string {
@@ -11759,7 +11861,7 @@ type PolicyValidationResult struct {
 
 func (x *PolicyValidationResult) Reset() {
 	*x = PolicyValidationResult{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[133]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11771,7 +11873,7 @@ func (x *PolicyValidationResult) String() string {
 func (*PolicyValidationResult) ProtoMessage() {}
 
 func (x *PolicyValidationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[133]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11784,7 +11886,7 @@ func (x *PolicyValidationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyValidationResult.ProtoReflect.Descriptor instead.
 func (*PolicyValidationResult) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{133}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *PolicyValidationResult) GetValid() bool {
@@ -11834,7 +11936,7 @@ type PolicyIssue struct {
 
 func (x *PolicyIssue) Reset() {
 	*x = PolicyIssue{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[134]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11846,7 +11948,7 @@ func (x *PolicyIssue) String() string {
 func (*PolicyIssue) ProtoMessage() {}
 
 func (x *PolicyIssue) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[134]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11859,7 +11961,7 @@ func (x *PolicyIssue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyIssue.ProtoReflect.Descriptor instead.
 func (*PolicyIssue) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{134}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *PolicyIssue) GetSeverity() string {
@@ -11914,7 +12016,7 @@ type PolicyCompileRequest struct {
 
 func (x *PolicyCompileRequest) Reset() {
 	*x = PolicyCompileRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[135]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11926,7 +12028,7 @@ func (x *PolicyCompileRequest) String() string {
 func (*PolicyCompileRequest) ProtoMessage() {}
 
 func (x *PolicyCompileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[135]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11939,7 +12041,7 @@ func (x *PolicyCompileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyCompileRequest.ProtoReflect.Descriptor instead.
 func (*PolicyCompileRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{135}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *PolicyCompileRequest) GetTenantId() string {
@@ -11969,7 +12071,7 @@ type SignedPolicyBundle struct {
 
 func (x *SignedPolicyBundle) Reset() {
 	*x = SignedPolicyBundle{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[136]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11981,7 +12083,7 @@ func (x *SignedPolicyBundle) String() string {
 func (*SignedPolicyBundle) ProtoMessage() {}
 
 func (x *SignedPolicyBundle) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[136]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11994,7 +12096,7 @@ func (x *SignedPolicyBundle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignedPolicyBundle.ProtoReflect.Descriptor instead.
 func (*SignedPolicyBundle) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{136}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *SignedPolicyBundle) GetTenantId() string {
@@ -12043,7 +12145,7 @@ type PolicySimulationRequest struct {
 
 func (x *PolicySimulationRequest) Reset() {
 	*x = PolicySimulationRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[137]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12055,7 +12157,7 @@ func (x *PolicySimulationRequest) String() string {
 func (*PolicySimulationRequest) ProtoMessage() {}
 
 func (x *PolicySimulationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[137]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12068,7 +12170,7 @@ func (x *PolicySimulationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicySimulationRequest.ProtoReflect.Descriptor instead.
 func (*PolicySimulationRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{137}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *PolicySimulationRequest) GetTenantId() string {
@@ -12101,7 +12203,7 @@ type PolicySimulationResult struct {
 
 func (x *PolicySimulationResult) Reset() {
 	*x = PolicySimulationResult{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[138]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12113,7 +12215,7 @@ func (x *PolicySimulationResult) String() string {
 func (*PolicySimulationResult) ProtoMessage() {}
 
 func (x *PolicySimulationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[138]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12126,7 +12228,7 @@ func (x *PolicySimulationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicySimulationResult.ProtoReflect.Descriptor instead.
 func (*PolicySimulationResult) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{138}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *PolicySimulationResult) GetResults() []*AccessDecision {
@@ -12150,7 +12252,7 @@ type PolicyRollbackRequest struct {
 
 func (x *PolicyRollbackRequest) Reset() {
 	*x = PolicyRollbackRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[139]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12162,7 +12264,7 @@ func (x *PolicyRollbackRequest) String() string {
 func (*PolicyRollbackRequest) ProtoMessage() {}
 
 func (x *PolicyRollbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[139]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12175,7 +12277,7 @@ func (x *PolicyRollbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyRollbackRequest.ProtoReflect.Descriptor instead.
 func (*PolicyRollbackRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{139}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *PolicyRollbackRequest) GetTenantId() string {
@@ -12219,7 +12321,7 @@ type ListPolicyVersionsRequest struct {
 
 func (x *ListPolicyVersionsRequest) Reset() {
 	*x = ListPolicyVersionsRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[140]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12231,7 +12333,7 @@ func (x *ListPolicyVersionsRequest) String() string {
 func (*ListPolicyVersionsRequest) ProtoMessage() {}
 
 func (x *ListPolicyVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[140]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12244,7 +12346,7 @@ func (x *ListPolicyVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPolicyVersionsRequest.ProtoReflect.Descriptor instead.
 func (*ListPolicyVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{140}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *ListPolicyVersionsRequest) GetTenantId() string {
@@ -12278,7 +12380,7 @@ type ListPolicyVersionsResponse struct {
 
 func (x *ListPolicyVersionsResponse) Reset() {
 	*x = ListPolicyVersionsResponse{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[141]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12290,7 +12392,7 @@ func (x *ListPolicyVersionsResponse) String() string {
 func (*ListPolicyVersionsResponse) ProtoMessage() {}
 
 func (x *ListPolicyVersionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[141]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12303,7 +12405,7 @@ func (x *ListPolicyVersionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPolicyVersionsResponse.ProtoReflect.Descriptor instead.
 func (*ListPolicyVersionsResponse) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{141}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *ListPolicyVersionsResponse) GetVersions() []*PolicyVersionSummary {
@@ -12339,7 +12441,7 @@ type PolicyVersionSummary struct {
 
 func (x *PolicyVersionSummary) Reset() {
 	*x = PolicyVersionSummary{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[142]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12351,7 +12453,7 @@ func (x *PolicyVersionSummary) String() string {
 func (*PolicyVersionSummary) ProtoMessage() {}
 
 func (x *PolicyVersionSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[142]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12364,7 +12466,7 @@ func (x *PolicyVersionSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyVersionSummary.ProtoReflect.Descriptor instead.
 func (*PolicyVersionSummary) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{142}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *PolicyVersionSummary) GetVersion() uint64 {
@@ -12433,7 +12535,7 @@ type GetPolicyVersionRequest struct {
 
 func (x *GetPolicyVersionRequest) Reset() {
 	*x = GetPolicyVersionRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[143]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12445,7 +12547,7 @@ func (x *GetPolicyVersionRequest) String() string {
 func (*GetPolicyVersionRequest) ProtoMessage() {}
 
 func (x *GetPolicyVersionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[143]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12458,7 +12560,7 @@ func (x *GetPolicyVersionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPolicyVersionRequest.ProtoReflect.Descriptor instead.
 func (*GetPolicyVersionRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{143}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *GetPolicyVersionRequest) GetTenantId() string {
@@ -12488,7 +12590,7 @@ type PreviewAccessRequest struct {
 
 func (x *PreviewAccessRequest) Reset() {
 	*x = PreviewAccessRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[144]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12500,7 +12602,7 @@ func (x *PreviewAccessRequest) String() string {
 func (*PreviewAccessRequest) ProtoMessage() {}
 
 func (x *PreviewAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[144]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12513,7 +12615,7 @@ func (x *PreviewAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewAccessRequest.ProtoReflect.Descriptor instead.
 func (*PreviewAccessRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{144}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *PreviewAccessRequest) GetTenantId() string {
@@ -12551,7 +12653,7 @@ type PreviewAccessResponse struct {
 
 func (x *PreviewAccessResponse) Reset() {
 	*x = PreviewAccessResponse{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[145]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12563,7 +12665,7 @@ func (x *PreviewAccessResponse) String() string {
 func (*PreviewAccessResponse) ProtoMessage() {}
 
 func (x *PreviewAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[145]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12576,7 +12678,7 @@ func (x *PreviewAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewAccessResponse.ProtoReflect.Descriptor instead.
 func (*PreviewAccessResponse) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{145}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *PreviewAccessResponse) GetSubject() string {
@@ -12625,7 +12727,7 @@ type PreviewEntry struct {
 
 func (x *PreviewEntry) Reset() {
 	*x = PreviewEntry{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[146]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12637,7 +12739,7 @@ func (x *PreviewEntry) String() string {
 func (*PreviewEntry) ProtoMessage() {}
 
 func (x *PreviewEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[146]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12650,7 +12752,7 @@ func (x *PreviewEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewEntry.ProtoReflect.Descriptor instead.
 func (*PreviewEntry) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{146}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *PreviewEntry) GetRuleId() string {
@@ -12713,7 +12815,7 @@ type PreviewDevice struct {
 
 func (x *PreviewDevice) Reset() {
 	*x = PreviewDevice{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[147]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12725,7 +12827,7 @@ func (x *PreviewDevice) String() string {
 func (*PreviewDevice) ProtoMessage() {}
 
 func (x *PreviewDevice) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[147]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12738,7 +12840,7 @@ func (x *PreviewDevice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewDevice.ProtoReflect.Descriptor instead.
 func (*PreviewDevice) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{147}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *PreviewDevice) GetNodeId() string {
@@ -12774,7 +12876,7 @@ type IssueCertificateRequest struct {
 
 func (x *IssueCertificateRequest) Reset() {
 	*x = IssueCertificateRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[148]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12786,7 +12888,7 @@ func (x *IssueCertificateRequest) String() string {
 func (*IssueCertificateRequest) ProtoMessage() {}
 
 func (x *IssueCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[148]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12799,7 +12901,7 @@ func (x *IssueCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCertificateRequest.ProtoReflect.Descriptor instead.
 func (*IssueCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{148}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *IssueCertificateRequest) GetTenantId() string {
@@ -12845,7 +12947,7 @@ type RenewCertificateRequest struct {
 
 func (x *RenewCertificateRequest) Reset() {
 	*x = RenewCertificateRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[149]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12857,7 +12959,7 @@ func (x *RenewCertificateRequest) String() string {
 func (*RenewCertificateRequest) ProtoMessage() {}
 
 func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[149]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12870,7 +12972,7 @@ func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateRequest.ProtoReflect.Descriptor instead.
 func (*RenewCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{149}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *RenewCertificateRequest) GetTenantId() string {
@@ -12919,7 +13021,7 @@ type IssueServerCertificateRequest struct {
 
 func (x *IssueServerCertificateRequest) Reset() {
 	*x = IssueServerCertificateRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[150]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12931,7 +13033,7 @@ func (x *IssueServerCertificateRequest) String() string {
 func (*IssueServerCertificateRequest) ProtoMessage() {}
 
 func (x *IssueServerCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[150]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12944,7 +13046,7 @@ func (x *IssueServerCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueServerCertificateRequest.ProtoReflect.Descriptor instead.
 func (*IssueServerCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{150}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *IssueServerCertificateRequest) GetCertificateRequest() []byte {
@@ -12966,7 +13068,7 @@ type RenewServiceCertificateRequest struct {
 
 func (x *RenewServiceCertificateRequest) Reset() {
 	*x = RenewServiceCertificateRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[151]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12978,7 +13080,7 @@ func (x *RenewServiceCertificateRequest) String() string {
 func (*RenewServiceCertificateRequest) ProtoMessage() {}
 
 func (x *RenewServiceCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[151]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12991,7 +13093,7 @@ func (x *RenewServiceCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewServiceCertificateRequest.ProtoReflect.Descriptor instead.
 func (*RenewServiceCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{151}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *RenewServiceCertificateRequest) GetCertificateRequest() []byte {
@@ -13015,7 +13117,7 @@ type CertificateResponse struct {
 
 func (x *CertificateResponse) Reset() {
 	*x = CertificateResponse{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[152]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13027,7 +13129,7 @@ func (x *CertificateResponse) String() string {
 func (*CertificateResponse) ProtoMessage() {}
 
 func (x *CertificateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[152]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13040,7 +13142,7 @@ func (x *CertificateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertificateResponse.ProtoReflect.Descriptor instead.
 func (*CertificateResponse) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{152}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *CertificateResponse) GetCertificateId() string {
@@ -13097,7 +13199,7 @@ type RevokeIdentityRequest struct {
 
 func (x *RevokeIdentityRequest) Reset() {
 	*x = RevokeIdentityRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[153]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13109,7 +13211,7 @@ func (x *RevokeIdentityRequest) String() string {
 func (*RevokeIdentityRequest) ProtoMessage() {}
 
 func (x *RevokeIdentityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[153]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13122,7 +13224,7 @@ func (x *RevokeIdentityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeIdentityRequest.ProtoReflect.Descriptor instead.
 func (*RevokeIdentityRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{153}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *RevokeIdentityRequest) GetTenantId() string {
@@ -13164,7 +13266,7 @@ type RevocationStatus struct {
 
 func (x *RevocationStatus) Reset() {
 	*x = RevocationStatus{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[154]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13176,7 +13278,7 @@ func (x *RevocationStatus) String() string {
 func (*RevocationStatus) ProtoMessage() {}
 
 func (x *RevocationStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[154]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13189,7 +13291,7 @@ func (x *RevocationStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevocationStatus.ProtoReflect.Descriptor instead.
 func (*RevocationStatus) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{154}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *RevocationStatus) GetRevoked() bool {
@@ -13225,7 +13327,7 @@ type SignObjectRequest struct {
 
 func (x *SignObjectRequest) Reset() {
 	*x = SignObjectRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[155]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13237,7 +13339,7 @@ func (x *SignObjectRequest) String() string {
 func (*SignObjectRequest) ProtoMessage() {}
 
 func (x *SignObjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[155]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13250,7 +13352,7 @@ func (x *SignObjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignObjectRequest.ProtoReflect.Descriptor instead.
 func (*SignObjectRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{155}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *SignObjectRequest) GetTenantId() string {
@@ -13292,7 +13394,7 @@ type SignedObject struct {
 
 func (x *SignedObject) Reset() {
 	*x = SignedObject{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[156]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13304,7 +13406,7 @@ func (x *SignedObject) String() string {
 func (*SignedObject) ProtoMessage() {}
 
 func (x *SignedObject) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[156]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13317,7 +13419,7 @@ func (x *SignedObject) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignedObject.ProtoReflect.Descriptor instead.
 func (*SignedObject) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{156}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *SignedObject) GetPayload() []byte {
@@ -13352,7 +13454,7 @@ type VerifyObjectRequest struct {
 
 func (x *VerifyObjectRequest) Reset() {
 	*x = VerifyObjectRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[157]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13364,7 +13466,7 @@ func (x *VerifyObjectRequest) String() string {
 func (*VerifyObjectRequest) ProtoMessage() {}
 
 func (x *VerifyObjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[157]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13377,7 +13479,7 @@ func (x *VerifyObjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyObjectRequest.ProtoReflect.Descriptor instead.
 func (*VerifyObjectRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{157}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *VerifyObjectRequest) GetPayload() []byte {
@@ -13411,7 +13513,7 @@ type SignatureVerification struct {
 
 func (x *SignatureVerification) Reset() {
 	*x = SignatureVerification{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[158]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13423,7 +13525,7 @@ func (x *SignatureVerification) String() string {
 func (*SignatureVerification) ProtoMessage() {}
 
 func (x *SignatureVerification) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[158]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13436,7 +13538,7 @@ func (x *SignatureVerification) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignatureVerification.ProtoReflect.Descriptor instead.
 func (*SignatureVerification) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{158}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *SignatureVerification) GetValid() bool {
@@ -13465,7 +13567,7 @@ type CryptoLockRequest struct {
 
 func (x *CryptoLockRequest) Reset() {
 	*x = CryptoLockRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[159]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13477,7 +13579,7 @@ func (x *CryptoLockRequest) String() string {
 func (*CryptoLockRequest) ProtoMessage() {}
 
 func (x *CryptoLockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[159]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13490,7 +13592,7 @@ func (x *CryptoLockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CryptoLockRequest.ProtoReflect.Descriptor instead.
 func (*CryptoLockRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{159}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *CryptoLockRequest) GetTenantId() string {
@@ -13537,7 +13639,7 @@ type CryptoLockStatus struct {
 
 func (x *CryptoLockStatus) Reset() {
 	*x = CryptoLockStatus{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[160]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13549,7 +13651,7 @@ func (x *CryptoLockStatus) String() string {
 func (*CryptoLockStatus) ProtoMessage() {}
 
 func (x *CryptoLockStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[160]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13562,7 +13664,7 @@ func (x *CryptoLockStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CryptoLockStatus.ProtoReflect.Descriptor instead.
 func (*CryptoLockStatus) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{160}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *CryptoLockStatus) GetLockId() string {
@@ -13633,7 +13735,7 @@ type AllocateIPRequest struct {
 
 func (x *AllocateIPRequest) Reset() {
 	*x = AllocateIPRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[161]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13645,7 +13747,7 @@ func (x *AllocateIPRequest) String() string {
 func (*AllocateIPRequest) ProtoMessage() {}
 
 func (x *AllocateIPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[161]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13658,7 +13760,7 @@ func (x *AllocateIPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllocateIPRequest.ProtoReflect.Descriptor instead.
 func (*AllocateIPRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{161}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *AllocateIPRequest) GetTenantId() string {
@@ -13700,7 +13802,7 @@ type ReleaseIPRequest struct {
 
 func (x *ReleaseIPRequest) Reset() {
 	*x = ReleaseIPRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[162]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13712,7 +13814,7 @@ func (x *ReleaseIPRequest) String() string {
 func (*ReleaseIPRequest) ProtoMessage() {}
 
 func (x *ReleaseIPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[162]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13725,7 +13827,7 @@ func (x *ReleaseIPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseIPRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseIPRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{162}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *ReleaseIPRequest) GetTenantId() string {
@@ -13762,7 +13864,7 @@ type IPLease struct {
 
 func (x *IPLease) Reset() {
 	*x = IPLease{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[163]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13774,7 +13876,7 @@ func (x *IPLease) String() string {
 func (*IPLease) ProtoMessage() {}
 
 func (x *IPLease) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[163]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13787,7 +13889,7 @@ func (x *IPLease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IPLease.ProtoReflect.Descriptor instead.
 func (*IPLease) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{163}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *IPLease) GetTenantId() string {
@@ -13843,7 +13945,7 @@ type RouteRecord struct {
 
 func (x *RouteRecord) Reset() {
 	*x = RouteRecord{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[164]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13855,7 +13957,7 @@ func (x *RouteRecord) String() string {
 func (*RouteRecord) ProtoMessage() {}
 
 func (x *RouteRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[164]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13868,7 +13970,7 @@ func (x *RouteRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteRecord.ProtoReflect.Descriptor instead.
 func (*RouteRecord) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{164}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *RouteRecord) GetRouteId() string {
@@ -13934,7 +14036,7 @@ type WithdrawRouteRequest struct {
 
 func (x *WithdrawRouteRequest) Reset() {
 	*x = WithdrawRouteRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[165]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13946,7 +14048,7 @@ func (x *WithdrawRouteRequest) String() string {
 func (*WithdrawRouteRequest) ProtoMessage() {}
 
 func (x *WithdrawRouteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[165]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13959,7 +14061,7 @@ func (x *WithdrawRouteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WithdrawRouteRequest.ProtoReflect.Descriptor instead.
 func (*WithdrawRouteRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{165}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *WithdrawRouteRequest) GetTenantId() string {
@@ -14001,7 +14103,7 @@ type NodeRelayRequest struct {
 
 func (x *NodeRelayRequest) Reset() {
 	*x = NodeRelayRequest{}
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[166]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14013,7 +14115,7 @@ func (x *NodeRelayRequest) String() string {
 func (*NodeRelayRequest) ProtoMessage() {}
 
 func (x *NodeRelayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bisonet_v2_bisonet_proto_msgTypes[166]
+	mi := &file_bisonet_v2_bisonet_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14026,7 +14128,7 @@ func (x *NodeRelayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeRelayRequest.ProtoReflect.Descriptor instead.
 func (*NodeRelayRequest) Descriptor() ([]byte, []int) {
-	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{166}
+	return file_bisonet_v2_bisonet_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *NodeRelayRequest) GetTenantId() string {
@@ -14418,7 +14520,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\bcheck_id\x18\n" +
 	" \x01(\tR\acheckId\x12(\n" +
 	"\x10recorder_node_id\x18\v \x01(\tR\x0erecorderNodeId\x12\x1c\n" +
-	"\trecording\x18\f \x01(\tR\trecording\"\x86\x05\n" +
+	"\trecording\x18\f \x01(\tR\trecording\"\xb9\x05\n" +
 	"\bPeerInfo\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12!\n" +
@@ -14444,7 +14546,8 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\rssh_host_keys\x18\x11 \x03(\tR\vsshHostKeys\x12\x12\n" +
 	"\x04user\x18\x12 \x01(\tR\x04user\x12\x0e\n" +
 	"\x02os\x18\x13 \x01(\tR\x02os\x12\x16\n" +
-	"\x06online\x18\x14 \x01(\bR\x06online\"}\n" +
+	"\x06online\x18\x14 \x01(\bR\x06online\x121\n" +
+	"\x15home_relay_latency_ms\x18\x15 \x01(\rR\x12homeRelayLatencyMs\"}\n" +
 	"\fRenewRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12$\n" +
 	"\x0enew_public_key\x18\x02 \x01(\fR\fnewPublicKey\x12.\n" +
@@ -14785,7 +14888,12 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x0emax_file_bytes\x18\x11 \x01(\x03R\fmaxFileBytes\x12(\n" +
 	"\x10file_inbox_bytes\x18\x12 \x01(\x03R\x0efileInboxBytes\x12*\n" +
 	"\x11max_device_relays\x18\x13 \x01(\x05R\x0fmaxDeviceRelays\x12!\n" +
-	"\fmax_services\x18\x14 \x01(\x05R\vmaxServices\"S\n" +
+	"\fmax_services\x18\x14 \x01(\x05R\vmaxServices\"\x87\x01\n" +
+	"\x0eTenantSettings\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x126\n" +
+	"\x17require_device_approval\x18\x02 \x01(\bR\x15requireDeviceApproval\x12 \n" +
+	"\fkey_ttl_days\x18\x03 \x01(\x05R\n" +
+	"keyTtlDays\"S\n" +
 	"\n" +
 	"FileLimits\x12$\n" +
 	"\x0emax_file_bytes\x18\x01 \x01(\x03R\fmaxFileBytes\x12\x1f\n" +
@@ -14927,10 +15035,13 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\n" +
 	"PublicNode\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
-	"\anode_id\x18\x02 \x01(\tR\x06nodeId\",\n" +
+	"\anode_id\x18\x02 \x01(\tR\x06nodeId\"i\n" +
 	"\fPublicChange\x12\x1c\n" +
 	"\n" +
-	"at_unix_ms\x18\x01 \x01(\x03R\batUnixMs\">\n" +
+	"at_unix_ms\x18\x01 \x01(\x03R\batUnixMs\x12\x1d\n" +
+	"\n" +
+	"tenant_ids\x18\x02 \x03(\tR\ttenantIds\x12\x1c\n" +
+	"\tkeepalive\x18\x03 \x01(\bR\tkeepalive\">\n" +
 	"\x0ePublicNodeList\x12,\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x16.bisonet.v2.PublicNodeR\x05nodes\"*\n" +
 	"\rPublicCutList\x12\x19\n" +
@@ -15367,7 +15478,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x0eRevokeWorkload\x12!.bisonet.v2.RevokeWorkloadRequest\x1a\x16.google.protobuf.Empty\x12X\n" +
 	"\x17GetTenantNetworkSummary\x12\x19.bisonet.v2.TenantRequest\x1a\".bisonet.v2.NetworkSummaryResponse\x12J\n" +
 	"\vWatchEvents\x12\x1e.bisonet.v2.WatchEventsRequest\x1a\x19.bisonet.v2.PlatformEvent0\x01\x12H\n" +
-	"\rReadLogStream\x12\x1c.bisonet.v2.LogStreamRequest\x1a\x19.bisonet.v2.LogStreamPage2\x98\x13\n" +
+	"\rReadLogStream\x12\x1c.bisonet.v2.LogStreamRequest\x1a\x19.bisonet.v2.LogStreamPage2\xb4\x14\n" +
 	"\fAdminService\x12H\n" +
 	"\tListNodes\x12\x1c.bisonet.v2.ListNodesRequest\x1a\x1d.bisonet.v2.ListNodesResponse\x125\n" +
 	"\aGetNode\x12\x12.bisonet.v2.NodeID\x1a\x16.bisonet.v2.NodeDetail\x12E\n" +
@@ -15384,7 +15495,9 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\fGetACLPolicy\x12\x19.bisonet.v2.TenantRequest\x1a\x15.bisonet.v2.ACLPolicy\x12?\n" +
 	"\x0fUpdateACLPolicy\x12\x15.bisonet.v2.ACLPolicy\x1a\x15.bisonet.v2.ACLPolicy\x12B\n" +
 	"\rGetTenantPlan\x12\x19.bisonet.v2.TenantRequest\x1a\x16.bisonet.v2.TenantPlan\x12B\n" +
-	"\x10UpdateTenantPlan\x12\x16.bisonet.v2.TenantPlan\x1a\x16.bisonet.v2.TenantPlan\x12C\n" +
+	"\x10UpdateTenantPlan\x12\x16.bisonet.v2.TenantPlan\x1a\x16.bisonet.v2.TenantPlan\x12J\n" +
+	"\x11GetTenantSettings\x12\x19.bisonet.v2.TenantRequest\x1a\x1a.bisonet.v2.TenantSettings\x12N\n" +
+	"\x14UpdateTenantSettings\x12\x1a.bisonet.v2.TenantSettings\x1a\x1a.bisonet.v2.TenantSettings\x12C\n" +
 	"\x0eQueryAuditLogs\x12\x17.bisonet.v2.AuditFilter\x1a\x18.bisonet.v2.AuditLogPage\x12;\n" +
 	"\vGetSSHCheck\x12\x16.bisonet.v2.SSHCheckID\x1a\x14.bisonet.v2.SSHCheck\x12D\n" +
 	"\x0eDecideSSHCheck\x12\x1c.bisonet.v2.SSHCheckDecision\x1a\x14.bisonet.v2.SSHCheck\x12B\n" +
@@ -15473,7 +15586,7 @@ func file_bisonet_v2_bisonet_proto_rawDescGZIP() []byte {
 }
 
 var file_bisonet_v2_bisonet_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_bisonet_v2_bisonet_proto_msgTypes = make([]protoimpl.MessageInfo, 171)
+var file_bisonet_v2_bisonet_proto_msgTypes = make([]protoimpl.MessageInfo, 172)
 var file_bisonet_v2_bisonet_proto_goTypes = []any{
 	(ReleasePhase)(0),                      // 0: bisonet.v2.ReleasePhase
 	(NodeStatus)(0),                        // 1: bisonet.v2.NodeStatus
@@ -15575,107 +15688,108 @@ var file_bisonet_v2_bisonet_proto_goTypes = []any{
 	(*DNSConfig)(nil),                      // 97: bisonet.v2.DNSConfig
 	(*DNSRoute)(nil),                       // 98: bisonet.v2.DNSRoute
 	(*TenantPlan)(nil),                     // 99: bisonet.v2.TenantPlan
-	(*FileLimits)(nil),                     // 100: bisonet.v2.FileLimits
-	(*PublicNameRequest)(nil),              // 101: bisonet.v2.PublicNameRequest
-	(*PublicNameTarget)(nil),               // 102: bisonet.v2.PublicNameTarget
-	(*AuditFilter)(nil),                    // 103: bisonet.v2.AuditFilter
-	(*AuditEvent)(nil),                     // 104: bisonet.v2.AuditEvent
-	(*AuditLogPage)(nil),                   // 105: bisonet.v2.AuditLogPage
-	(*OfflineAlertConfig)(nil),             // 106: bisonet.v2.OfflineAlertConfig
-	(*FlowLogsConfig)(nil),                 // 107: bisonet.v2.FlowLogsConfig
-	(*FileSharingConfig)(nil),              // 108: bisonet.v2.FileSharingConfig
-	(*AuditSinkConfig)(nil),                // 109: bisonet.v2.AuditSinkConfig
-	(*QuarantineNodeRequest)(nil),          // 110: bisonet.v2.QuarantineNodeRequest
-	(*RelayEndpoint)(nil),                  // 111: bisonet.v2.RelayEndpoint
-	(*RelayNode)(nil),                      // 112: bisonet.v2.RelayNode
-	(*RegisterRelayRequest)(nil),           // 113: bisonet.v2.RegisterRelayRequest
-	(*RelayHeartbeat)(nil),                 // 114: bisonet.v2.RelayHeartbeat
-	(*PublicNode)(nil),                     // 115: bisonet.v2.PublicNode
-	(*PublicChange)(nil),                   // 116: bisonet.v2.PublicChange
-	(*PublicNodeList)(nil),                 // 117: bisonet.v2.PublicNodeList
-	(*PublicCutList)(nil),                  // 118: bisonet.v2.PublicCutList
-	(*PublicUsage)(nil),                    // 119: bisonet.v2.PublicUsage
-	(*RelayDirective)(nil),                 // 120: bisonet.v2.RelayDirective
-	(*RevokedNodeCertificate)(nil),         // 121: bisonet.v2.RevokedNodeCertificate
-	(*RelayTenantLimit)(nil),               // 122: bisonet.v2.RelayTenantLimit
-	(*ListRelaysRequest)(nil),              // 123: bisonet.v2.ListRelaysRequest
-	(*ListRelaysResponse)(nil),             // 124: bisonet.v2.ListRelaysResponse
-	(*RelayMapRequest)(nil),                // 125: bisonet.v2.RelayMapRequest
-	(*RelayMap)(nil),                       // 126: bisonet.v2.RelayMap
-	(*DrainRelayRequest)(nil),              // 127: bisonet.v2.DrainRelayRequest
-	(*RelayMetricsRequest)(nil),            // 128: bisonet.v2.RelayMetricsRequest
-	(*RelayMetrics)(nil),                   // 129: bisonet.v2.RelayMetrics
-	(*DevicePostureReport)(nil),            // 130: bisonet.v2.DevicePostureReport
-	(*DevicePosture)(nil),                  // 131: bisonet.v2.DevicePosture
-	(*PostureEvaluationRequest)(nil),       // 132: bisonet.v2.PostureEvaluationRequest
-	(*PostureEvaluation)(nil),              // 133: bisonet.v2.PostureEvaluation
-	(*PosturePolicy)(nil),                  // 134: bisonet.v2.PosturePolicy
-	(*NetworkShare)(nil),                   // 135: bisonet.v2.NetworkShare
-	(*CreateNetworkShareRequest)(nil),      // 136: bisonet.v2.CreateNetworkShareRequest
-	(*ShareDecisionRequest)(nil),           // 137: bisonet.v2.ShareDecisionRequest
-	(*ListNetworkSharesRequest)(nil),       // 138: bisonet.v2.ListNetworkSharesRequest
-	(*ListNetworkSharesResponse)(nil),      // 139: bisonet.v2.ListNetworkSharesResponse
-	(*UpdateSharePolicyRequest)(nil),       // 140: bisonet.v2.UpdateSharePolicyRequest
-	(*AccessDecisionRequest)(nil),          // 141: bisonet.v2.AccessDecisionRequest
-	(*AccessDecision)(nil),                 // 142: bisonet.v2.AccessDecision
-	(*PolicyValidationResult)(nil),         // 143: bisonet.v2.PolicyValidationResult
-	(*PolicyIssue)(nil),                    // 144: bisonet.v2.PolicyIssue
-	(*PolicyCompileRequest)(nil),           // 145: bisonet.v2.PolicyCompileRequest
-	(*SignedPolicyBundle)(nil),             // 146: bisonet.v2.SignedPolicyBundle
-	(*PolicySimulationRequest)(nil),        // 147: bisonet.v2.PolicySimulationRequest
-	(*PolicySimulationResult)(nil),         // 148: bisonet.v2.PolicySimulationResult
-	(*PolicyRollbackRequest)(nil),          // 149: bisonet.v2.PolicyRollbackRequest
-	(*ListPolicyVersionsRequest)(nil),      // 150: bisonet.v2.ListPolicyVersionsRequest
-	(*ListPolicyVersionsResponse)(nil),     // 151: bisonet.v2.ListPolicyVersionsResponse
-	(*PolicyVersionSummary)(nil),           // 152: bisonet.v2.PolicyVersionSummary
-	(*GetPolicyVersionRequest)(nil),        // 153: bisonet.v2.GetPolicyVersionRequest
-	(*PreviewAccessRequest)(nil),           // 154: bisonet.v2.PreviewAccessRequest
-	(*PreviewAccessResponse)(nil),          // 155: bisonet.v2.PreviewAccessResponse
-	(*PreviewEntry)(nil),                   // 156: bisonet.v2.PreviewEntry
-	(*PreviewDevice)(nil),                  // 157: bisonet.v2.PreviewDevice
-	(*IssueCertificateRequest)(nil),        // 158: bisonet.v2.IssueCertificateRequest
-	(*RenewCertificateRequest)(nil),        // 159: bisonet.v2.RenewCertificateRequest
-	(*IssueServerCertificateRequest)(nil),  // 160: bisonet.v2.IssueServerCertificateRequest
-	(*RenewServiceCertificateRequest)(nil), // 161: bisonet.v2.RenewServiceCertificateRequest
-	(*CertificateResponse)(nil),            // 162: bisonet.v2.CertificateResponse
-	(*RevokeIdentityRequest)(nil),          // 163: bisonet.v2.RevokeIdentityRequest
-	(*RevocationStatus)(nil),               // 164: bisonet.v2.RevocationStatus
-	(*SignObjectRequest)(nil),              // 165: bisonet.v2.SignObjectRequest
-	(*SignedObject)(nil),                   // 166: bisonet.v2.SignedObject
-	(*VerifyObjectRequest)(nil),            // 167: bisonet.v2.VerifyObjectRequest
-	(*SignatureVerification)(nil),          // 168: bisonet.v2.SignatureVerification
-	(*CryptoLockRequest)(nil),              // 169: bisonet.v2.CryptoLockRequest
-	(*CryptoLockStatus)(nil),               // 170: bisonet.v2.CryptoLockStatus
-	(*AllocateIPRequest)(nil),              // 171: bisonet.v2.AllocateIPRequest
-	(*ReleaseIPRequest)(nil),               // 172: bisonet.v2.ReleaseIPRequest
-	(*IPLease)(nil),                        // 173: bisonet.v2.IPLease
-	(*RouteRecord)(nil),                    // 174: bisonet.v2.RouteRecord
-	(*WithdrawRouteRequest)(nil),           // 175: bisonet.v2.WithdrawRouteRequest
-	(*NodeRelayRequest)(nil),               // 176: bisonet.v2.NodeRelayRequest
-	nil,                                    // 177: bisonet.v2.NodeUpdate.RelayLatenciesMsEntry
-	nil,                                    // 178: bisonet.v2.NodeDetail.RouteApprovedByEntry
-	nil,                                    // 179: bisonet.v2.DNSConfig.StaticRecordsEntry
-	nil,                                    // 180: bisonet.v2.RelayDirective.TenantLimitsEntry
-	(*timestamppb.Timestamp)(nil),          // 181: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),                  // 182: google.protobuf.Empty
+	(*TenantSettings)(nil),                 // 100: bisonet.v2.TenantSettings
+	(*FileLimits)(nil),                     // 101: bisonet.v2.FileLimits
+	(*PublicNameRequest)(nil),              // 102: bisonet.v2.PublicNameRequest
+	(*PublicNameTarget)(nil),               // 103: bisonet.v2.PublicNameTarget
+	(*AuditFilter)(nil),                    // 104: bisonet.v2.AuditFilter
+	(*AuditEvent)(nil),                     // 105: bisonet.v2.AuditEvent
+	(*AuditLogPage)(nil),                   // 106: bisonet.v2.AuditLogPage
+	(*OfflineAlertConfig)(nil),             // 107: bisonet.v2.OfflineAlertConfig
+	(*FlowLogsConfig)(nil),                 // 108: bisonet.v2.FlowLogsConfig
+	(*FileSharingConfig)(nil),              // 109: bisonet.v2.FileSharingConfig
+	(*AuditSinkConfig)(nil),                // 110: bisonet.v2.AuditSinkConfig
+	(*QuarantineNodeRequest)(nil),          // 111: bisonet.v2.QuarantineNodeRequest
+	(*RelayEndpoint)(nil),                  // 112: bisonet.v2.RelayEndpoint
+	(*RelayNode)(nil),                      // 113: bisonet.v2.RelayNode
+	(*RegisterRelayRequest)(nil),           // 114: bisonet.v2.RegisterRelayRequest
+	(*RelayHeartbeat)(nil),                 // 115: bisonet.v2.RelayHeartbeat
+	(*PublicNode)(nil),                     // 116: bisonet.v2.PublicNode
+	(*PublicChange)(nil),                   // 117: bisonet.v2.PublicChange
+	(*PublicNodeList)(nil),                 // 118: bisonet.v2.PublicNodeList
+	(*PublicCutList)(nil),                  // 119: bisonet.v2.PublicCutList
+	(*PublicUsage)(nil),                    // 120: bisonet.v2.PublicUsage
+	(*RelayDirective)(nil),                 // 121: bisonet.v2.RelayDirective
+	(*RevokedNodeCertificate)(nil),         // 122: bisonet.v2.RevokedNodeCertificate
+	(*RelayTenantLimit)(nil),               // 123: bisonet.v2.RelayTenantLimit
+	(*ListRelaysRequest)(nil),              // 124: bisonet.v2.ListRelaysRequest
+	(*ListRelaysResponse)(nil),             // 125: bisonet.v2.ListRelaysResponse
+	(*RelayMapRequest)(nil),                // 126: bisonet.v2.RelayMapRequest
+	(*RelayMap)(nil),                       // 127: bisonet.v2.RelayMap
+	(*DrainRelayRequest)(nil),              // 128: bisonet.v2.DrainRelayRequest
+	(*RelayMetricsRequest)(nil),            // 129: bisonet.v2.RelayMetricsRequest
+	(*RelayMetrics)(nil),                   // 130: bisonet.v2.RelayMetrics
+	(*DevicePostureReport)(nil),            // 131: bisonet.v2.DevicePostureReport
+	(*DevicePosture)(nil),                  // 132: bisonet.v2.DevicePosture
+	(*PostureEvaluationRequest)(nil),       // 133: bisonet.v2.PostureEvaluationRequest
+	(*PostureEvaluation)(nil),              // 134: bisonet.v2.PostureEvaluation
+	(*PosturePolicy)(nil),                  // 135: bisonet.v2.PosturePolicy
+	(*NetworkShare)(nil),                   // 136: bisonet.v2.NetworkShare
+	(*CreateNetworkShareRequest)(nil),      // 137: bisonet.v2.CreateNetworkShareRequest
+	(*ShareDecisionRequest)(nil),           // 138: bisonet.v2.ShareDecisionRequest
+	(*ListNetworkSharesRequest)(nil),       // 139: bisonet.v2.ListNetworkSharesRequest
+	(*ListNetworkSharesResponse)(nil),      // 140: bisonet.v2.ListNetworkSharesResponse
+	(*UpdateSharePolicyRequest)(nil),       // 141: bisonet.v2.UpdateSharePolicyRequest
+	(*AccessDecisionRequest)(nil),          // 142: bisonet.v2.AccessDecisionRequest
+	(*AccessDecision)(nil),                 // 143: bisonet.v2.AccessDecision
+	(*PolicyValidationResult)(nil),         // 144: bisonet.v2.PolicyValidationResult
+	(*PolicyIssue)(nil),                    // 145: bisonet.v2.PolicyIssue
+	(*PolicyCompileRequest)(nil),           // 146: bisonet.v2.PolicyCompileRequest
+	(*SignedPolicyBundle)(nil),             // 147: bisonet.v2.SignedPolicyBundle
+	(*PolicySimulationRequest)(nil),        // 148: bisonet.v2.PolicySimulationRequest
+	(*PolicySimulationResult)(nil),         // 149: bisonet.v2.PolicySimulationResult
+	(*PolicyRollbackRequest)(nil),          // 150: bisonet.v2.PolicyRollbackRequest
+	(*ListPolicyVersionsRequest)(nil),      // 151: bisonet.v2.ListPolicyVersionsRequest
+	(*ListPolicyVersionsResponse)(nil),     // 152: bisonet.v2.ListPolicyVersionsResponse
+	(*PolicyVersionSummary)(nil),           // 153: bisonet.v2.PolicyVersionSummary
+	(*GetPolicyVersionRequest)(nil),        // 154: bisonet.v2.GetPolicyVersionRequest
+	(*PreviewAccessRequest)(nil),           // 155: bisonet.v2.PreviewAccessRequest
+	(*PreviewAccessResponse)(nil),          // 156: bisonet.v2.PreviewAccessResponse
+	(*PreviewEntry)(nil),                   // 157: bisonet.v2.PreviewEntry
+	(*PreviewDevice)(nil),                  // 158: bisonet.v2.PreviewDevice
+	(*IssueCertificateRequest)(nil),        // 159: bisonet.v2.IssueCertificateRequest
+	(*RenewCertificateRequest)(nil),        // 160: bisonet.v2.RenewCertificateRequest
+	(*IssueServerCertificateRequest)(nil),  // 161: bisonet.v2.IssueServerCertificateRequest
+	(*RenewServiceCertificateRequest)(nil), // 162: bisonet.v2.RenewServiceCertificateRequest
+	(*CertificateResponse)(nil),            // 163: bisonet.v2.CertificateResponse
+	(*RevokeIdentityRequest)(nil),          // 164: bisonet.v2.RevokeIdentityRequest
+	(*RevocationStatus)(nil),               // 165: bisonet.v2.RevocationStatus
+	(*SignObjectRequest)(nil),              // 166: bisonet.v2.SignObjectRequest
+	(*SignedObject)(nil),                   // 167: bisonet.v2.SignedObject
+	(*VerifyObjectRequest)(nil),            // 168: bisonet.v2.VerifyObjectRequest
+	(*SignatureVerification)(nil),          // 169: bisonet.v2.SignatureVerification
+	(*CryptoLockRequest)(nil),              // 170: bisonet.v2.CryptoLockRequest
+	(*CryptoLockStatus)(nil),               // 171: bisonet.v2.CryptoLockStatus
+	(*AllocateIPRequest)(nil),              // 172: bisonet.v2.AllocateIPRequest
+	(*ReleaseIPRequest)(nil),               // 173: bisonet.v2.ReleaseIPRequest
+	(*IPLease)(nil),                        // 174: bisonet.v2.IPLease
+	(*RouteRecord)(nil),                    // 175: bisonet.v2.RouteRecord
+	(*WithdrawRouteRequest)(nil),           // 176: bisonet.v2.WithdrawRouteRequest
+	(*NodeRelayRequest)(nil),               // 177: bisonet.v2.NodeRelayRequest
+	nil,                                    // 178: bisonet.v2.NodeUpdate.RelayLatenciesMsEntry
+	nil,                                    // 179: bisonet.v2.NodeDetail.RouteApprovedByEntry
+	nil,                                    // 180: bisonet.v2.DNSConfig.StaticRecordsEntry
+	nil,                                    // 181: bisonet.v2.RelayDirective.TenantLimitsEntry
+	(*timestamppb.Timestamp)(nil),          // 182: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),                  // 183: google.protobuf.Empty
 }
 var file_bisonet_v2_bisonet_proto_depIdxs = []int32{
-	181, // 0: bisonet.v2.SignatureMetadata.issued_at:type_name -> google.protobuf.Timestamp
-	181, // 1: bisonet.v2.SignatureMetadata.expires_at:type_name -> google.protobuf.Timestamp
+	182, // 0: bisonet.v2.SignatureMetadata.issued_at:type_name -> google.protobuf.Timestamp
+	182, // 1: bisonet.v2.SignatureMetadata.expires_at:type_name -> google.protobuf.Timestamp
 	1,   // 2: bisonet.v2.EnrollResponse.status:type_name -> bisonet.v2.NodeStatus
-	181, // 3: bisonet.v2.EnrollResponse.key_expires_at:type_name -> google.protobuf.Timestamp
-	177, // 4: bisonet.v2.NodeUpdate.relay_latencies_ms:type_name -> bisonet.v2.NodeUpdate.RelayLatenciesMsEntry
+	182, // 3: bisonet.v2.EnrollResponse.key_expires_at:type_name -> google.protobuf.Timestamp
+	178, // 4: bisonet.v2.NodeUpdate.relay_latencies_ms:type_name -> bisonet.v2.NodeUpdate.RelayLatenciesMsEntry
 	2,   // 5: bisonet.v2.NodeUpdate.ipv4_inbound:type_name -> bisonet.v2.Ipv4Inbound
 	21,  // 6: bisonet.v2.NodeUpdate.connectivity:type_name -> bisonet.v2.NodeConnectivity
 	20,  // 7: bisonet.v2.NodeUpdate.public_certificate:type_name -> bisonet.v2.PublicCertificate
 	7,   // 8: bisonet.v2.PublicCertificate.state:type_name -> bisonet.v2.PublicCertState
-	181, // 9: bisonet.v2.PublicCertificate.checked_at:type_name -> google.protobuf.Timestamp
-	181, // 10: bisonet.v2.PublicCertificate.not_after:type_name -> google.protobuf.Timestamp
-	181, // 11: bisonet.v2.NodeConnectivity.measured_at:type_name -> google.protobuf.Timestamp
+	182, // 9: bisonet.v2.PublicCertificate.checked_at:type_name -> google.protobuf.Timestamp
+	182, // 10: bisonet.v2.PublicCertificate.not_after:type_name -> google.protobuf.Timestamp
+	182, // 11: bisonet.v2.NodeConnectivity.measured_at:type_name -> google.protobuf.Timestamp
 	16,  // 12: bisonet.v2.NetmapUpdate.signature_meta:type_name -> bisonet.v2.SignatureMetadata
 	58,  // 13: bisonet.v2.NetmapUpdate.peers:type_name -> bisonet.v2.PeerInfo
 	95,  // 14: bisonet.v2.NetmapUpdate.acl_rules:type_name -> bisonet.v2.ACLRule
-	111, // 15: bisonet.v2.NetmapUpdate.relays:type_name -> bisonet.v2.RelayEndpoint
+	112, // 15: bisonet.v2.NetmapUpdate.relays:type_name -> bisonet.v2.RelayEndpoint
 	97,  // 16: bisonet.v2.NetmapUpdate.dns_config:type_name -> bisonet.v2.DNSConfig
 	1,   // 17: bisonet.v2.NetmapUpdate.self_status:type_name -> bisonet.v2.NodeStatus
 	50,  // 18: bisonet.v2.NetmapUpdate.ssh_rules:type_name -> bisonet.v2.SSHRule
@@ -15685,129 +15799,129 @@ var file_bisonet_v2_bisonet_proto_depIdxs = []int32{
 	26,  // 22: bisonet.v2.NetmapUpdate.app_grants:type_name -> bisonet.v2.AppGrant
 	24,  // 23: bisonet.v2.NetmapUpdate.app_routes:type_name -> bisonet.v2.AppRoute
 	25,  // 24: bisonet.v2.NetmapUpdate.connector_apps:type_name -> bisonet.v2.ConnectorApp
-	100, // 25: bisonet.v2.NetmapUpdate.file_limits:type_name -> bisonet.v2.FileLimits
+	101, // 25: bisonet.v2.NetmapUpdate.file_limits:type_name -> bisonet.v2.FileLimits
 	65,  // 26: bisonet.v2.NetmapUpdate.self_relay_check:type_name -> bisonet.v2.RelayCheck
 	27,  // 27: bisonet.v2.AppGrant.apps:type_name -> bisonet.v2.AppRights
 	35,  // 28: bisonet.v2.ServiceAdvertiseResponse.services:type_name -> bisonet.v2.ServiceAdvertiseState
 	43,  // 29: bisonet.v2.ServiceHealthReport.checks:type_name -> bisonet.v2.ServiceHealth
 	38,  // 30: bisonet.v2.FileTransfersReport.transfers:type_name -> bisonet.v2.FileTransfer
-	181, // 31: bisonet.v2.FileTransfer.at:type_name -> google.protobuf.Timestamp
+	182, // 31: bisonet.v2.FileTransfer.at:type_name -> google.protobuf.Timestamp
 	40,  // 32: bisonet.v2.AppEventsReport.events:type_name -> bisonet.v2.AppEventSummary
-	181, // 33: bisonet.v2.AppEventSummary.window_start:type_name -> google.protobuf.Timestamp
-	181, // 34: bisonet.v2.AppEventSummary.window_end:type_name -> google.protobuf.Timestamp
-	181, // 35: bisonet.v2.FlowLogsReport.window_start:type_name -> google.protobuf.Timestamp
-	181, // 36: bisonet.v2.FlowLogsReport.window_end:type_name -> google.protobuf.Timestamp
+	182, // 33: bisonet.v2.AppEventSummary.window_start:type_name -> google.protobuf.Timestamp
+	182, // 34: bisonet.v2.AppEventSummary.window_end:type_name -> google.protobuf.Timestamp
+	182, // 35: bisonet.v2.FlowLogsReport.window_start:type_name -> google.protobuf.Timestamp
+	182, // 36: bisonet.v2.FlowLogsReport.window_end:type_name -> google.protobuf.Timestamp
 	42,  // 37: bisonet.v2.FlowLogsReport.flows:type_name -> bisonet.v2.FlowLog
-	181, // 38: bisonet.v2.FlowLog.window_start:type_name -> google.protobuf.Timestamp
-	181, // 39: bisonet.v2.FlowLog.window_end:type_name -> google.protobuf.Timestamp
+	182, // 38: bisonet.v2.FlowLog.window_start:type_name -> google.protobuf.Timestamp
+	182, // 39: bisonet.v2.FlowLog.window_end:type_name -> google.protobuf.Timestamp
 	48,  // 40: bisonet.v2.VirtualService.hosts:type_name -> bisonet.v2.ServiceHost
-	181, // 41: bisonet.v2.VirtualService.created_at:type_name -> google.protobuf.Timestamp
-	181, // 42: bisonet.v2.ServiceHost.health_checked_at:type_name -> google.protobuf.Timestamp
+	182, // 41: bisonet.v2.VirtualService.created_at:type_name -> google.protobuf.Timestamp
+	182, // 42: bisonet.v2.ServiceHost.health_checked_at:type_name -> google.protobuf.Timestamp
 	47,  // 43: bisonet.v2.ServiceList.services:type_name -> bisonet.v2.VirtualService
-	181, // 44: bisonet.v2.SSHCheckState.expires_at:type_name -> google.protobuf.Timestamp
-	181, // 45: bisonet.v2.SSHCheck.requested_at:type_name -> google.protobuf.Timestamp
-	181, // 46: bisonet.v2.SSHCheck.expires_at:type_name -> google.protobuf.Timestamp
-	181, // 47: bisonet.v2.SSHCheck.approved_until:type_name -> google.protobuf.Timestamp
-	181, // 48: bisonet.v2.SSHCheckDecision.authenticated_at:type_name -> google.protobuf.Timestamp
+	182, // 44: bisonet.v2.SSHCheckState.expires_at:type_name -> google.protobuf.Timestamp
+	182, // 45: bisonet.v2.SSHCheck.requested_at:type_name -> google.protobuf.Timestamp
+	182, // 46: bisonet.v2.SSHCheck.expires_at:type_name -> google.protobuf.Timestamp
+	182, // 47: bisonet.v2.SSHCheck.approved_until:type_name -> google.protobuf.Timestamp
+	182, // 48: bisonet.v2.SSHCheckDecision.authenticated_at:type_name -> google.protobuf.Timestamp
 	1,   // 49: bisonet.v2.PeerInfo.status:type_name -> bisonet.v2.NodeStatus
-	181, // 50: bisonet.v2.RenewResponse.key_expires_at:type_name -> google.protobuf.Timestamp
-	181, // 51: bisonet.v2.RenewResponse.overlap_until:type_name -> google.protobuf.Timestamp
-	174, // 52: bisonet.v2.RouteAdvertiseResponse.routes:type_name -> bisonet.v2.RouteRecord
+	182, // 50: bisonet.v2.RenewResponse.key_expires_at:type_name -> google.protobuf.Timestamp
+	182, // 51: bisonet.v2.RenewResponse.overlap_until:type_name -> google.protobuf.Timestamp
+	175, // 52: bisonet.v2.RouteAdvertiseResponse.routes:type_name -> bisonet.v2.RouteRecord
 	65,  // 53: bisonet.v2.NodeRelayRecord.check:type_name -> bisonet.v2.RelayCheck
-	181, // 54: bisonet.v2.RelayCheck.checked_at:type_name -> google.protobuf.Timestamp
+	182, // 54: bisonet.v2.RelayCheck.checked_at:type_name -> google.protobuf.Timestamp
 	8,   // 55: bisonet.v2.RelayCheck.https:type_name -> bisonet.v2.RelayCheckState
 	8,   // 56: bisonet.v2.RelayCheck.stun:type_name -> bisonet.v2.RelayCheckState
-	181, // 57: bisonet.v2.PathMetrics.measured_at:type_name -> google.protobuf.Timestamp
+	182, // 57: bisonet.v2.PathMetrics.measured_at:type_name -> google.protobuf.Timestamp
 	9,   // 58: bisonet.v2.LogStreamRequest.kind:type_name -> bisonet.v2.LogKind
-	104, // 59: bisonet.v2.LogStreamPage.configuration:type_name -> bisonet.v2.AuditEvent
+	105, // 59: bisonet.v2.LogStreamPage.configuration:type_name -> bisonet.v2.AuditEvent
 	42,  // 60: bisonet.v2.LogStreamPage.network:type_name -> bisonet.v2.FlowLog
 	1,   // 61: bisonet.v2.WorkloadSyncResponse.status:type_name -> bisonet.v2.NodeStatus
-	181, // 62: bisonet.v2.PlatformEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	181, // 63: bisonet.v2.PublicExposureRecord.enabled_at:type_name -> google.protobuf.Timestamp
-	181, // 64: bisonet.v2.PublicExposureRecord.blocked_at:type_name -> google.protobuf.Timestamp
-	181, // 65: bisonet.v2.PublicExposureRecord.suspended_at:type_name -> google.protobuf.Timestamp
+	182, // 62: bisonet.v2.PlatformEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	182, // 63: bisonet.v2.PublicExposureRecord.enabled_at:type_name -> google.protobuf.Timestamp
+	182, // 64: bisonet.v2.PublicExposureRecord.blocked_at:type_name -> google.protobuf.Timestamp
+	182, // 65: bisonet.v2.PublicExposureRecord.suspended_at:type_name -> google.protobuf.Timestamp
 	78,  // 66: bisonet.v2.PublicExposureRecord.usage:type_name -> bisonet.v2.PublicUsageDay
 	20,  // 67: bisonet.v2.PublicExposureRecord.certificate:type_name -> bisonet.v2.PublicCertificate
 	77,  // 68: bisonet.v2.PublicExposureList.exposures:type_name -> bisonet.v2.PublicExposureRecord
 	1,   // 69: bisonet.v2.ListNodesRequest.status_filter:type_name -> bisonet.v2.NodeStatus
 	85,  // 70: bisonet.v2.ListNodesResponse.nodes:type_name -> bisonet.v2.NodeDetail
 	1,   // 71: bisonet.v2.NodeDetail.status:type_name -> bisonet.v2.NodeStatus
-	181, // 72: bisonet.v2.NodeDetail.key_expires_at:type_name -> google.protobuf.Timestamp
-	181, // 73: bisonet.v2.NodeDetail.last_seen_at:type_name -> google.protobuf.Timestamp
+	182, // 72: bisonet.v2.NodeDetail.key_expires_at:type_name -> google.protobuf.Timestamp
+	182, // 73: bisonet.v2.NodeDetail.last_seen_at:type_name -> google.protobuf.Timestamp
 	3,   // 74: bisonet.v2.NodeDetail.posture_state:type_name -> bisonet.v2.PostureTrustState
 	2,   // 75: bisonet.v2.NodeDetail.ipv4_inbound:type_name -> bisonet.v2.Ipv4Inbound
-	178, // 76: bisonet.v2.NodeDetail.route_approved_by:type_name -> bisonet.v2.NodeDetail.RouteApprovedByEntry
+	179, // 76: bisonet.v2.NodeDetail.route_approved_by:type_name -> bisonet.v2.NodeDetail.RouteApprovedByEntry
 	64,  // 77: bisonet.v2.NodeDetail.relay:type_name -> bisonet.v2.NodeRelayRecord
-	181, // 78: bisonet.v2.NodeDetail.created_at:type_name -> google.protobuf.Timestamp
+	182, // 78: bisonet.v2.NodeDetail.created_at:type_name -> google.protobuf.Timestamp
 	22,  // 79: bisonet.v2.NodeDetail.relay_latencies:type_name -> bisonet.v2.RelayLatency
-	181, // 80: bisonet.v2.NodeDetail.relay_latencies_at:type_name -> google.protobuf.Timestamp
+	182, // 80: bisonet.v2.NodeDetail.relay_latencies_at:type_name -> google.protobuf.Timestamp
 	21,  // 81: bisonet.v2.NodeDetail.connectivity:type_name -> bisonet.v2.NodeConnectivity
-	181, // 82: bisonet.v2.ExpiryRequest.expires_at:type_name -> google.protobuf.Timestamp
-	181, // 83: bisonet.v2.PreAuthKey.expires_at:type_name -> google.protobuf.Timestamp
-	181, // 84: bisonet.v2.PreAuthKey.created_at:type_name -> google.protobuf.Timestamp
-	181, // 85: bisonet.v2.PreAuthKey.last_used_at:type_name -> google.protobuf.Timestamp
+	182, // 82: bisonet.v2.ExpiryRequest.expires_at:type_name -> google.protobuf.Timestamp
+	182, // 83: bisonet.v2.PreAuthKey.expires_at:type_name -> google.protobuf.Timestamp
+	182, // 84: bisonet.v2.PreAuthKey.created_at:type_name -> google.protobuf.Timestamp
+	182, // 85: bisonet.v2.PreAuthKey.last_used_at:type_name -> google.protobuf.Timestamp
 	92,  // 86: bisonet.v2.ListPreAuthKeysResponse.keys:type_name -> bisonet.v2.PreAuthKey
 	6,   // 87: bisonet.v2.ACLRule.action:type_name -> bisonet.v2.PolicyAction
 	95,  // 88: bisonet.v2.ACLPolicy.rules:type_name -> bisonet.v2.ACLRule
-	181, // 89: bisonet.v2.ACLPolicy.updated_at:type_name -> google.protobuf.Timestamp
-	179, // 90: bisonet.v2.DNSConfig.static_records:type_name -> bisonet.v2.DNSConfig.StaticRecordsEntry
+	182, // 89: bisonet.v2.ACLPolicy.updated_at:type_name -> google.protobuf.Timestamp
+	180, // 90: bisonet.v2.DNSConfig.static_records:type_name -> bisonet.v2.DNSConfig.StaticRecordsEntry
 	98,  // 91: bisonet.v2.DNSConfig.routes:type_name -> bisonet.v2.DNSRoute
-	181, // 92: bisonet.v2.AuditFilter.from:type_name -> google.protobuf.Timestamp
-	181, // 93: bisonet.v2.AuditFilter.to:type_name -> google.protobuf.Timestamp
-	181, // 94: bisonet.v2.AuditEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	104, // 95: bisonet.v2.AuditLogPage.events:type_name -> bisonet.v2.AuditEvent
-	181, // 96: bisonet.v2.OfflineAlertConfig.updated_at:type_name -> google.protobuf.Timestamp
-	181, // 97: bisonet.v2.FlowLogsConfig.updated_at:type_name -> google.protobuf.Timestamp
-	181, // 98: bisonet.v2.FileSharingConfig.updated_at:type_name -> google.protobuf.Timestamp
+	182, // 92: bisonet.v2.AuditFilter.from:type_name -> google.protobuf.Timestamp
+	182, // 93: bisonet.v2.AuditFilter.to:type_name -> google.protobuf.Timestamp
+	182, // 94: bisonet.v2.AuditEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	105, // 95: bisonet.v2.AuditLogPage.events:type_name -> bisonet.v2.AuditEvent
+	182, // 96: bisonet.v2.OfflineAlertConfig.updated_at:type_name -> google.protobuf.Timestamp
+	182, // 97: bisonet.v2.FlowLogsConfig.updated_at:type_name -> google.protobuf.Timestamp
+	182, // 98: bisonet.v2.FileSharingConfig.updated_at:type_name -> google.protobuf.Timestamp
 	4,   // 99: bisonet.v2.RelayNode.health_status:type_name -> bisonet.v2.RelayHealthState
-	181, // 100: bisonet.v2.RelayNode.last_heartbeat:type_name -> google.protobuf.Timestamp
-	181, // 101: bisonet.v2.RelayHeartbeat.timestamp:type_name -> google.protobuf.Timestamp
-	119, // 102: bisonet.v2.RelayHeartbeat.public_usage:type_name -> bisonet.v2.PublicUsage
-	115, // 103: bisonet.v2.RelayHeartbeat.public_open:type_name -> bisonet.v2.PublicNode
-	115, // 104: bisonet.v2.PublicNodeList.nodes:type_name -> bisonet.v2.PublicNode
+	182, // 100: bisonet.v2.RelayNode.last_heartbeat:type_name -> google.protobuf.Timestamp
+	182, // 101: bisonet.v2.RelayHeartbeat.timestamp:type_name -> google.protobuf.Timestamp
+	120, // 102: bisonet.v2.RelayHeartbeat.public_usage:type_name -> bisonet.v2.PublicUsage
+	116, // 103: bisonet.v2.RelayHeartbeat.public_open:type_name -> bisonet.v2.PublicNode
+	116, // 104: bisonet.v2.PublicNodeList.nodes:type_name -> bisonet.v2.PublicNode
 	4,   // 105: bisonet.v2.RelayDirective.target_state:type_name -> bisonet.v2.RelayHealthState
-	180, // 106: bisonet.v2.RelayDirective.tenant_limits:type_name -> bisonet.v2.RelayDirective.TenantLimitsEntry
-	121, // 107: bisonet.v2.RelayDirective.revoked_node_certificates:type_name -> bisonet.v2.RevokedNodeCertificate
+	181, // 106: bisonet.v2.RelayDirective.tenant_limits:type_name -> bisonet.v2.RelayDirective.TenantLimitsEntry
+	122, // 107: bisonet.v2.RelayDirective.revoked_node_certificates:type_name -> bisonet.v2.RevokedNodeCertificate
 	4,   // 108: bisonet.v2.ListRelaysRequest.health_filter:type_name -> bisonet.v2.RelayHealthState
-	112, // 109: bisonet.v2.ListRelaysResponse.relays:type_name -> bisonet.v2.RelayNode
-	111, // 110: bisonet.v2.RelayMap.endpoints:type_name -> bisonet.v2.RelayEndpoint
+	113, // 109: bisonet.v2.ListRelaysResponse.relays:type_name -> bisonet.v2.RelayNode
+	112, // 110: bisonet.v2.RelayMap.endpoints:type_name -> bisonet.v2.RelayEndpoint
 	16,  // 111: bisonet.v2.RelayMap.signature_meta:type_name -> bisonet.v2.SignatureMetadata
-	181, // 112: bisonet.v2.DevicePostureReport.last_security_update:type_name -> google.protobuf.Timestamp
-	181, // 113: bisonet.v2.DevicePostureReport.collected_at:type_name -> google.protobuf.Timestamp
+	182, // 112: bisonet.v2.DevicePostureReport.last_security_update:type_name -> google.protobuf.Timestamp
+	182, // 113: bisonet.v2.DevicePostureReport.collected_at:type_name -> google.protobuf.Timestamp
 	3,   // 114: bisonet.v2.DevicePosture.trust_state:type_name -> bisonet.v2.PostureTrustState
-	130, // 115: bisonet.v2.DevicePosture.latest_report:type_name -> bisonet.v2.DevicePostureReport
-	181, // 116: bisonet.v2.DevicePosture.evaluated_at:type_name -> google.protobuf.Timestamp
+	131, // 115: bisonet.v2.DevicePosture.latest_report:type_name -> bisonet.v2.DevicePostureReport
+	182, // 116: bisonet.v2.DevicePosture.evaluated_at:type_name -> google.protobuf.Timestamp
 	3,   // 117: bisonet.v2.PostureEvaluation.trust_state:type_name -> bisonet.v2.PostureTrustState
-	181, // 118: bisonet.v2.PostureEvaluation.evaluated_at:type_name -> google.protobuf.Timestamp
+	182, // 118: bisonet.v2.PostureEvaluation.evaluated_at:type_name -> google.protobuf.Timestamp
 	6,   // 119: bisonet.v2.PosturePolicy.unknown_state_action:type_name -> bisonet.v2.PolicyAction
 	5,   // 120: bisonet.v2.NetworkShare.approval_status:type_name -> bisonet.v2.NetworkShareState
-	181, // 121: bisonet.v2.NetworkShare.expires_at:type_name -> google.protobuf.Timestamp
-	181, // 122: bisonet.v2.NetworkShare.revoked_at:type_name -> google.protobuf.Timestamp
-	181, // 123: bisonet.v2.CreateNetworkShareRequest.expires_at:type_name -> google.protobuf.Timestamp
+	182, // 121: bisonet.v2.NetworkShare.expires_at:type_name -> google.protobuf.Timestamp
+	182, // 122: bisonet.v2.NetworkShare.revoked_at:type_name -> google.protobuf.Timestamp
+	182, // 123: bisonet.v2.CreateNetworkShareRequest.expires_at:type_name -> google.protobuf.Timestamp
 	5,   // 124: bisonet.v2.ListNetworkSharesRequest.state_filter:type_name -> bisonet.v2.NetworkShareState
-	135, // 125: bisonet.v2.ListNetworkSharesResponse.shares:type_name -> bisonet.v2.NetworkShare
-	181, // 126: bisonet.v2.UpdateSharePolicyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	136, // 125: bisonet.v2.ListNetworkSharesResponse.shares:type_name -> bisonet.v2.NetworkShare
+	182, // 126: bisonet.v2.UpdateSharePolicyRequest.expires_at:type_name -> google.protobuf.Timestamp
 	6,   // 127: bisonet.v2.AccessDecision.action:type_name -> bisonet.v2.PolicyAction
-	144, // 128: bisonet.v2.PolicyValidationResult.issues:type_name -> bisonet.v2.PolicyIssue
+	145, // 128: bisonet.v2.PolicyValidationResult.issues:type_name -> bisonet.v2.PolicyIssue
 	16,  // 129: bisonet.v2.SignedPolicyBundle.signature_meta:type_name -> bisonet.v2.SignatureMetadata
 	96,  // 130: bisonet.v2.PolicySimulationRequest.candidate_policy:type_name -> bisonet.v2.ACLPolicy
-	141, // 131: bisonet.v2.PolicySimulationRequest.test_cases:type_name -> bisonet.v2.AccessDecisionRequest
-	142, // 132: bisonet.v2.PolicySimulationResult.results:type_name -> bisonet.v2.AccessDecision
-	152, // 133: bisonet.v2.ListPolicyVersionsResponse.versions:type_name -> bisonet.v2.PolicyVersionSummary
-	181, // 134: bisonet.v2.PolicyVersionSummary.created_at:type_name -> google.protobuf.Timestamp
+	142, // 131: bisonet.v2.PolicySimulationRequest.test_cases:type_name -> bisonet.v2.AccessDecisionRequest
+	143, // 132: bisonet.v2.PolicySimulationResult.results:type_name -> bisonet.v2.AccessDecision
+	153, // 133: bisonet.v2.ListPolicyVersionsResponse.versions:type_name -> bisonet.v2.PolicyVersionSummary
+	182, // 134: bisonet.v2.PolicyVersionSummary.created_at:type_name -> google.protobuf.Timestamp
 	96,  // 135: bisonet.v2.PreviewAccessRequest.candidate_policy:type_name -> bisonet.v2.ACLPolicy
-	156, // 136: bisonet.v2.PreviewAccessResponse.outbound:type_name -> bisonet.v2.PreviewEntry
-	156, // 137: bisonet.v2.PreviewAccessResponse.inbound:type_name -> bisonet.v2.PreviewEntry
-	157, // 138: bisonet.v2.PreviewEntry.devices:type_name -> bisonet.v2.PreviewDevice
-	181, // 139: bisonet.v2.CertificateResponse.not_before:type_name -> google.protobuf.Timestamp
-	181, // 140: bisonet.v2.CertificateResponse.expires_at:type_name -> google.protobuf.Timestamp
-	181, // 141: bisonet.v2.RevokeIdentityRequest.effective_at:type_name -> google.protobuf.Timestamp
-	181, // 142: bisonet.v2.RevocationStatus.revoked_at:type_name -> google.protobuf.Timestamp
+	157, // 136: bisonet.v2.PreviewAccessResponse.outbound:type_name -> bisonet.v2.PreviewEntry
+	157, // 137: bisonet.v2.PreviewAccessResponse.inbound:type_name -> bisonet.v2.PreviewEntry
+	158, // 138: bisonet.v2.PreviewEntry.devices:type_name -> bisonet.v2.PreviewDevice
+	182, // 139: bisonet.v2.CertificateResponse.not_before:type_name -> google.protobuf.Timestamp
+	182, // 140: bisonet.v2.CertificateResponse.expires_at:type_name -> google.protobuf.Timestamp
+	182, // 141: bisonet.v2.RevokeIdentityRequest.effective_at:type_name -> google.protobuf.Timestamp
+	182, // 142: bisonet.v2.RevocationStatus.revoked_at:type_name -> google.protobuf.Timestamp
 	16,  // 143: bisonet.v2.SignedObject.signature_meta:type_name -> bisonet.v2.SignatureMetadata
 	16,  // 144: bisonet.v2.VerifyObjectRequest.signature_meta:type_name -> bisonet.v2.SignatureMetadata
-	181, // 145: bisonet.v2.CryptoLockStatus.locked_at:type_name -> google.protobuf.Timestamp
-	181, // 146: bisonet.v2.IPLease.expires_at:type_name -> google.protobuf.Timestamp
-	122, // 147: bisonet.v2.RelayDirective.TenantLimitsEntry.value:type_name -> bisonet.v2.RelayTenantLimit
+	182, // 145: bisonet.v2.CryptoLockStatus.locked_at:type_name -> google.protobuf.Timestamp
+	182, // 146: bisonet.v2.IPLease.expires_at:type_name -> google.protobuf.Timestamp
+	123, // 147: bisonet.v2.RelayDirective.TenantLimitsEntry.value:type_name -> bisonet.v2.RelayTenantLimit
 	17,  // 148: bisonet.v2.AgentService.EnrollNode:input_type -> bisonet.v2.EnrollRequest
 	19,  // 149: bisonet.v2.AgentService.StreamNetmap:input_type -> bisonet.v2.NodeUpdate
 	59,  // 150: bisonet.v2.AgentService.RenewNodeKey:input_type -> bisonet.v2.RenewRequest
@@ -15827,7 +15941,7 @@ var file_bisonet_v2_bisonet_proto_depIdxs = []int32{
 	66,  // 164: bisonet.v2.AgentService.DeregisterNode:input_type -> bisonet.v2.DeregisterRequest
 	67,  // 165: bisonet.v2.AgentService.ReportPathMetrics:input_type -> bisonet.v2.PathMetrics
 	68,  // 166: bisonet.v2.AgentService.AcknowledgeConfig:input_type -> bisonet.v2.ConfigAck
-	130, // 167: bisonet.v2.AgentService.ReportDevicePosture:input_type -> bisonet.v2.DevicePostureReport
+	131, // 167: bisonet.v2.AgentService.ReportDevicePosture:input_type -> bisonet.v2.DevicePostureReport
 	91,  // 168: bisonet.v2.CloudSyncService.CreateAuthKey:input_type -> bisonet.v2.PreAuthKeySpec
 	71,  // 169: bisonet.v2.CloudSyncService.SyncWorkload:input_type -> bisonet.v2.WorkloadSyncRequest
 	73,  // 170: bisonet.v2.CloudSyncService.RevokeWorkload:input_type -> bisonet.v2.RevokeWorkloadRequest
@@ -15848,180 +15962,184 @@ var file_bisonet_v2_bisonet_proto_depIdxs = []int32{
 	96,  // 185: bisonet.v2.AdminService.UpdateACLPolicy:input_type -> bisonet.v2.ACLPolicy
 	10,  // 186: bisonet.v2.AdminService.GetTenantPlan:input_type -> bisonet.v2.TenantRequest
 	99,  // 187: bisonet.v2.AdminService.UpdateTenantPlan:input_type -> bisonet.v2.TenantPlan
-	103, // 188: bisonet.v2.AdminService.QueryAuditLogs:input_type -> bisonet.v2.AuditFilter
-	52,  // 189: bisonet.v2.AdminService.GetSSHCheck:input_type -> bisonet.v2.SSHCheckID
-	55,  // 190: bisonet.v2.AdminService.DecideSSHCheck:input_type -> bisonet.v2.SSHCheckDecision
-	10,  // 191: bisonet.v2.AdminService.ListServices:input_type -> bisonet.v2.TenantRequest
-	44,  // 192: bisonet.v2.AdminService.CreateService:input_type -> bisonet.v2.ServiceSpec
-	44,  // 193: bisonet.v2.AdminService.UpdateService:input_type -> bisonet.v2.ServiceSpec
-	45,  // 194: bisonet.v2.AdminService.DeleteService:input_type -> bisonet.v2.ServiceRef
-	46,  // 195: bisonet.v2.AdminService.DecideServiceHost:input_type -> bisonet.v2.ServiceHostDecision
-	10,  // 196: bisonet.v2.AdminService.ListPublicExposures:input_type -> bisonet.v2.TenantRequest
-	80,  // 197: bisonet.v2.AdminService.SetPublicExposureBlocked:input_type -> bisonet.v2.PublicExposureBlockRequest
-	81,  // 198: bisonet.v2.AdminService.SuspendPublicExposure:input_type -> bisonet.v2.PublicExposureSuspendRequest
-	82,  // 199: bisonet.v2.AdminService.SearchPublicExposures:input_type -> bisonet.v2.PublicExposureSearch
-	10,  // 200: bisonet.v2.AdminService.GetOfflineAlerts:input_type -> bisonet.v2.TenantRequest
-	106, // 201: bisonet.v2.AdminService.UpdateOfflineAlerts:input_type -> bisonet.v2.OfflineAlertConfig
-	10,  // 202: bisonet.v2.AdminService.GetFlowLogs:input_type -> bisonet.v2.TenantRequest
-	107, // 203: bisonet.v2.AdminService.UpdateFlowLogs:input_type -> bisonet.v2.FlowLogsConfig
-	10,  // 204: bisonet.v2.AdminService.GetFileSharing:input_type -> bisonet.v2.TenantRequest
-	108, // 205: bisonet.v2.AdminService.UpdateFileSharing:input_type -> bisonet.v2.FileSharingConfig
-	109, // 206: bisonet.v2.AdminService.ConfigureAuditSink:input_type -> bisonet.v2.AuditSinkConfig
-	113, // 207: bisonet.v2.RelayService.RegisterRelay:input_type -> bisonet.v2.RegisterRelayRequest
-	114, // 208: bisonet.v2.RelayService.HeartbeatRelay:input_type -> bisonet.v2.RelayHeartbeat
-	123, // 209: bisonet.v2.RelayService.ListRelays:input_type -> bisonet.v2.ListRelaysRequest
-	125, // 210: bisonet.v2.RelayService.GetRelayMap:input_type -> bisonet.v2.RelayMapRequest
-	13,  // 211: bisonet.v2.RelayService.RevokeRelay:input_type -> bisonet.v2.RelayID
-	128, // 212: bisonet.v2.RelayService.GetRelayMetrics:input_type -> bisonet.v2.RelayMetricsRequest
-	101, // 213: bisonet.v2.RelayService.ResolvePublicName:input_type -> bisonet.v2.PublicNameRequest
-	182, // 214: bisonet.v2.RelayService.WatchPublicChanges:input_type -> google.protobuf.Empty
-	117, // 215: bisonet.v2.RelayService.CheckPublicConnections:input_type -> bisonet.v2.PublicNodeList
-	127, // 216: bisonet.v2.RelayService.DrainRelay:input_type -> bisonet.v2.DrainRelayRequest
-	132, // 217: bisonet.v2.DevicePostureService.EvaluateDeviceCompliance:input_type -> bisonet.v2.PostureEvaluationRequest
-	11,  // 218: bisonet.v2.DevicePostureService.GetDevicePosture:input_type -> bisonet.v2.NodeID
-	134, // 219: bisonet.v2.DevicePostureService.UpdatePosturePolicy:input_type -> bisonet.v2.PosturePolicy
-	110, // 220: bisonet.v2.DevicePostureService.QuarantineNode:input_type -> bisonet.v2.QuarantineNodeRequest
-	11,  // 221: bisonet.v2.DevicePostureService.ReleaseQuarantine:input_type -> bisonet.v2.NodeID
-	136, // 222: bisonet.v2.TenantSharingService.CreateNetworkShare:input_type -> bisonet.v2.CreateNetworkShareRequest
-	137, // 223: bisonet.v2.TenantSharingService.AcceptNetworkShare:input_type -> bisonet.v2.ShareDecisionRequest
-	137, // 224: bisonet.v2.TenantSharingService.RejectNetworkShare:input_type -> bisonet.v2.ShareDecisionRequest
-	14,  // 225: bisonet.v2.TenantSharingService.RevokeNetworkShare:input_type -> bisonet.v2.ShareID
-	138, // 226: bisonet.v2.TenantSharingService.ListNetworkShares:input_type -> bisonet.v2.ListNetworkSharesRequest
-	14,  // 227: bisonet.v2.TenantSharingService.GetNetworkShare:input_type -> bisonet.v2.ShareID
-	140, // 228: bisonet.v2.TenantSharingService.UpdateSharePolicy:input_type -> bisonet.v2.UpdateSharePolicyRequest
-	141, // 229: bisonet.v2.PolicyEngineService.EvaluateAccess:input_type -> bisonet.v2.AccessDecisionRequest
-	96,  // 230: bisonet.v2.PolicyEngineService.ValidatePolicy:input_type -> bisonet.v2.ACLPolicy
-	145, // 231: bisonet.v2.PolicyEngineService.CompilePolicy:input_type -> bisonet.v2.PolicyCompileRequest
-	147, // 232: bisonet.v2.PolicyEngineService.SimulatePolicy:input_type -> bisonet.v2.PolicySimulationRequest
-	149, // 233: bisonet.v2.PolicyEngineService.RollbackPolicy:input_type -> bisonet.v2.PolicyRollbackRequest
-	150, // 234: bisonet.v2.PolicyEngineService.ListPolicyVersions:input_type -> bisonet.v2.ListPolicyVersionsRequest
-	153, // 235: bisonet.v2.PolicyEngineService.GetPolicyVersion:input_type -> bisonet.v2.GetPolicyVersionRequest
-	154, // 236: bisonet.v2.PolicyEngineService.PreviewAccess:input_type -> bisonet.v2.PreviewAccessRequest
-	158, // 237: bisonet.v2.CryptoService.IssueNodeCertificate:input_type -> bisonet.v2.IssueCertificateRequest
-	159, // 238: bisonet.v2.CryptoService.RenewNodeCertificate:input_type -> bisonet.v2.RenewCertificateRequest
-	161, // 239: bisonet.v2.CryptoService.RenewServiceCertificate:input_type -> bisonet.v2.RenewServiceCertificateRequest
-	160, // 240: bisonet.v2.CryptoService.IssueServerCertificate:input_type -> bisonet.v2.IssueServerCertificateRequest
-	163, // 241: bisonet.v2.CryptoService.RevokeIdentity:input_type -> bisonet.v2.RevokeIdentityRequest
-	15,  // 242: bisonet.v2.CryptoService.GetRevocationStatus:input_type -> bisonet.v2.IdentityID
-	165, // 243: bisonet.v2.CryptoService.SignConfiguration:input_type -> bisonet.v2.SignObjectRequest
-	167, // 244: bisonet.v2.CryptoService.VerifySignature:input_type -> bisonet.v2.VerifyObjectRequest
-	169, // 245: bisonet.v2.CryptoService.TriggerCryptoLock:input_type -> bisonet.v2.CryptoLockRequest
-	171, // 246: bisonet.v2.NetworkService.AllocateOverlayIP:input_type -> bisonet.v2.AllocateIPRequest
-	172, // 247: bisonet.v2.NetworkService.ReleaseOverlayIP:input_type -> bisonet.v2.ReleaseIPRequest
-	87,  // 248: bisonet.v2.NetworkService.ApproveRoute:input_type -> bisonet.v2.ApproveRoutesRequest
-	175, // 249: bisonet.v2.NetworkService.WithdrawRoute:input_type -> bisonet.v2.WithdrawRouteRequest
-	176, // 250: bisonet.v2.NetworkService.ApproveRelay:input_type -> bisonet.v2.NodeRelayRequest
-	176, // 251: bisonet.v2.NetworkService.WithdrawRelay:input_type -> bisonet.v2.NodeRelayRequest
-	10,  // 252: bisonet.v2.NetworkService.GetDNSConfig:input_type -> bisonet.v2.TenantRequest
-	97,  // 253: bisonet.v2.NetworkService.UpdateDNSConfig:input_type -> bisonet.v2.DNSConfig
-	18,  // 254: bisonet.v2.AgentService.EnrollNode:output_type -> bisonet.v2.EnrollResponse
-	23,  // 255: bisonet.v2.AgentService.StreamNetmap:output_type -> bisonet.v2.NetmapUpdate
-	60,  // 256: bisonet.v2.AgentService.RenewNodeKey:output_type -> bisonet.v2.RenewResponse
-	62,  // 257: bisonet.v2.AgentService.AdvertiseRoutes:output_type -> bisonet.v2.RouteAdvertiseResponse
-	64,  // 258: bisonet.v2.AgentService.AdvertiseRelay:output_type -> bisonet.v2.NodeRelayRecord
-	182, // 259: bisonet.v2.AgentService.AdvertiseSSH:output_type -> google.protobuf.Empty
-	182, // 260: bisonet.v2.AgentService.ReportSSHSession:output_type -> google.protobuf.Empty
-	53,  // 261: bisonet.v2.AgentService.RequestSSHCheck:output_type -> bisonet.v2.SSHCheckState
-	53,  // 262: bisonet.v2.AgentService.WaitSSHCheck:output_type -> bisonet.v2.SSHCheckState
-	34,  // 263: bisonet.v2.AgentService.AdvertiseServices:output_type -> bisonet.v2.ServiceAdvertiseResponse
-	182, // 264: bisonet.v2.AgentService.ReportServiceHealth:output_type -> google.protobuf.Empty
-	182, // 265: bisonet.v2.AgentService.ReportAppEvents:output_type -> google.protobuf.Empty
-	182, // 266: bisonet.v2.AgentService.ReportFlowLogs:output_type -> google.protobuf.Empty
-	182, // 267: bisonet.v2.AgentService.ReportFileTransfers:output_type -> google.protobuf.Empty
-	30,  // 268: bisonet.v2.AgentService.SetPublicExposure:output_type -> bisonet.v2.PublicExposureState
-	182, // 269: bisonet.v2.AgentService.SetACMEChallenge:output_type -> google.protobuf.Empty
-	182, // 270: bisonet.v2.AgentService.DeregisterNode:output_type -> google.protobuf.Empty
-	182, // 271: bisonet.v2.AgentService.ReportPathMetrics:output_type -> google.protobuf.Empty
-	182, // 272: bisonet.v2.AgentService.AcknowledgeConfig:output_type -> google.protobuf.Empty
-	133, // 273: bisonet.v2.AgentService.ReportDevicePosture:output_type -> bisonet.v2.PostureEvaluation
-	92,  // 274: bisonet.v2.CloudSyncService.CreateAuthKey:output_type -> bisonet.v2.PreAuthKey
-	72,  // 275: bisonet.v2.CloudSyncService.SyncWorkload:output_type -> bisonet.v2.WorkloadSyncResponse
-	182, // 276: bisonet.v2.CloudSyncService.RevokeWorkload:output_type -> google.protobuf.Empty
-	76,  // 277: bisonet.v2.CloudSyncService.GetTenantNetworkSummary:output_type -> bisonet.v2.NetworkSummaryResponse
-	75,  // 278: bisonet.v2.CloudSyncService.WatchEvents:output_type -> bisonet.v2.PlatformEvent
-	70,  // 279: bisonet.v2.CloudSyncService.ReadLogStream:output_type -> bisonet.v2.LogStreamPage
-	84,  // 280: bisonet.v2.AdminService.ListNodes:output_type -> bisonet.v2.ListNodesResponse
-	85,  // 281: bisonet.v2.AdminService.GetNode:output_type -> bisonet.v2.NodeDetail
-	85,  // 282: bisonet.v2.AdminService.ApproveNode:output_type -> bisonet.v2.NodeDetail
-	85,  // 283: bisonet.v2.AdminService.UpdateNodeTags:output_type -> bisonet.v2.NodeDetail
-	85,  // 284: bisonet.v2.AdminService.SetNodeExpiry:output_type -> bisonet.v2.NodeDetail
-	85,  // 285: bisonet.v2.AdminService.RenameNode:output_type -> bisonet.v2.NodeDetail
-	182, // 286: bisonet.v2.AdminService.DeleteNode:output_type -> google.protobuf.Empty
-	92,  // 287: bisonet.v2.AdminService.CreatePreAuthKey:output_type -> bisonet.v2.PreAuthKey
-	94,  // 288: bisonet.v2.AdminService.ListPreAuthKeys:output_type -> bisonet.v2.ListPreAuthKeysResponse
-	182, // 289: bisonet.v2.AdminService.RevokePreAuthKey:output_type -> google.protobuf.Empty
-	96,  // 290: bisonet.v2.AdminService.GetACLPolicy:output_type -> bisonet.v2.ACLPolicy
-	96,  // 291: bisonet.v2.AdminService.UpdateACLPolicy:output_type -> bisonet.v2.ACLPolicy
-	99,  // 292: bisonet.v2.AdminService.GetTenantPlan:output_type -> bisonet.v2.TenantPlan
-	99,  // 293: bisonet.v2.AdminService.UpdateTenantPlan:output_type -> bisonet.v2.TenantPlan
-	105, // 294: bisonet.v2.AdminService.QueryAuditLogs:output_type -> bisonet.v2.AuditLogPage
-	54,  // 295: bisonet.v2.AdminService.GetSSHCheck:output_type -> bisonet.v2.SSHCheck
-	54,  // 296: bisonet.v2.AdminService.DecideSSHCheck:output_type -> bisonet.v2.SSHCheck
-	49,  // 297: bisonet.v2.AdminService.ListServices:output_type -> bisonet.v2.ServiceList
-	47,  // 298: bisonet.v2.AdminService.CreateService:output_type -> bisonet.v2.VirtualService
-	47,  // 299: bisonet.v2.AdminService.UpdateService:output_type -> bisonet.v2.VirtualService
-	182, // 300: bisonet.v2.AdminService.DeleteService:output_type -> google.protobuf.Empty
-	47,  // 301: bisonet.v2.AdminService.DecideServiceHost:output_type -> bisonet.v2.VirtualService
-	79,  // 302: bisonet.v2.AdminService.ListPublicExposures:output_type -> bisonet.v2.PublicExposureList
-	77,  // 303: bisonet.v2.AdminService.SetPublicExposureBlocked:output_type -> bisonet.v2.PublicExposureRecord
-	77,  // 304: bisonet.v2.AdminService.SuspendPublicExposure:output_type -> bisonet.v2.PublicExposureRecord
-	79,  // 305: bisonet.v2.AdminService.SearchPublicExposures:output_type -> bisonet.v2.PublicExposureList
-	106, // 306: bisonet.v2.AdminService.GetOfflineAlerts:output_type -> bisonet.v2.OfflineAlertConfig
-	106, // 307: bisonet.v2.AdminService.UpdateOfflineAlerts:output_type -> bisonet.v2.OfflineAlertConfig
-	107, // 308: bisonet.v2.AdminService.GetFlowLogs:output_type -> bisonet.v2.FlowLogsConfig
-	107, // 309: bisonet.v2.AdminService.UpdateFlowLogs:output_type -> bisonet.v2.FlowLogsConfig
-	108, // 310: bisonet.v2.AdminService.GetFileSharing:output_type -> bisonet.v2.FileSharingConfig
-	108, // 311: bisonet.v2.AdminService.UpdateFileSharing:output_type -> bisonet.v2.FileSharingConfig
-	109, // 312: bisonet.v2.AdminService.ConfigureAuditSink:output_type -> bisonet.v2.AuditSinkConfig
-	112, // 313: bisonet.v2.RelayService.RegisterRelay:output_type -> bisonet.v2.RelayNode
-	120, // 314: bisonet.v2.RelayService.HeartbeatRelay:output_type -> bisonet.v2.RelayDirective
-	124, // 315: bisonet.v2.RelayService.ListRelays:output_type -> bisonet.v2.ListRelaysResponse
-	126, // 316: bisonet.v2.RelayService.GetRelayMap:output_type -> bisonet.v2.RelayMap
-	182, // 317: bisonet.v2.RelayService.RevokeRelay:output_type -> google.protobuf.Empty
-	129, // 318: bisonet.v2.RelayService.GetRelayMetrics:output_type -> bisonet.v2.RelayMetrics
-	102, // 319: bisonet.v2.RelayService.ResolvePublicName:output_type -> bisonet.v2.PublicNameTarget
-	116, // 320: bisonet.v2.RelayService.WatchPublicChanges:output_type -> bisonet.v2.PublicChange
-	118, // 321: bisonet.v2.RelayService.CheckPublicConnections:output_type -> bisonet.v2.PublicCutList
-	112, // 322: bisonet.v2.RelayService.DrainRelay:output_type -> bisonet.v2.RelayNode
-	133, // 323: bisonet.v2.DevicePostureService.EvaluateDeviceCompliance:output_type -> bisonet.v2.PostureEvaluation
-	131, // 324: bisonet.v2.DevicePostureService.GetDevicePosture:output_type -> bisonet.v2.DevicePosture
-	134, // 325: bisonet.v2.DevicePostureService.UpdatePosturePolicy:output_type -> bisonet.v2.PosturePolicy
-	85,  // 326: bisonet.v2.DevicePostureService.QuarantineNode:output_type -> bisonet.v2.NodeDetail
-	85,  // 327: bisonet.v2.DevicePostureService.ReleaseQuarantine:output_type -> bisonet.v2.NodeDetail
-	135, // 328: bisonet.v2.TenantSharingService.CreateNetworkShare:output_type -> bisonet.v2.NetworkShare
-	135, // 329: bisonet.v2.TenantSharingService.AcceptNetworkShare:output_type -> bisonet.v2.NetworkShare
-	135, // 330: bisonet.v2.TenantSharingService.RejectNetworkShare:output_type -> bisonet.v2.NetworkShare
-	182, // 331: bisonet.v2.TenantSharingService.RevokeNetworkShare:output_type -> google.protobuf.Empty
-	139, // 332: bisonet.v2.TenantSharingService.ListNetworkShares:output_type -> bisonet.v2.ListNetworkSharesResponse
-	135, // 333: bisonet.v2.TenantSharingService.GetNetworkShare:output_type -> bisonet.v2.NetworkShare
-	135, // 334: bisonet.v2.TenantSharingService.UpdateSharePolicy:output_type -> bisonet.v2.NetworkShare
-	142, // 335: bisonet.v2.PolicyEngineService.EvaluateAccess:output_type -> bisonet.v2.AccessDecision
-	143, // 336: bisonet.v2.PolicyEngineService.ValidatePolicy:output_type -> bisonet.v2.PolicyValidationResult
-	146, // 337: bisonet.v2.PolicyEngineService.CompilePolicy:output_type -> bisonet.v2.SignedPolicyBundle
-	148, // 338: bisonet.v2.PolicyEngineService.SimulatePolicy:output_type -> bisonet.v2.PolicySimulationResult
-	96,  // 339: bisonet.v2.PolicyEngineService.RollbackPolicy:output_type -> bisonet.v2.ACLPolicy
-	151, // 340: bisonet.v2.PolicyEngineService.ListPolicyVersions:output_type -> bisonet.v2.ListPolicyVersionsResponse
-	96,  // 341: bisonet.v2.PolicyEngineService.GetPolicyVersion:output_type -> bisonet.v2.ACLPolicy
-	155, // 342: bisonet.v2.PolicyEngineService.PreviewAccess:output_type -> bisonet.v2.PreviewAccessResponse
-	162, // 343: bisonet.v2.CryptoService.IssueNodeCertificate:output_type -> bisonet.v2.CertificateResponse
-	162, // 344: bisonet.v2.CryptoService.RenewNodeCertificate:output_type -> bisonet.v2.CertificateResponse
-	162, // 345: bisonet.v2.CryptoService.RenewServiceCertificate:output_type -> bisonet.v2.CertificateResponse
-	162, // 346: bisonet.v2.CryptoService.IssueServerCertificate:output_type -> bisonet.v2.CertificateResponse
-	182, // 347: bisonet.v2.CryptoService.RevokeIdentity:output_type -> google.protobuf.Empty
-	164, // 348: bisonet.v2.CryptoService.GetRevocationStatus:output_type -> bisonet.v2.RevocationStatus
-	166, // 349: bisonet.v2.CryptoService.SignConfiguration:output_type -> bisonet.v2.SignedObject
-	168, // 350: bisonet.v2.CryptoService.VerifySignature:output_type -> bisonet.v2.SignatureVerification
-	170, // 351: bisonet.v2.CryptoService.TriggerCryptoLock:output_type -> bisonet.v2.CryptoLockStatus
-	173, // 352: bisonet.v2.NetworkService.AllocateOverlayIP:output_type -> bisonet.v2.IPLease
-	182, // 353: bisonet.v2.NetworkService.ReleaseOverlayIP:output_type -> google.protobuf.Empty
-	174, // 354: bisonet.v2.NetworkService.ApproveRoute:output_type -> bisonet.v2.RouteRecord
-	182, // 355: bisonet.v2.NetworkService.WithdrawRoute:output_type -> google.protobuf.Empty
-	64,  // 356: bisonet.v2.NetworkService.ApproveRelay:output_type -> bisonet.v2.NodeRelayRecord
-	182, // 357: bisonet.v2.NetworkService.WithdrawRelay:output_type -> google.protobuf.Empty
-	97,  // 358: bisonet.v2.NetworkService.GetDNSConfig:output_type -> bisonet.v2.DNSConfig
-	97,  // 359: bisonet.v2.NetworkService.UpdateDNSConfig:output_type -> bisonet.v2.DNSConfig
-	254, // [254:360] is the sub-list for method output_type
-	148, // [148:254] is the sub-list for method input_type
+	10,  // 188: bisonet.v2.AdminService.GetTenantSettings:input_type -> bisonet.v2.TenantRequest
+	100, // 189: bisonet.v2.AdminService.UpdateTenantSettings:input_type -> bisonet.v2.TenantSettings
+	104, // 190: bisonet.v2.AdminService.QueryAuditLogs:input_type -> bisonet.v2.AuditFilter
+	52,  // 191: bisonet.v2.AdminService.GetSSHCheck:input_type -> bisonet.v2.SSHCheckID
+	55,  // 192: bisonet.v2.AdminService.DecideSSHCheck:input_type -> bisonet.v2.SSHCheckDecision
+	10,  // 193: bisonet.v2.AdminService.ListServices:input_type -> bisonet.v2.TenantRequest
+	44,  // 194: bisonet.v2.AdminService.CreateService:input_type -> bisonet.v2.ServiceSpec
+	44,  // 195: bisonet.v2.AdminService.UpdateService:input_type -> bisonet.v2.ServiceSpec
+	45,  // 196: bisonet.v2.AdminService.DeleteService:input_type -> bisonet.v2.ServiceRef
+	46,  // 197: bisonet.v2.AdminService.DecideServiceHost:input_type -> bisonet.v2.ServiceHostDecision
+	10,  // 198: bisonet.v2.AdminService.ListPublicExposures:input_type -> bisonet.v2.TenantRequest
+	80,  // 199: bisonet.v2.AdminService.SetPublicExposureBlocked:input_type -> bisonet.v2.PublicExposureBlockRequest
+	81,  // 200: bisonet.v2.AdminService.SuspendPublicExposure:input_type -> bisonet.v2.PublicExposureSuspendRequest
+	82,  // 201: bisonet.v2.AdminService.SearchPublicExposures:input_type -> bisonet.v2.PublicExposureSearch
+	10,  // 202: bisonet.v2.AdminService.GetOfflineAlerts:input_type -> bisonet.v2.TenantRequest
+	107, // 203: bisonet.v2.AdminService.UpdateOfflineAlerts:input_type -> bisonet.v2.OfflineAlertConfig
+	10,  // 204: bisonet.v2.AdminService.GetFlowLogs:input_type -> bisonet.v2.TenantRequest
+	108, // 205: bisonet.v2.AdminService.UpdateFlowLogs:input_type -> bisonet.v2.FlowLogsConfig
+	10,  // 206: bisonet.v2.AdminService.GetFileSharing:input_type -> bisonet.v2.TenantRequest
+	109, // 207: bisonet.v2.AdminService.UpdateFileSharing:input_type -> bisonet.v2.FileSharingConfig
+	110, // 208: bisonet.v2.AdminService.ConfigureAuditSink:input_type -> bisonet.v2.AuditSinkConfig
+	114, // 209: bisonet.v2.RelayService.RegisterRelay:input_type -> bisonet.v2.RegisterRelayRequest
+	115, // 210: bisonet.v2.RelayService.HeartbeatRelay:input_type -> bisonet.v2.RelayHeartbeat
+	124, // 211: bisonet.v2.RelayService.ListRelays:input_type -> bisonet.v2.ListRelaysRequest
+	126, // 212: bisonet.v2.RelayService.GetRelayMap:input_type -> bisonet.v2.RelayMapRequest
+	13,  // 213: bisonet.v2.RelayService.RevokeRelay:input_type -> bisonet.v2.RelayID
+	129, // 214: bisonet.v2.RelayService.GetRelayMetrics:input_type -> bisonet.v2.RelayMetricsRequest
+	102, // 215: bisonet.v2.RelayService.ResolvePublicName:input_type -> bisonet.v2.PublicNameRequest
+	183, // 216: bisonet.v2.RelayService.WatchPublicChanges:input_type -> google.protobuf.Empty
+	118, // 217: bisonet.v2.RelayService.CheckPublicConnections:input_type -> bisonet.v2.PublicNodeList
+	128, // 218: bisonet.v2.RelayService.DrainRelay:input_type -> bisonet.v2.DrainRelayRequest
+	133, // 219: bisonet.v2.DevicePostureService.EvaluateDeviceCompliance:input_type -> bisonet.v2.PostureEvaluationRequest
+	11,  // 220: bisonet.v2.DevicePostureService.GetDevicePosture:input_type -> bisonet.v2.NodeID
+	135, // 221: bisonet.v2.DevicePostureService.UpdatePosturePolicy:input_type -> bisonet.v2.PosturePolicy
+	111, // 222: bisonet.v2.DevicePostureService.QuarantineNode:input_type -> bisonet.v2.QuarantineNodeRequest
+	11,  // 223: bisonet.v2.DevicePostureService.ReleaseQuarantine:input_type -> bisonet.v2.NodeID
+	137, // 224: bisonet.v2.TenantSharingService.CreateNetworkShare:input_type -> bisonet.v2.CreateNetworkShareRequest
+	138, // 225: bisonet.v2.TenantSharingService.AcceptNetworkShare:input_type -> bisonet.v2.ShareDecisionRequest
+	138, // 226: bisonet.v2.TenantSharingService.RejectNetworkShare:input_type -> bisonet.v2.ShareDecisionRequest
+	14,  // 227: bisonet.v2.TenantSharingService.RevokeNetworkShare:input_type -> bisonet.v2.ShareID
+	139, // 228: bisonet.v2.TenantSharingService.ListNetworkShares:input_type -> bisonet.v2.ListNetworkSharesRequest
+	14,  // 229: bisonet.v2.TenantSharingService.GetNetworkShare:input_type -> bisonet.v2.ShareID
+	141, // 230: bisonet.v2.TenantSharingService.UpdateSharePolicy:input_type -> bisonet.v2.UpdateSharePolicyRequest
+	142, // 231: bisonet.v2.PolicyEngineService.EvaluateAccess:input_type -> bisonet.v2.AccessDecisionRequest
+	96,  // 232: bisonet.v2.PolicyEngineService.ValidatePolicy:input_type -> bisonet.v2.ACLPolicy
+	146, // 233: bisonet.v2.PolicyEngineService.CompilePolicy:input_type -> bisonet.v2.PolicyCompileRequest
+	148, // 234: bisonet.v2.PolicyEngineService.SimulatePolicy:input_type -> bisonet.v2.PolicySimulationRequest
+	150, // 235: bisonet.v2.PolicyEngineService.RollbackPolicy:input_type -> bisonet.v2.PolicyRollbackRequest
+	151, // 236: bisonet.v2.PolicyEngineService.ListPolicyVersions:input_type -> bisonet.v2.ListPolicyVersionsRequest
+	154, // 237: bisonet.v2.PolicyEngineService.GetPolicyVersion:input_type -> bisonet.v2.GetPolicyVersionRequest
+	155, // 238: bisonet.v2.PolicyEngineService.PreviewAccess:input_type -> bisonet.v2.PreviewAccessRequest
+	159, // 239: bisonet.v2.CryptoService.IssueNodeCertificate:input_type -> bisonet.v2.IssueCertificateRequest
+	160, // 240: bisonet.v2.CryptoService.RenewNodeCertificate:input_type -> bisonet.v2.RenewCertificateRequest
+	162, // 241: bisonet.v2.CryptoService.RenewServiceCertificate:input_type -> bisonet.v2.RenewServiceCertificateRequest
+	161, // 242: bisonet.v2.CryptoService.IssueServerCertificate:input_type -> bisonet.v2.IssueServerCertificateRequest
+	164, // 243: bisonet.v2.CryptoService.RevokeIdentity:input_type -> bisonet.v2.RevokeIdentityRequest
+	15,  // 244: bisonet.v2.CryptoService.GetRevocationStatus:input_type -> bisonet.v2.IdentityID
+	166, // 245: bisonet.v2.CryptoService.SignConfiguration:input_type -> bisonet.v2.SignObjectRequest
+	168, // 246: bisonet.v2.CryptoService.VerifySignature:input_type -> bisonet.v2.VerifyObjectRequest
+	170, // 247: bisonet.v2.CryptoService.TriggerCryptoLock:input_type -> bisonet.v2.CryptoLockRequest
+	172, // 248: bisonet.v2.NetworkService.AllocateOverlayIP:input_type -> bisonet.v2.AllocateIPRequest
+	173, // 249: bisonet.v2.NetworkService.ReleaseOverlayIP:input_type -> bisonet.v2.ReleaseIPRequest
+	87,  // 250: bisonet.v2.NetworkService.ApproveRoute:input_type -> bisonet.v2.ApproveRoutesRequest
+	176, // 251: bisonet.v2.NetworkService.WithdrawRoute:input_type -> bisonet.v2.WithdrawRouteRequest
+	177, // 252: bisonet.v2.NetworkService.ApproveRelay:input_type -> bisonet.v2.NodeRelayRequest
+	177, // 253: bisonet.v2.NetworkService.WithdrawRelay:input_type -> bisonet.v2.NodeRelayRequest
+	10,  // 254: bisonet.v2.NetworkService.GetDNSConfig:input_type -> bisonet.v2.TenantRequest
+	97,  // 255: bisonet.v2.NetworkService.UpdateDNSConfig:input_type -> bisonet.v2.DNSConfig
+	18,  // 256: bisonet.v2.AgentService.EnrollNode:output_type -> bisonet.v2.EnrollResponse
+	23,  // 257: bisonet.v2.AgentService.StreamNetmap:output_type -> bisonet.v2.NetmapUpdate
+	60,  // 258: bisonet.v2.AgentService.RenewNodeKey:output_type -> bisonet.v2.RenewResponse
+	62,  // 259: bisonet.v2.AgentService.AdvertiseRoutes:output_type -> bisonet.v2.RouteAdvertiseResponse
+	64,  // 260: bisonet.v2.AgentService.AdvertiseRelay:output_type -> bisonet.v2.NodeRelayRecord
+	183, // 261: bisonet.v2.AgentService.AdvertiseSSH:output_type -> google.protobuf.Empty
+	183, // 262: bisonet.v2.AgentService.ReportSSHSession:output_type -> google.protobuf.Empty
+	53,  // 263: bisonet.v2.AgentService.RequestSSHCheck:output_type -> bisonet.v2.SSHCheckState
+	53,  // 264: bisonet.v2.AgentService.WaitSSHCheck:output_type -> bisonet.v2.SSHCheckState
+	34,  // 265: bisonet.v2.AgentService.AdvertiseServices:output_type -> bisonet.v2.ServiceAdvertiseResponse
+	183, // 266: bisonet.v2.AgentService.ReportServiceHealth:output_type -> google.protobuf.Empty
+	183, // 267: bisonet.v2.AgentService.ReportAppEvents:output_type -> google.protobuf.Empty
+	183, // 268: bisonet.v2.AgentService.ReportFlowLogs:output_type -> google.protobuf.Empty
+	183, // 269: bisonet.v2.AgentService.ReportFileTransfers:output_type -> google.protobuf.Empty
+	30,  // 270: bisonet.v2.AgentService.SetPublicExposure:output_type -> bisonet.v2.PublicExposureState
+	183, // 271: bisonet.v2.AgentService.SetACMEChallenge:output_type -> google.protobuf.Empty
+	183, // 272: bisonet.v2.AgentService.DeregisterNode:output_type -> google.protobuf.Empty
+	183, // 273: bisonet.v2.AgentService.ReportPathMetrics:output_type -> google.protobuf.Empty
+	183, // 274: bisonet.v2.AgentService.AcknowledgeConfig:output_type -> google.protobuf.Empty
+	134, // 275: bisonet.v2.AgentService.ReportDevicePosture:output_type -> bisonet.v2.PostureEvaluation
+	92,  // 276: bisonet.v2.CloudSyncService.CreateAuthKey:output_type -> bisonet.v2.PreAuthKey
+	72,  // 277: bisonet.v2.CloudSyncService.SyncWorkload:output_type -> bisonet.v2.WorkloadSyncResponse
+	183, // 278: bisonet.v2.CloudSyncService.RevokeWorkload:output_type -> google.protobuf.Empty
+	76,  // 279: bisonet.v2.CloudSyncService.GetTenantNetworkSummary:output_type -> bisonet.v2.NetworkSummaryResponse
+	75,  // 280: bisonet.v2.CloudSyncService.WatchEvents:output_type -> bisonet.v2.PlatformEvent
+	70,  // 281: bisonet.v2.CloudSyncService.ReadLogStream:output_type -> bisonet.v2.LogStreamPage
+	84,  // 282: bisonet.v2.AdminService.ListNodes:output_type -> bisonet.v2.ListNodesResponse
+	85,  // 283: bisonet.v2.AdminService.GetNode:output_type -> bisonet.v2.NodeDetail
+	85,  // 284: bisonet.v2.AdminService.ApproveNode:output_type -> bisonet.v2.NodeDetail
+	85,  // 285: bisonet.v2.AdminService.UpdateNodeTags:output_type -> bisonet.v2.NodeDetail
+	85,  // 286: bisonet.v2.AdminService.SetNodeExpiry:output_type -> bisonet.v2.NodeDetail
+	85,  // 287: bisonet.v2.AdminService.RenameNode:output_type -> bisonet.v2.NodeDetail
+	183, // 288: bisonet.v2.AdminService.DeleteNode:output_type -> google.protobuf.Empty
+	92,  // 289: bisonet.v2.AdminService.CreatePreAuthKey:output_type -> bisonet.v2.PreAuthKey
+	94,  // 290: bisonet.v2.AdminService.ListPreAuthKeys:output_type -> bisonet.v2.ListPreAuthKeysResponse
+	183, // 291: bisonet.v2.AdminService.RevokePreAuthKey:output_type -> google.protobuf.Empty
+	96,  // 292: bisonet.v2.AdminService.GetACLPolicy:output_type -> bisonet.v2.ACLPolicy
+	96,  // 293: bisonet.v2.AdminService.UpdateACLPolicy:output_type -> bisonet.v2.ACLPolicy
+	99,  // 294: bisonet.v2.AdminService.GetTenantPlan:output_type -> bisonet.v2.TenantPlan
+	99,  // 295: bisonet.v2.AdminService.UpdateTenantPlan:output_type -> bisonet.v2.TenantPlan
+	100, // 296: bisonet.v2.AdminService.GetTenantSettings:output_type -> bisonet.v2.TenantSettings
+	100, // 297: bisonet.v2.AdminService.UpdateTenantSettings:output_type -> bisonet.v2.TenantSettings
+	106, // 298: bisonet.v2.AdminService.QueryAuditLogs:output_type -> bisonet.v2.AuditLogPage
+	54,  // 299: bisonet.v2.AdminService.GetSSHCheck:output_type -> bisonet.v2.SSHCheck
+	54,  // 300: bisonet.v2.AdminService.DecideSSHCheck:output_type -> bisonet.v2.SSHCheck
+	49,  // 301: bisonet.v2.AdminService.ListServices:output_type -> bisonet.v2.ServiceList
+	47,  // 302: bisonet.v2.AdminService.CreateService:output_type -> bisonet.v2.VirtualService
+	47,  // 303: bisonet.v2.AdminService.UpdateService:output_type -> bisonet.v2.VirtualService
+	183, // 304: bisonet.v2.AdminService.DeleteService:output_type -> google.protobuf.Empty
+	47,  // 305: bisonet.v2.AdminService.DecideServiceHost:output_type -> bisonet.v2.VirtualService
+	79,  // 306: bisonet.v2.AdminService.ListPublicExposures:output_type -> bisonet.v2.PublicExposureList
+	77,  // 307: bisonet.v2.AdminService.SetPublicExposureBlocked:output_type -> bisonet.v2.PublicExposureRecord
+	77,  // 308: bisonet.v2.AdminService.SuspendPublicExposure:output_type -> bisonet.v2.PublicExposureRecord
+	79,  // 309: bisonet.v2.AdminService.SearchPublicExposures:output_type -> bisonet.v2.PublicExposureList
+	107, // 310: bisonet.v2.AdminService.GetOfflineAlerts:output_type -> bisonet.v2.OfflineAlertConfig
+	107, // 311: bisonet.v2.AdminService.UpdateOfflineAlerts:output_type -> bisonet.v2.OfflineAlertConfig
+	108, // 312: bisonet.v2.AdminService.GetFlowLogs:output_type -> bisonet.v2.FlowLogsConfig
+	108, // 313: bisonet.v2.AdminService.UpdateFlowLogs:output_type -> bisonet.v2.FlowLogsConfig
+	109, // 314: bisonet.v2.AdminService.GetFileSharing:output_type -> bisonet.v2.FileSharingConfig
+	109, // 315: bisonet.v2.AdminService.UpdateFileSharing:output_type -> bisonet.v2.FileSharingConfig
+	110, // 316: bisonet.v2.AdminService.ConfigureAuditSink:output_type -> bisonet.v2.AuditSinkConfig
+	113, // 317: bisonet.v2.RelayService.RegisterRelay:output_type -> bisonet.v2.RelayNode
+	121, // 318: bisonet.v2.RelayService.HeartbeatRelay:output_type -> bisonet.v2.RelayDirective
+	125, // 319: bisonet.v2.RelayService.ListRelays:output_type -> bisonet.v2.ListRelaysResponse
+	127, // 320: bisonet.v2.RelayService.GetRelayMap:output_type -> bisonet.v2.RelayMap
+	183, // 321: bisonet.v2.RelayService.RevokeRelay:output_type -> google.protobuf.Empty
+	130, // 322: bisonet.v2.RelayService.GetRelayMetrics:output_type -> bisonet.v2.RelayMetrics
+	103, // 323: bisonet.v2.RelayService.ResolvePublicName:output_type -> bisonet.v2.PublicNameTarget
+	117, // 324: bisonet.v2.RelayService.WatchPublicChanges:output_type -> bisonet.v2.PublicChange
+	119, // 325: bisonet.v2.RelayService.CheckPublicConnections:output_type -> bisonet.v2.PublicCutList
+	113, // 326: bisonet.v2.RelayService.DrainRelay:output_type -> bisonet.v2.RelayNode
+	134, // 327: bisonet.v2.DevicePostureService.EvaluateDeviceCompliance:output_type -> bisonet.v2.PostureEvaluation
+	132, // 328: bisonet.v2.DevicePostureService.GetDevicePosture:output_type -> bisonet.v2.DevicePosture
+	135, // 329: bisonet.v2.DevicePostureService.UpdatePosturePolicy:output_type -> bisonet.v2.PosturePolicy
+	85,  // 330: bisonet.v2.DevicePostureService.QuarantineNode:output_type -> bisonet.v2.NodeDetail
+	85,  // 331: bisonet.v2.DevicePostureService.ReleaseQuarantine:output_type -> bisonet.v2.NodeDetail
+	136, // 332: bisonet.v2.TenantSharingService.CreateNetworkShare:output_type -> bisonet.v2.NetworkShare
+	136, // 333: bisonet.v2.TenantSharingService.AcceptNetworkShare:output_type -> bisonet.v2.NetworkShare
+	136, // 334: bisonet.v2.TenantSharingService.RejectNetworkShare:output_type -> bisonet.v2.NetworkShare
+	183, // 335: bisonet.v2.TenantSharingService.RevokeNetworkShare:output_type -> google.protobuf.Empty
+	140, // 336: bisonet.v2.TenantSharingService.ListNetworkShares:output_type -> bisonet.v2.ListNetworkSharesResponse
+	136, // 337: bisonet.v2.TenantSharingService.GetNetworkShare:output_type -> bisonet.v2.NetworkShare
+	136, // 338: bisonet.v2.TenantSharingService.UpdateSharePolicy:output_type -> bisonet.v2.NetworkShare
+	143, // 339: bisonet.v2.PolicyEngineService.EvaluateAccess:output_type -> bisonet.v2.AccessDecision
+	144, // 340: bisonet.v2.PolicyEngineService.ValidatePolicy:output_type -> bisonet.v2.PolicyValidationResult
+	147, // 341: bisonet.v2.PolicyEngineService.CompilePolicy:output_type -> bisonet.v2.SignedPolicyBundle
+	149, // 342: bisonet.v2.PolicyEngineService.SimulatePolicy:output_type -> bisonet.v2.PolicySimulationResult
+	96,  // 343: bisonet.v2.PolicyEngineService.RollbackPolicy:output_type -> bisonet.v2.ACLPolicy
+	152, // 344: bisonet.v2.PolicyEngineService.ListPolicyVersions:output_type -> bisonet.v2.ListPolicyVersionsResponse
+	96,  // 345: bisonet.v2.PolicyEngineService.GetPolicyVersion:output_type -> bisonet.v2.ACLPolicy
+	156, // 346: bisonet.v2.PolicyEngineService.PreviewAccess:output_type -> bisonet.v2.PreviewAccessResponse
+	163, // 347: bisonet.v2.CryptoService.IssueNodeCertificate:output_type -> bisonet.v2.CertificateResponse
+	163, // 348: bisonet.v2.CryptoService.RenewNodeCertificate:output_type -> bisonet.v2.CertificateResponse
+	163, // 349: bisonet.v2.CryptoService.RenewServiceCertificate:output_type -> bisonet.v2.CertificateResponse
+	163, // 350: bisonet.v2.CryptoService.IssueServerCertificate:output_type -> bisonet.v2.CertificateResponse
+	183, // 351: bisonet.v2.CryptoService.RevokeIdentity:output_type -> google.protobuf.Empty
+	165, // 352: bisonet.v2.CryptoService.GetRevocationStatus:output_type -> bisonet.v2.RevocationStatus
+	167, // 353: bisonet.v2.CryptoService.SignConfiguration:output_type -> bisonet.v2.SignedObject
+	169, // 354: bisonet.v2.CryptoService.VerifySignature:output_type -> bisonet.v2.SignatureVerification
+	171, // 355: bisonet.v2.CryptoService.TriggerCryptoLock:output_type -> bisonet.v2.CryptoLockStatus
+	174, // 356: bisonet.v2.NetworkService.AllocateOverlayIP:output_type -> bisonet.v2.IPLease
+	183, // 357: bisonet.v2.NetworkService.ReleaseOverlayIP:output_type -> google.protobuf.Empty
+	175, // 358: bisonet.v2.NetworkService.ApproveRoute:output_type -> bisonet.v2.RouteRecord
+	183, // 359: bisonet.v2.NetworkService.WithdrawRoute:output_type -> google.protobuf.Empty
+	64,  // 360: bisonet.v2.NetworkService.ApproveRelay:output_type -> bisonet.v2.NodeRelayRecord
+	183, // 361: bisonet.v2.NetworkService.WithdrawRelay:output_type -> google.protobuf.Empty
+	97,  // 362: bisonet.v2.NetworkService.GetDNSConfig:output_type -> bisonet.v2.DNSConfig
+	97,  // 363: bisonet.v2.NetworkService.UpdateDNSConfig:output_type -> bisonet.v2.DNSConfig
+	256, // [256:364] is the sub-list for method output_type
+	148, // [148:256] is the sub-list for method input_type
 	148, // [148:148] is the sub-list for extension type_name
 	148, // [148:148] is the sub-list for extension extendee
 	0,   // [0:148] is the sub-list for field type_name
@@ -16042,7 +16160,7 @@ func file_bisonet_v2_bisonet_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bisonet_v2_bisonet_proto_rawDesc), len(file_bisonet_v2_bisonet_proto_rawDesc)),
 			NumEnums:      10,
-			NumMessages:   171,
+			NumMessages:   172,
 			NumExtensions: 0,
 			NumServices:   9,
 		},

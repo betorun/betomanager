@@ -787,6 +787,11 @@ message PeerInfo {
   // Le pair a donné des nouvelles au control récemment (90 s) ; changé par
   // la tâche de présence, qui renvoie la carte (ADR 0032 § 4).
   bool online = 20;
+  // home_relay_latency_ms : latence du pair vers son relais de
+  // rattachement (ms, sa dernière mesure de moins de 15 min) ; 0 :
+  // inconnue. Sert à estimer un chemin par relais (choix automatique du
+  // nœud de sortie, ADR 0010, complément du 2026-12-16).
+  uint32 home_relay_latency_ms = 21;
 }
 
 message RenewRequest {
@@ -1001,6 +1006,11 @@ service AdminService {
   rpc UpdateACLPolicy(ACLPolicy) returns (ACLPolicy);
   rpc GetTenantPlan(TenantRequest) returns (TenantPlan);
   rpc UpdateTenantPlan(TenantPlan) returns (TenantPlan);
+  // Réglages de l'organisation (ADR 0012, complément du 2026-12-16) :
+  // lus par un membre, changés par un administrateur ; ne touchent
+  // jamais l'offre.
+  rpc GetTenantSettings(TenantRequest) returns (TenantSettings);
+  rpc UpdateTenantSettings(TenantSettings) returns (TenantSettings);
   rpc QueryAuditLogs(AuditFilter) returns (AuditLogPage);
   // Mode check du SSH (ADR 0017, lot 2) : la personne qui se connecte voit
   // la demande et l'accepte ou la refuse, identité confirmée depuis peu.
@@ -1326,6 +1336,8 @@ message TenantPlan {
   int32 max_nodes = 3;
   int32 max_relays = 4;
   int32 audit_retention_days = 5;
+  // require_device_approval : lu ici ; changé par UpdateTenantSettings
+  // seulement (UpdateTenantPlan l'ignore depuis le 2026-12-16).
   bool require_device_approval = 6;
   bool posture_check_enabled = 7;
   bool cross_tenant_sharing_enabled = 8;
@@ -1358,6 +1370,20 @@ message TenantPlan {
   int32 max_device_relays = 19;
   // Services virtuels de l'organisation (ADR 0019 ; défaut 64).
   int32 max_services = 20;
+}
+
+// TenantSettings : réglages de l'organisation décidés par ses
+// administrateurs (ADR 0012, complément du 2026-12-16). Un message entier
+// à chaque UpdateTenantSettings ; d'autres réglages s'y ajouteront.
+message TenantSettings {
+  string tenant_id = 1;
+  // require_device_approval : un nouvel appareil attend l'approbation
+  // d'un administrateur.
+  bool require_device_approval = 2;
+  // key_ttl_days : durée de la clé d'un appareil à l'inscription et à la
+  // reconnexion, de 1 à 180 jours ; 0 : valeur par défaut du control
+  // (180 jours). Les appareils étiquetés restent sans échéance.
+  int32 key_ttl_days = 3;
 }
 
 // FileLimits : plafonds bisodrop de l'offre (ADR 0033) ; 0 : défaut de
@@ -1563,9 +1589,15 @@ message PublicNode {
   string node_id = 2;
 }
 
-// PublicChange : une adresse publique peut avoir changé (sans détail).
+// PublicChange : une adresse publique peut avoir changé. tenant_ids :
+// organisations concernées (256 au plus) ; vide : toutes (ouverture du
+// flux, notifications possiblement perdues, control plus ancien).
+// keepalive : maintien du flux seulement, rien n'a changé (ADR 0021,
+// complément du 2026-12-16).
 message PublicChange {
   int64 at_unix_ms = 1;
+  repeated string tenant_ids = 2;
+  bool keepalive = 3;
 }
 
 // PublicNodeList : appareils qui ont des connexions publiques ouvertes

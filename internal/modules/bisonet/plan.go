@@ -41,3 +41,42 @@ func networkPlanOut(p *bisonetv2.TenantPlan) *NetworkPlan {
 	return &NetworkPlan{Plan: tier, MaxNodes: p.GetMaxNodes(), MaxRelays: p.GetMaxRelays(), MaxPublicNodes: p.GetMaxPublicNodes(),
 		AuditRetentionDays: p.GetAuditRetentionDays(), RequireDeviceApproval: p.GetRequireDeviceApproval()}
 }
+
+// ── Réglages de l'organisation (ADR 0012 de Bisonet, complément) ─────────
+
+// NetworkSettings : réglages du réseau décidés par ses administrateurs ;
+// ne touchent jamais l'offre.
+type NetworkSettings struct {
+	RequireDeviceApproval bool  `json:"require_device_approval" description:"Chaque nouvel appareil attend l'approbation d'un administrateur"`
+	KeyTTLDays            int32 `json:"key_ttl_days" description:"Durée de la clé d'un appareil, de 1 à 180 jours ; 0 : valeur par défaut de Bisonet (180 jours). S'applique aux prochaines inscriptions et reconnexions ; les appareils étiquetés restent sans échéance"`
+}
+
+// NetworkSettingsInput : réglages complets, remplacés en entier.
+type NetworkSettingsInput struct {
+	OrganizationPath
+	RequireDeviceApproval bool  `json:"require_device_approval" description:"Chaque nouvel appareil attend l'approbation d'un administrateur"`
+	KeyTTLDays            int32 `json:"key_ttl_days" validate:"min=0,max=180" description:"Durée de la clé d'un appareil, de 1 à 180 jours ; 0 : valeur par défaut de Bisonet"`
+}
+
+// GetNetworkSettings : réglages du réseau, pour tout membre.
+func (h *AdminController) GetNetworkSettings(c *gin.Context, in *OrganizationPath) (*NetworkSettings, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*NetworkSettings, error) {
+		return settingsOut(h.Admin.GetTenantSettings(ctx, &bisonetv2.TenantRequest{TenantId: org}))
+	})
+}
+
+// UpdateNetworkSettings : remplace les réglages (administrateur : le control
+// exige le rôle admin, déduit de bisonet.policy.update).
+func (h *AdminController) UpdateNetworkSettings(c *gin.Context, in *NetworkSettingsInput) (*NetworkSettings, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*NetworkSettings, error) {
+		return settingsOut(h.Admin.UpdateTenantSettings(ctx, &bisonetv2.TenantSettings{TenantId: org,
+			RequireDeviceApproval: in.RequireDeviceApproval, KeyTtlDays: in.KeyTTLDays}))
+	})
+}
+
+func settingsOut(s *bisonetv2.TenantSettings, err error) (*NetworkSettings, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &NetworkSettings{RequireDeviceApproval: s.GetRequireDeviceApproval(), KeyTTLDays: s.GetKeyTtlDays()}, nil
+}

@@ -201,6 +201,12 @@ func TestCopilotFeatureMap(t *testing.T) {
 	assert.Contains(t, out, "get_bisonet_plan")
 	assert.NotRegexp(t, `(?i)bisonet/plan[^\n]*action card`, out)
 
+	// Réglages du réseau (approbation, durée des clés) : lus par outil,
+	// changés dans l'application Bisonet.
+	out = find("les nouveaux appareils bisonet doivent ils etre approuves et combien de jours durent les cles")
+	assert.Contains(t, out, "get_bisonet_settings")
+	assert.NotRegexp(t, `(?i)bisonet/settings[^\n]*action card`, out)
+
 	out = find("historique des regles d acces bisonet")
 	assert.Contains(t, out, "list_bisonet_acl_versions")
 	assert.Contains(t, out, "get_bisonet_acl_version")

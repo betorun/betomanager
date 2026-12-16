@@ -498,6 +498,14 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 		g.Perm(iam.BisonetNodesList, org), tonic.Handler(h.GetNetworkPlan, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "get_bisonet_plan"})
 
+	// Réglages du réseau (ADR 0012 de Bisonet, complément) : lus par tout
+	// membre ; changés par un administrateur dans l'application Bisonet.
+	grp.AddRoute("/settings", http.MethodGet, "Réglages du réseau Bisonet : approbation des nouveaux appareils, durée des clés des appareils",
+		g.Perm(iam.BisonetNodesList, org), tonic.Handler(h.GetNetworkSettings, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "get_bisonet_settings"})
+	grp.AddRoute("/settings", http.MethodPut, "Changer les réglages du réseau Bisonet (remplacés en entier) : approbation des nouveaux appareils, durée des clés de 1 à 180 jours",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdateNetworkSettings, http.StatusOK))
+
 	grp.AddRoute("/file-sharing", http.MethodGet, "Envoi de fichiers entre appareils Bisonet : activé ou non (activé par défaut)",
 		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.GetFileSharing, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "get_bisonet_file_sharing"})
