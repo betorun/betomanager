@@ -53,6 +53,13 @@ func (f *fakeAlerts) BisonetNodeOnline(_ context.Context, org, _ uuid.UUID, name
 	f.calls = append(f.calls, alertCall{kind: "online", org: org, hostname: name, version: int64(offline / time.Second)})
 }
 
+func (f *fakeAlerts) BisonetRelayUnreachable(_ context.Context, org, _ uuid.UUID, hostname, endpoint, reason string) {
+	f.calls = append(f.calls, alertCall{kind: "relay-down", org: org, hostname: hostname, routes: []string{endpoint, reason}})
+}
+func (f *fakeAlerts) BisonetRelayReachable(_ context.Context, org, _ uuid.UUID, hostname, endpoint string) {
+	f.calls = append(f.calls, alertCall{kind: "relay-up", org: org, hostname: hostname, routes: []string{endpoint}})
+}
+
 func event(typ string, org uuid.UUID, payload string) domain.Event {
 	return domain.Event{ID: uuid.NewString(), TenantID: org.String(), Type: typ, NodeID: uuid.NewString(), Payload: json.RawMessage(payload)}
 }
@@ -142,4 +149,20 @@ func TestPresenceAlerts(t *testing.T) {
 		{kind: "offline", org: org, hostname: "vps-6e953931", expires: since},
 		{kind: "online", org: org, hostname: "base", version: 660},
 	}, f.calls, "sans date ou illisible : rien")
+}
+
+// Charges de NodeRelayUnreachable et NodeRelayReachable (noderelays de Bisonet).
+func TestRelayCheckAlerts(t *testing.T) {
+	f := &fakeAlerts{}
+	h := AlertHandlers(f)
+	org := uuid.New()
+	ctx := context.Background()
+	_ = h[EventNodeRelayUnreachable].Handle(ctx, event(EventNodeRelayUnreachable, org,
+		`{"hostname":"bisonet-b","public_endpoint":"203.0.113.7:8444","error":"TCP port 8444 not reachable"}`))
+	_ = h[EventNodeRelayReachable].Handle(ctx, event(EventNodeRelayReachable, org, `{"hostname":"bisonet-b","public_endpoint":"203.0.113.7:8444","error":""}`))
+	_ = h[EventNodeRelayReachable].Handle(ctx, event(EventNodeRelayReachable, org, `{`))
+	assert.Equal(t, []alertCall{
+		{kind: "relay-down", org: org, hostname: "bisonet-b", routes: []string{"203.0.113.7:8444", "TCP port 8444 not reachable"}},
+		{kind: "relay-up", org: org, hostname: "bisonet-b", routes: []string{"203.0.113.7:8444"}},
+	}, f.calls, "charge illisible : rien")
 }

@@ -4224,12 +4224,12 @@
   "en": "Time without contact before the alert, in seconds (120 to 3600; 0: 300)"
  },
  {
-  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated ; absent : toutes sauf node_enrolled",
-  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated; absent: all but node_enrolled"
+  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable ; absent : toutes sauf node_enrolled",
+  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable; absent: all but node_enrolled"
  },
  {
-  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated ; vide : aucune (pause)",
-  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated; empty: none (paused)"
+  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable ; vide : aucune (pause)",
+  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable; empty: none (paused)"
  },
  {
   "fr": "Webhooks d'alertes du réseau Bisonet (adresse masquée, alertes choisies, dernier envoi)",

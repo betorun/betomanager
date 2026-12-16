@@ -438,3 +438,72 @@ func twoDigits(v int64) string {
 	}
 	return strconv.FormatInt(v, 10)
 }
+
+// Relais tenu par un appareil injoignable depuis Internet, puis de nouveau
+// joignable (NodeRelayUnreachable, NodeRelayReachable de Bisonet, ADR 0015
+// complément) : Bisonet publie une fois par panne, au second échec de suite.
+const (
+	KindBisonetRelayDown = "bisonet.relay_unreachable"
+	KindBisonetRelayUp   = "bisonet.relay_reachable"
+	// BisonetRelayEvery : garde seulement d'un doublon rapproché.
+	BisonetRelayEvery = time.Minute
+)
+
+var bisonetRelayDownCopies = pair(
+	alertCopy{"Le relais de « {{.Name}} » n'est plus joignable", "Un relais de votre réseau ne répond plus",
+		"Le relais tenu par l'appareil « {{.Name}} » ({{.Endpoint}}) du réseau Bisonet de l'organisation « {{.Project}} » n'est plus joignable depuis Internet : Bisonet l'a vérifié deux fois de suite.{{.Reason}} Vérifiez que la machine est allumée et que les ports du relais sont toujours ouverts sur sa box ou son pare-feu. Vous recevrez un autre e-mail quand il sera de nouveau joignable.",
+		"Voir les appareils"},
+	alertCopy{"The relay of \"{{.Name}}\" is no longer reachable", "A relay of your network stopped responding",
+		"The relay run by the device \"{{.Name}}\" ({{.Endpoint}}) of the Bisonet network of organization \"{{.Project}}\" can no longer be reached from the Internet: Bisonet checked it twice in a row.{{.Reason}} Check that the machine is on and that the relay ports are still open on its router or firewall. You will get another email when it can be reached again.",
+		"View devices"},
+)
+
+var bisonetRelayUpCopies = pair(
+	alertCopy{"Le relais de « {{.Name}} » est de nouveau joignable", "Un relais de votre réseau répond de nouveau",
+		"Le relais tenu par l'appareil « {{.Name}} » ({{.Endpoint}}) du réseau Bisonet de l'organisation « {{.Project}} » est de nouveau joignable depuis Internet.",
+		"Voir les appareils"},
+	alertCopy{"The relay of \"{{.Name}}\" can be reached again", "A relay of your network responds again",
+		"The relay run by the device \"{{.Name}}\" ({{.Endpoint}}) of the Bisonet network of organization \"{{.Project}}\" can be reached from the Internet again.",
+		"View devices"},
+)
+
+// BisonetRelayUnreachable : le relais d'un appareil ne répond plus depuis
+// Internet. reason : raison en anglais donnée par la vérification.
+func (n *Notifier) BisonetRelayUnreachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint, reason string) {
+	if n == nil {
+		return
+	}
+	n.run(ctx, func(ctx context.Context) {
+		n.deliverBisonet(ctx, org, node, KindBisonetRelayDown, BisonetRelayEvery, bisonetRelayDownCopies, hostname, pageBisonetDevices,
+			func(lang i18n.Locale) map[string]string {
+				return map[string]string{"Endpoint": plainValue(endpoint), "Reason": relayReason(lang, reason)}
+			})
+	})
+}
+
+// BisonetRelayReachable : le relais répond de nouveau.
+func (n *Notifier) BisonetRelayReachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint string) {
+	if n == nil {
+		return
+	}
+	n.run(ctx, func(ctx context.Context) {
+		n.deliverBisonet(ctx, org, node, KindBisonetRelayUp, BisonetRelayEvery, bisonetRelayUpCopies, hostname, pageBisonetDevices,
+			func(lang i18n.Locale) map[string]string { return map[string]string{"Endpoint": plainValue(endpoint)} })
+	})
+}
+
+// relayReason : « Raison donnée : … » (texte de l'agent, en anglais), ou
+// rien ; 200 caractères au plus.
+func relayReason(lang i18n.Locale, reason string) string {
+	if strings.TrimSpace(reason) == "" {
+		return ""
+	}
+	reason = plainValue(strings.TrimSpace(reason))
+	if r := []rune(reason); len(r) > 200 {
+		reason = string(r[:200]) + "…"
+	}
+	if lang == i18n.EN {
+		return " Reason given: " + reason + "."
+	}
+	return " Raison donnée : " + reason + "."
+}

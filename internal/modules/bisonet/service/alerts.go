@@ -23,6 +23,8 @@ type Alerts interface {
 	BisonetKeyExpired(ctx context.Context, org, node uuid.UUID, hostname string, expires time.Time)
 	BisonetNodeOffline(ctx context.Context, org, node uuid.UUID, name string, since time.Time)
 	BisonetNodeOnline(ctx context.Context, org, node uuid.UUID, name string, offline time.Duration)
+	BisonetRelayUnreachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint, reason string)
+	BisonetRelayReachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint string)
 }
 
 // Types d'événements publiés par Bisonet (eventbus de Bisonet).
@@ -42,7 +44,21 @@ const (
 	// une fois chacun par passage (ADR 0029 de Bisonet).
 	EventNodeOffline = "NodeOffline"
 	EventNodeOnline  = "NodeOnline"
+	// EventNodeRelayUnreachable / EventNodeRelayReachable : le relais tenu
+	// par un appareil n'est plus joignable depuis Internet (deux échecs de
+	// suite de la vérification du control), puis l'est de nouveau ; une fois
+	// par panne (ADR 0015 de Bisonet, complément).
+	EventNodeRelayUnreachable = "NodeRelayUnreachable"
+	EventNodeRelayReachable   = "NodeRelayReachable"
 )
+
+// relayCheckPayload : NodeRelayUnreachable et NodeRelayReachable. error :
+// raison en anglais, vide au retour.
+type relayCheckPayload struct {
+	Hostname       string `json:"hostname"`
+	PublicEndpoint string `json:"public_endpoint"`
+	Error          string `json:"error"`
+}
 
 type nodePayload struct {
 	Hostname   string `json:"hostname"`
@@ -175,6 +191,24 @@ func AlertHandlers(a Alerts) map[string]Handler {
 				return nil
 			}
 			a.BisonetNodeOnline(ctx, org, node, p.label(), time.Duration(p.OfflineSeconds)*time.Second)
+			return nil
+		}),
+		EventNodeRelayUnreachable: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
+			var p relayCheckPayload
+			org, node := ev.Organization(), parseID(ev.NodeID)
+			if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil {
+				return nil
+			}
+			a.BisonetRelayUnreachable(ctx, org, node, p.Hostname, p.PublicEndpoint, p.Error)
+			return nil
+		}),
+		EventNodeRelayReachable: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
+			var p relayCheckPayload
+			org, node := ev.Organization(), parseID(ev.NodeID)
+			if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil {
+				return nil
+			}
+			a.BisonetRelayReachable(ctx, org, node, p.Hostname, p.PublicEndpoint)
 			return nil
 		}),
 		EventACLPolicyUpdated: HandlerFunc(func(ctx context.Context, ev domain.Event) error {

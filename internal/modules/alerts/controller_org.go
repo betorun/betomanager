@@ -33,7 +33,7 @@ type CreateOrgWebhookInput struct {
 // OrgWebhookEventsInput : alertes envoyées par un webhook.
 type OrgWebhookEventsInput struct {
 	OrgWebhookPath
-	Events []string `json:"events" description:"Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated ; vide : aucune (pause)"`
+	Events []string `json:"events" description:"Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable ; vide : aucune (pause)"`
 }
 
 // OrgTelegramChatsInput : organisation et jeton du bot.

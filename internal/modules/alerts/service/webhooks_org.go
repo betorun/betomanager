@@ -33,17 +33,18 @@ const (
 	EventRoutesPending = "routes_pending"
 	EventKeyExpiry     = "key_expiry"
 	EventACLUpdated    = "acl_updated"
+	EventRelayDown     = "relay_unreachable" // et son retour
 )
 
 // OrgEvents : toutes les alertes, dans l'ordre de la console.
-var OrgEvents = []string{EventNodePending, EventNodeEnrolled, EventNodeOffline, EventRoutesPending, EventKeyExpiry, EventACLUpdated}
+var OrgEvents = []string{EventNodePending, EventNodeEnrolled, EventNodeOffline, EventRoutesPending, EventKeyExpiry, EventACLUpdated, EventRelayDown}
 
 // DefaultOrgEvents : sans choix, toutes sauf « appareil inscrit » (avis de
 // sécurité adressé aux personnes, bruyant dans un canal).
-var DefaultOrgEvents = []string{EventNodePending, EventNodeOffline, EventRoutesPending, EventKeyExpiry, EventACLUpdated}
+var DefaultOrgEvents = []string{EventNodePending, EventNodeOffline, EventRoutesPending, EventKeyExpiry, EventACLUpdated, EventRelayDown}
 
 // ErrWebhookEvents : choix d'alertes invalide.
-var ErrWebhookEvents = errors.New("unknown alert in events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated)")
+var ErrWebhookEvents = errors.New("unknown alert in events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable)")
 
 // eventOf : alerte au choix correspondant à une sorte d'alerte Bisonet.
 func eventOf(kind string) string {
@@ -60,6 +61,8 @@ func eventOf(kind string) string {
 		return EventKeyExpiry
 	case KindBisonetPolicy:
 		return EventACLUpdated
+	case KindBisonetRelayDown, KindBisonetRelayUp:
+		return EventRelayDown
 	}
 	return ""
 }
@@ -89,7 +92,7 @@ func normalizeEvents(in []string) ([]string, error) {
 // DefaultOrgEvents.
 type CreateOrgWebhookRequest struct {
 	CreateWebhookRequest
-	Events []string `json:"events" description:"Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated ; absent : toutes sauf node_enrolled"`
+	Events []string `json:"events" description:"Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable ; absent : toutes sauf node_enrolled"`
 }
 
 // OrgWebhookList : webhooks d'une organisation et alertes possibles.
