@@ -4810,5 +4810,33 @@
  {
   "fr": "pending : première demande en cours ; ok : valide (error non vide : renouvellement en échec, l'ancien sert encore) ; failed : aucun certificat valide, le site ne répond pas en HTTPS ; unknown : état inconnu",
   "en": "pending: first request in progress; ok: valid (non-empty error: renewal failed, the old one is still served); failed: no valid certificate, the site does not answer over HTTPS; unknown: unknown state"
+ },
+ {
+  "fr": "Jours de conservation du journal ; 0 : valeur par défaut de Bisonet",
+  "en": "Days the log is kept; 0: Bisonet's default"
+ },
+ {
+  "fr": "Appareils au plus ; 0 : valeur par défaut de Bisonet",
+  "en": "Maximum number of devices; 0: Bisonet's default"
+ },
+ {
+  "fr": "Appareils qui peuvent avoir une adresse publique ; 0 : aucun",
+  "en": "Devices that can have a public address; 0: none"
+ },
+ {
+  "fr": "Relais d'appareil au plus ; 0 : valeur par défaut de Bisonet",
+  "en": "Maximum number of device relays; 0: Bisonet's default"
+ },
+ {
+  "fr": "Offre Bisonet de l'organisation",
+  "en": "The organization's Bisonet plan"
+ },
+ {
+  "fr": "Chaque nouvel appareil attend l'approbation d'un administrateur",
+  "en": "Each new device waits for an administrator's approval"
+ },
+ {
+  "fr": "Offre Bisonet de l'organisation : appareils, relais et adresses publiques compris, conservation du journal, approbation des appareils",
+  "en": "The organization's Bisonet plan: devices, relays and public addresses included, log retention, device approval"
  }
 ]

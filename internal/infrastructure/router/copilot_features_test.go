@@ -195,6 +195,12 @@ func TestCopilotFeatureMap(t *testing.T) {
 	assert.Contains(t, out, "get_bisonet_file_sharing")
 	assert.NotRegexp(t, `(?i)file-sharing[^\n]*action card`, out)
 
+	// Offre Bisonet (page Réglages) : lue par outil ; changer d'offre ne
+	// se fait ni par le Copilot ni par le client.
+	out = find("combien d appareils et d adresses publiques mon offre bisonet comprend elle")
+	assert.Contains(t, out, "get_bisonet_plan")
+	assert.NotRegexp(t, `(?i)bisonet/plan[^\n]*action card`, out)
+
 	out = find("historique des regles d acces bisonet")
 	assert.Contains(t, out, "list_bisonet_acl_versions")
 	assert.Contains(t, out, "get_bisonet_acl_version")
