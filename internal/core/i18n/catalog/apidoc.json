@@ -4482,5 +4482,21 @@
  {
   "fr": "WhatsApp : variables du corps du modèle : 0 ; 1 (titre, texte et lien) ; 2 (titre, puis texte et lien) ; 3 (titre, texte, lien)",
   "en": "WhatsApp: template body variables: 0; 1 (title, text and link); 2 (title, then text and link); 3 (title, text, link)"
+ },
+ {
+  "fr": "Envoi de fichiers entre appareils Bisonet : activé ou non (activé par défaut)",
+  "en": "Bisonet file sharing between devices: enabled or not (enabled by default)"
+ },
+ {
+  "fr": "Activer ou couper l'envoi de fichiers entre les appareils Bisonet de l'organisation",
+  "en": "Turn file sharing between the organization's Bisonet devices on or off"
+ },
+ {
+  "fr": "Envoi de fichiers entre appareils activé",
+  "en": "File sharing between devices enabled"
+ },
+ {
+  "fr": "Activer (true) ou couper (false) l'envoi de fichiers entre appareils",
+  "en": "Turn file sharing between devices on (true) or off (false)"
  }
 ]

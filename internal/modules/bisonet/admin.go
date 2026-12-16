@@ -992,6 +992,45 @@ func flowLogsResult(r *bisonetv2.FlowLogsConfig, err error) (*FlowLogs, error) {
 	return &FlowLogs{Enabled: r.GetEnabled(), UpdatedBy: r.GetUpdatedBy(), UpdatedAt: optTime(r.GetUpdatedAt())}, nil
 }
 
+// ── Envoi de fichiers entre appareils ────────────────────────────────────
+
+// FileSharing : envoi de fichiers entre appareils (ADR 0032 de Bisonet) :
+// activé par défaut ; coupé, plus aucun appareil de l'organisation ne peut
+// envoyer de fichier, règles bisodrop comprises. Chaque fichier reçu ou
+// refusé entre au journal du réseau (FileReceived, FileSendFailed).
+type FileSharing struct {
+	Enabled   bool       `json:"enabled" description:"Envoi de fichiers entre appareils activé"`
+	UpdatedBy string     `json:"updated_by,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// FileSharingInput : nouveau réglage.
+type FileSharingInput struct {
+	OrganizationPath
+	Enabled bool `json:"enabled" description:"Activer (true) ou couper (false) l'envoi de fichiers entre appareils"`
+}
+
+// GetFileSharing : envoi de fichiers activé ou non.
+func (h *AdminController) GetFileSharing(c *gin.Context, in *OrganizationPath) (*FileSharing, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*FileSharing, error) {
+		return fileSharingResult(h.Admin.GetFileSharing(ctx, &bisonetv2.TenantRequest{TenantId: org}))
+	})
+}
+
+// UpdateFileSharing : activer ou couper l'envoi de fichiers.
+func (h *AdminController) UpdateFileSharing(c *gin.Context, in *FileSharingInput) (*FileSharing, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*FileSharing, error) {
+		return fileSharingResult(h.Admin.UpdateFileSharing(ctx, &bisonetv2.FileSharingConfig{TenantId: org, Enabled: in.Enabled}))
+	})
+}
+
+func fileSharingResult(r *bisonetv2.FileSharingConfig, err error) (*FileSharing, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &FileSharing{Enabled: r.GetEnabled(), UpdatedBy: r.GetUpdatedBy(), UpdatedAt: optTime(r.GetUpdatedAt())}, nil
+}
+
 // ── Journal ──────────────────────────────────────────────────────────────
 
 // AuditInput : filtres du journal.

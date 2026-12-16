@@ -148,6 +148,11 @@ service AgentService {
   // l'appareil pendant une minute, envoyés seulement quand l'organisation
   // l'a activé (NetmapUpdate.flow_logs). Jamais le contenu des paquets.
   rpc ReportFlowLogs(FlowLogsReport) returns (google.protobuf.Empty);
+  // Envoi de fichiers (ADR 0032, lot 1) : issue de chaque fichier reçu ou
+  // refusé (rapportée par le receveur), et des envois qui n'ont pas joint
+  // le receveur (rapportés par l'expéditeur), au journal d'audit de
+  // l'organisation. Jamais le contenu ni une empreinte.
+  rpc ReportFileTransfers(FileTransfersReport) returns (google.protobuf.Empty);
   // Exposition publique (ADR 0021) : l'appareil demande ou retire son
   // adresse publique ; le control dit si les règles et l'offre la
   // permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -287,6 +292,11 @@ message NetmapUpdate {
   // l'appareil compte ses flux et les envoie chaque minute
   // (ReportFlowLogs). Faux : il ne compte rien.
   bool flow_logs = 24;
+  // Envoi de fichiers coupé par l'organisation (ADR 0032 § 1) : aucun pair
+  // n'a file_target ni file_sender ; l'agent et l'app le disent au lieu de
+  // « aucun appareil ». Faux : réglage actif (par défaut), ou control
+  // ancien.
+  bool file_sharing_off = 25;
 }
 
 // AppRoute : application jointe par un connecteur. domains : « exemple.com »
@@ -393,6 +403,32 @@ message ServiceAdvertiseState {
 message ServiceHealthReport {
   string node_id = 1;
   repeated ServiceHealth checks = 2;
+}
+
+// FileTransfersReport : issues de transferts de fichiers (ADR 0032, 100
+// au plus par envoi).
+message FileTransfersReport {
+  repeated FileTransfer transfers = 1;
+}
+
+// FileTransfer : un fichier reçu ou refusé (direction received, rapporté
+// par le receveur), ou un envoi qui n'a pas joint le receveur (direction
+// send_failed, rapporté par l'expéditeur). peer_node_id : l'autre appareil
+// (vide s'il n'est pas dans la carte, peer_addr dit alors d'où venait la
+// demande) ; name : nom nettoyé (255 octets au plus) ; size : taille
+// annoncée ; bytes : octets reçus ; result : ok, refused, too_large,
+// inbox_full, invalid_name, interrupted ou unreachable ; at : fin du
+// transfert.
+message FileTransfer {
+  string direction = 1;
+  string peer_node_id = 2;
+  string peer_addr = 3;
+  string name = 4;
+  int64 size = 5;
+  int64 bytes = 6;
+  string result = 7;
+  int64 duration_ms = 8;
+  google.protobuf.Timestamp at = 9;
 }
 
 // AppEventsReport : résumés d'appels (100 au plus par envoi).
@@ -679,6 +715,12 @@ message PeerInfo {
   // (ADR 0023, WhoIs). Vide pour un appareil étiqueté (son identité est son
   // étiquette) ou une clé créée sans personne. Jamais de nom ni d'e-mail.
   string user = 18;
+  // Système du pair tel qu'il l'a déclaré à l'inscription (linux, android,
+  // ios, windows, darwin…) ; vide s'il n'est pas connu (ADR 0032 § 4).
+  string os = 19;
+  // Le pair a donné des nouvelles au control récemment (90 s) ; changé par
+  // la tâche de présence, qui renvoie la carte (ADR 0032 § 4).
+  bool online = 20;
 }
 
 message RenewRequest {
@@ -902,6 +944,11 @@ service AdminService {
   // pour tout membre, modification réservée aux administrateurs ; auditée.
   rpc GetFlowLogs(TenantRequest) returns (FlowLogsConfig);
   rpc UpdateFlowLogs(FlowLogsConfig) returns (FlowLogsConfig);
+  // Envoi de fichiers entre appareils (ADR 0032 § 1) : activé par défaut.
+  // Lecture pour tout membre, modification réservée aux administrateurs ;
+  // auditée. Coupé : la carte ne permet plus aucun envoi.
+  rpc GetFileSharing(TenantRequest) returns (FileSharingConfig);
+  rpc UpdateFileSharing(FileSharingConfig) returns (FileSharingConfig);
 
   // V2
   rpc ConfigureAuditSink(AuditSinkConfig) returns (AuditSinkConfig);
@@ -1258,6 +1305,14 @@ message OfflineAlertConfig {
 }
 
 message FlowLogsConfig {
+  string tenant_id = 1;
+  bool enabled = 2;
+  // Réponse seulement : dernière modification et son auteur.
+  google.protobuf.Timestamp updated_at = 3;
+  string updated_by = 4;
+}
+
+message FileSharingConfig {
   string tenant_id = 1;
   bool enabled = 2;
   // Réponse seulement : dernière modification et son auteur.

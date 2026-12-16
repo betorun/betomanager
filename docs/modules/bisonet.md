@@ -55,12 +55,12 @@ navigateur vers le control.
 | `POST nodes/{node}/approve`, `PUT …/tags`, `PUT …/expiry`, `PUT …/name`, `PUT …/routes`, `DELETE …/routes?prefix=`, `PUT …/relay`, `DELETE …/relay`, `DELETE nodes/{node}` | `bisonet.nodes.manage` | éditeur |
 | `GET keys` (sans secret) | `bisonet.keys.list` | lecteur |
 | `POST keys` (secret montré une fois), `DELETE keys/{key}` | `bisonet.keys.manage` | éditeur |
-| `GET acl`, `GET dns`, `GET offline-alerts` | `bisonet.policy.get` | lecteur |
+| `GET acl`, `GET dns`, `GET offline-alerts`, `GET file-sharing` | `bisonet.policy.get` | lecteur |
 | `POST acl/validate` | `bisonet.policy.get` | lecteur |
 | `GET acl/versions`, `GET acl/versions/{version}`, `GET acl/evaluate`, `GET acl/preview` (règles en vigueur) | `bisonet.policy.get` | lecteur |
 | `POST acl/evaluate`, `POST acl/preview` (règles en vigueur ou brouillon `policy`) | `bisonet.policy.get` | lecteur |
 | `POST acl/rollback` (`expected_version` : 409 si changée) | `bisonet.policy.update` | éditeur |
-| `PUT acl` (version lue : 409 si changée), `PUT dns`, `PUT offline-alerts` | `bisonet.policy.update` | éditeur |
+| `PUT acl` (version lue : 409 si changée), `PUT dns`, `PUT offline-alerts`, `PUT file-sharing` | `bisonet.policy.update` | éditeur |
 | `GET audit` | `bisonet.audit.read` | éditeur |
 | `GET alert-webhooks` | `bisonet.policy.get` | lecteur |
 | `POST alert-webhooks`, `POST …/telegram/chats`, `PUT …/{webhookID}/events`, `POST …/{webhookID}/test`, `DELETE …/{webhookID}` (module alerts, voir alerts.md) | `bisonet.policy.update` | éditeur |
@@ -70,6 +70,7 @@ navigateur vers le control.
   (`PersonPerm`) ; les lectures sont des outils du Copilot
   (`list_bisonet_nodes`, `get_bisonet_node`, `list_bisonet_keys`,
   `get_bisonet_acl`, `get_bisonet_dns`, `get_bisonet_offline_alerts`,
+  `get_bisonet_file_sharing`,
   `list_bisonet_audit`, `list_bisonet_acl_versions`,
   `get_bisonet_acl_version`, `check_bisonet_access`,
   `preview_bisonet_access`), les
@@ -124,6 +125,17 @@ navigateur vers le control.
   et les applications qu'il sert d'après les règles en vigueur (triées,
   liste vide sinon). Renseignés par `GET nodes` et `GET nodes/{node}`
   seulement ; les réponses des modifications les laissent à faux et vide.
+- Envoi de fichiers entre appareils (ADR 0032 de Bisonet) : `GET`/`PUT
+  file-sharing` lit ou change `{"enabled"}` (`AdminService.Get/
+  UpdateFileSharing`), avec `updated_by` et `updated_at` en réponse.
+  Activé par défaut. Coupé, aucun appareil de l'organisation ne peut plus
+  envoyer de fichier, règles `bisodrop` comprises. Seul un administrateur
+  Bisonet peut le changer : 403 sinon. Le changement est audité dans le
+  journal de Bisonet (`FileSharingUpdated`). Chaque fichier reçu ou refusé
+  y entre aussi (`FileReceived`, et `FileSendFailed` quand l'envoi n'a pas
+  joint l'autre appareil ; `resource_type` = `file`) avec les deux
+  appareils, le nom, la taille et le résultat, jamais le contenu ; ces
+  événements partent avec l'export du journal (`kind: configuration`).
 - Appel limité à 15 s ; connexion paresseuse (un control absent au démarrage
   ne bloque pas l'API).
 

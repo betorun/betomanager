@@ -182,6 +182,11 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("le journal des flux reseau bisonet est il active")
 	assert.Contains(t, out, "get_bisonet_network_flow_logs")
 	assert.NotRegexp(t, `(?i)network-flow-logs[^\n]*action card`, out)
+	// Envoi de fichiers entre appareils (ADR 0032 de Bisonet, lot 2) : état
+	// lu par outil, interrupteur dans l'application Bisonet.
+	out = find("l envoi de fichiers entre appareils bisonet est il active")
+	assert.Contains(t, out, "get_bisonet_file_sharing")
+	assert.NotRegexp(t, `(?i)file-sharing[^\n]*action card`, out)
 
 	out = find("historique des regles d acces bisonet")
 	assert.Contains(t, out, "list_bisonet_acl_versions")

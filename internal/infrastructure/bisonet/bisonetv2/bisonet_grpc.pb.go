@@ -33,6 +33,7 @@ const (
 	AgentService_ReportServiceHealth_FullMethodName = "/bisonet.v2.AgentService/ReportServiceHealth"
 	AgentService_ReportAppEvents_FullMethodName     = "/bisonet.v2.AgentService/ReportAppEvents"
 	AgentService_ReportFlowLogs_FullMethodName      = "/bisonet.v2.AgentService/ReportFlowLogs"
+	AgentService_ReportFileTransfers_FullMethodName = "/bisonet.v2.AgentService/ReportFileTransfers"
 	AgentService_SetPublicExposure_FullMethodName   = "/bisonet.v2.AgentService/SetPublicExposure"
 	AgentService_SetACMEChallenge_FullMethodName    = "/bisonet.v2.AgentService/SetACMEChallenge"
 	AgentService_DeregisterNode_FullMethodName      = "/bisonet.v2.AgentService/DeregisterNode"
@@ -75,6 +76,11 @@ type AgentServiceClient interface {
 	// l'appareil pendant une minute, envoyés seulement quand l'organisation
 	// l'a activé (NetmapUpdate.flow_logs). Jamais le contenu des paquets.
 	ReportFlowLogs(ctx context.Context, in *FlowLogsReport, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Envoi de fichiers (ADR 0032, lot 1) : issue de chaque fichier reçu ou
+	// refusé (rapportée par le receveur), et des envois qui n'ont pas joint
+	// le receveur (rapportés par l'expéditeur), au journal d'audit de
+	// l'organisation. Jamais le contenu ni une empreinte.
+	ReportFileTransfers(ctx context.Context, in *FileTransfersReport, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// Exposition publique (ADR 0021) : l'appareil demande ou retire son
 	// adresse publique ; le control dit si les règles et l'offre la
 	// permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -229,6 +235,16 @@ func (c *agentServiceClient) ReportFlowLogs(ctx context.Context, in *FlowLogsRep
 	return out, nil
 }
 
+func (c *agentServiceClient) ReportFileTransfers(ctx context.Context, in *FileTransfersReport, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, AgentService_ReportFileTransfers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentServiceClient) SetPublicExposure(ctx context.Context, in *PublicExposureRequest, opts ...grpc.CallOption) (*PublicExposureState, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PublicExposureState)
@@ -323,6 +339,11 @@ type AgentServiceServer interface {
 	// l'appareil pendant une minute, envoyés seulement quand l'organisation
 	// l'a activé (NetmapUpdate.flow_logs). Jamais le contenu des paquets.
 	ReportFlowLogs(context.Context, *FlowLogsReport) (*emptypb.Empty, error)
+	// Envoi de fichiers (ADR 0032, lot 1) : issue de chaque fichier reçu ou
+	// refusé (rapportée par le receveur), et des envois qui n'ont pas joint
+	// le receveur (rapportés par l'expéditeur), au journal d'audit de
+	// l'organisation. Jamais le contenu ni une empreinte.
+	ReportFileTransfers(context.Context, *FileTransfersReport) (*emptypb.Empty, error)
 	// Exposition publique (ADR 0021) : l'appareil demande ou retire son
 	// adresse publique ; le control dit si les règles et l'offre la
 	// permettent. SetACMEChallenge : valeurs TXT de la preuve DNS-01 de son
@@ -382,6 +403,9 @@ func (UnimplementedAgentServiceServer) ReportAppEvents(context.Context, *AppEven
 }
 func (UnimplementedAgentServiceServer) ReportFlowLogs(context.Context, *FlowLogsReport) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportFlowLogs not implemented")
+}
+func (UnimplementedAgentServiceServer) ReportFileTransfers(context.Context, *FileTransfersReport) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportFileTransfers not implemented")
 }
 func (UnimplementedAgentServiceServer) SetPublicExposure(context.Context, *PublicExposureRequest) (*PublicExposureState, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetPublicExposure not implemented")
@@ -645,6 +669,24 @@ func _AgentService_ReportFlowLogs_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_ReportFileTransfers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileTransfersReport)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).ReportFileTransfers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_ReportFileTransfers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).ReportFileTransfers(ctx, req.(*FileTransfersReport))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AgentService_SetPublicExposure_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(PublicExposureRequest)
 	if err := dec(in); err != nil {
@@ -807,6 +849,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportFlowLogs",
 			Handler:    _AgentService_ReportFlowLogs_Handler,
+		},
+		{
+			MethodName: "ReportFileTransfers",
+			Handler:    _AgentService_ReportFileTransfers_Handler,
 		},
 		{
 			MethodName: "SetPublicExposure",
@@ -1185,6 +1231,8 @@ const (
 	AdminService_UpdateOfflineAlerts_FullMethodName      = "/bisonet.v2.AdminService/UpdateOfflineAlerts"
 	AdminService_GetFlowLogs_FullMethodName              = "/bisonet.v2.AdminService/GetFlowLogs"
 	AdminService_UpdateFlowLogs_FullMethodName           = "/bisonet.v2.AdminService/UpdateFlowLogs"
+	AdminService_GetFileSharing_FullMethodName           = "/bisonet.v2.AdminService/GetFileSharing"
+	AdminService_UpdateFileSharing_FullMethodName        = "/bisonet.v2.AdminService/UpdateFileSharing"
 	AdminService_ConfigureAuditSink_FullMethodName       = "/bisonet.v2.AdminService/ConfigureAuditSink"
 )
 
@@ -1242,6 +1290,11 @@ type AdminServiceClient interface {
 	// pour tout membre, modification réservée aux administrateurs ; auditée.
 	GetFlowLogs(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*FlowLogsConfig, error)
 	UpdateFlowLogs(ctx context.Context, in *FlowLogsConfig, opts ...grpc.CallOption) (*FlowLogsConfig, error)
+	// Envoi de fichiers entre appareils (ADR 0032 § 1) : activé par défaut.
+	// Lecture pour tout membre, modification réservée aux administrateurs ;
+	// auditée. Coupé : la carte ne permet plus aucun envoi.
+	GetFileSharing(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*FileSharingConfig, error)
+	UpdateFileSharing(ctx context.Context, in *FileSharingConfig, opts ...grpc.CallOption) (*FileSharingConfig, error)
 	// V2
 	ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error)
 }
@@ -1554,6 +1607,26 @@ func (c *adminServiceClient) UpdateFlowLogs(ctx context.Context, in *FlowLogsCon
 	return out, nil
 }
 
+func (c *adminServiceClient) GetFileSharing(ctx context.Context, in *TenantRequest, opts ...grpc.CallOption) (*FileSharingConfig, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FileSharingConfig)
+	err := c.cc.Invoke(ctx, AdminService_GetFileSharing_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) UpdateFileSharing(ctx context.Context, in *FileSharingConfig, opts ...grpc.CallOption) (*FileSharingConfig, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FileSharingConfig)
+	err := c.cc.Invoke(ctx, AdminService_UpdateFileSharing_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *adminServiceClient) ConfigureAuditSink(ctx context.Context, in *AuditSinkConfig, opts ...grpc.CallOption) (*AuditSinkConfig, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AuditSinkConfig)
@@ -1618,6 +1691,11 @@ type AdminServiceServer interface {
 	// pour tout membre, modification réservée aux administrateurs ; auditée.
 	GetFlowLogs(context.Context, *TenantRequest) (*FlowLogsConfig, error)
 	UpdateFlowLogs(context.Context, *FlowLogsConfig) (*FlowLogsConfig, error)
+	// Envoi de fichiers entre appareils (ADR 0032 § 1) : activé par défaut.
+	// Lecture pour tout membre, modification réservée aux administrateurs ;
+	// auditée. Coupé : la carte ne permet plus aucun envoi.
+	GetFileSharing(context.Context, *TenantRequest) (*FileSharingConfig, error)
+	UpdateFileSharing(context.Context, *FileSharingConfig) (*FileSharingConfig, error)
 	// V2
 	ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error)
 	mustEmbedUnimplementedAdminServiceServer()
@@ -1719,6 +1797,12 @@ func (UnimplementedAdminServiceServer) GetFlowLogs(context.Context, *TenantReque
 }
 func (UnimplementedAdminServiceServer) UpdateFlowLogs(context.Context, *FlowLogsConfig) (*FlowLogsConfig, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateFlowLogs not implemented")
+}
+func (UnimplementedAdminServiceServer) GetFileSharing(context.Context, *TenantRequest) (*FileSharingConfig, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetFileSharing not implemented")
+}
+func (UnimplementedAdminServiceServer) UpdateFileSharing(context.Context, *FileSharingConfig) (*FileSharingConfig, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateFileSharing not implemented")
 }
 func (UnimplementedAdminServiceServer) ConfigureAuditSink(context.Context, *AuditSinkConfig) (*AuditSinkConfig, error) {
 	return nil, status.Error(codes.Unimplemented, "method ConfigureAuditSink not implemented")
@@ -2284,6 +2368,42 @@ func _AdminService_UpdateFlowLogs_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AdminService_GetFileSharing_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TenantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).GetFileSharing(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_GetFileSharing_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).GetFileSharing(ctx, req.(*TenantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_UpdateFileSharing_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileSharingConfig)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).UpdateFileSharing(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_UpdateFileSharing_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).UpdateFileSharing(ctx, req.(*FileSharingConfig))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AdminService_ConfigureAuditSink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AuditSinkConfig)
 	if err := dec(in); err != nil {
@@ -2428,6 +2548,14 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateFlowLogs",
 			Handler:    _AdminService_UpdateFlowLogs_Handler,
+		},
+		{
+			MethodName: "GetFileSharing",
+			Handler:    _AdminService_GetFileSharing_Handler,
+		},
+		{
+			MethodName: "UpdateFileSharing",
+			Handler:    _AdminService_UpdateFileSharing_Handler,
 		},
 		{
 			MethodName: "ConfigureAuditSink",
