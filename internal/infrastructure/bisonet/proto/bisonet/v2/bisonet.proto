@@ -912,6 +912,9 @@ message NodeRelayRecord {
   // Joignabilité vérifiée par le control depuis Internet (ADR 0015,
   // complément du 2026-12-16) ; absent : pas encore vérifié.
   RelayCheck check = 8;
+  // Approuvé mais au-delà de max_device_relays de l'offre (les premiers
+  // approuvés sont servis) : absent de la carte, rien ne passe par lui.
+  bool outside_plan = 9;
 }
 
 // RelayCheckState : résultat d'une vérification.
@@ -1570,6 +1573,9 @@ message FileSharingConfig {
   // Réponse seulement : dernière modification et son auteur.
   google.protobuf.Timestamp updated_at = 3;
   string updated_by = 4;
+  // Nom des fichiers masqué au journal : seule l'extension est gardée
+  // (« .pdf »). Absent dans une modification : inchangé.
+  optional bool hide_file_names = 5;
 }
 
 message AuditSinkConfig {
@@ -1650,6 +1656,10 @@ message RelayNode {
   repeated string supported_protocols = 12;
   repeated string allowed_tenant_ids = 13;
   google.protobuf.Timestamp last_heartbeat = 14;
+  // Organisations à qui le relais est réservé et que leur offre (max_relays)
+  // ne sert plus sur lui : il refuse leurs appareils. Avec tenant_id dans
+  // la demande : cette organisation seulement.
+  repeated string outside_plan_tenant_ids = 15;
 }
 
 message RegisterRelayRequest {

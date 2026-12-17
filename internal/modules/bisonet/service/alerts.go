@@ -23,10 +23,11 @@ type Alerts interface {
 	BisonetKeyExpired(ctx context.Context, org, node uuid.UUID, hostname string, expires time.Time)
 	BisonetNodeOffline(ctx context.Context, org, node uuid.UUID, name string, since time.Time)
 	BisonetNodeOnline(ctx context.Context, org, node uuid.UUID, name string, offline time.Duration)
-	BisonetRelayUnreachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint, reason string)
+	BisonetRelayUnreachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint, reason, reasonFR string)
 	BisonetRelayReachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint string)
 	BisonetRouteFailover(ctx context.Context, org, node uuid.UUID, prefix, from, to string, fromOnline bool)
 	BisonetRelayPending(ctx context.Context, org, node uuid.UUID, hostname, endpoint string)
+	BisonetPublicCertExpiring(ctx context.Context, org, node uuid.UUID, hostname, publicName string, notAfter time.Time, daysLeft int, certError string)
 }
 
 // Types d'événements publiés par Bisonet (eventbus de Bisonet).
@@ -58,7 +59,22 @@ const (
 	// EventNodeRelayAdvertised : l'annonce de relais d'un appareil a changé
 	// (ADR 0015 de Bisonet) ; pending : annoncé, pas encore approuvé.
 	EventNodeRelayAdvertised = "NodeRelayAdvertised"
+	// EventPublicCertificateExpiring : le certificat HTTPS d'une adresse
+	// publique finit dans moins de 14 jours, son renouvellement échoue
+	// (ADR 0021 de Bisonet, complément du 2026-12-17) ; une fois par
+	// certificat.
+	EventPublicCertificateExpiring = "PublicCertificateExpiring"
 )
+
+// publicCertPayload : PublicCertificateExpiring. cert_error : dernier
+// échec de renouvellement, en anglais, peut être vide.
+type publicCertPayload struct {
+	Hostname   string    `json:"hostname"`
+	PublicName string    `json:"public_name"`
+	NotAfter   time.Time `json:"not_after"`
+	DaysLeft   int       `json:"days_left"`
+	CertError  string    `json:"cert_error"`
+}
 
 // failoverPayload : RouteFailover. from_online : le routeur précédent
 // répondait encore.
@@ -78,11 +94,13 @@ type relayAdvertisedPayload struct {
 }
 
 // relayCheckPayload : NodeRelayUnreachable et NodeRelayReachable. error :
-// raison en anglais, vide au retour.
+// raison en anglais, vide au retour ; error_fr : la même en français
+// (Bisonet 8e2ebbc, absente avant).
 type relayCheckPayload struct {
 	Hostname       string `json:"hostname"`
 	PublicEndpoint string `json:"public_endpoint"`
 	Error          string `json:"error"`
+	ErrorFR        string `json:"error_fr"`
 }
 
 type nodePayload struct {
@@ -224,7 +242,16 @@ func AlertHandlers(a Alerts) map[string]Handler {
 			if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil {
 				return nil
 			}
-			a.BisonetRelayUnreachable(ctx, org, node, p.Hostname, p.PublicEndpoint, p.Error)
+			a.BisonetRelayUnreachable(ctx, org, node, p.Hostname, p.PublicEndpoint, p.Error, p.ErrorFR)
+			return nil
+		}),
+		EventPublicCertificateExpiring: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
+			var p publicCertPayload
+			org, node := ev.Organization(), parseID(ev.NodeID)
+			if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil || p.PublicName == "" || p.NotAfter.IsZero() {
+				return nil
+			}
+			a.BisonetPublicCertExpiring(ctx, org, node, p.Hostname, p.PublicName, p.NotAfter, p.DaysLeft, p.CertError)
 			return nil
 		}),
 		EventNodeRelayReachable: HandlerFunc(func(ctx context.Context, ev domain.Event) error {

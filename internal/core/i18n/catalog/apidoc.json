@@ -3988,6 +3988,10 @@
   "en": "An administrator or the access rules accepted it"
  },
  {
+  "fr": "Approuvé mais au-delà du nombre de relais d'appareil de l'offre : rien ne passe par lui",
+  "en": "Approved but beyond the plan's number of device relays: nothing goes through it"
+ },
+ {
   "fr": "rules (règles d'accès), user:<id>, vide si non approuvé",
   "en": "rules (access rules), user:<id>, empty if not approved"
  },
@@ -4224,12 +4228,12 @@
   "en": "Time without contact before the alert, in seconds (120 to 3600; 0: 300)"
  },
  {
-  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending ; absent : toutes sauf node_enrolled",
-  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending; absent: all but node_enrolled"
+  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending, public_cert_expiring ; absent : toutes sauf node_enrolled",
+  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending, public_cert_expiring; absent: all but node_enrolled"
  },
  {
-  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending ; vide : aucune (pause)",
-  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending; empty: none (paused)"
+  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending, public_cert_expiring ; vide : aucune (pause)",
+  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending, public_cert_expiring; empty: none (paused)"
  },
  {
   "fr": "Webhooks d'alertes du réseau Bisonet (adresse masquée, alertes choisies, dernier envoi)",
@@ -4712,6 +4716,14 @@
   "en": "Turn file sharing between devices on (true) or off (false)"
  },
  {
+  "fr": "Nom des fichiers masqué au journal : seule l'extension est gardée",
+  "en": "File names hidden in the log: only the extension is kept"
+ },
+ {
+  "fr": "Masquer (true) ou garder (false) le nom des fichiers au journal ; absent : inchangé",
+  "en": "Hide (true) or keep (false) file names in the log; absent: unchanged"
+ },
+ {
   "fr": "Nom MagicDNS effectif, celui que les autres appareils résolvent (laptop-2.… quand le nom est déjà pris) ; vide si MagicDNS est coupé ou l'appareil retiré",
   "en": "Effective MagicDNS name, the one other devices resolve (laptop-2.… when the name is already taken); empty when MagicDNS is off or the device removed"
  },
@@ -4740,8 +4752,8 @@
   "en": "STUN port (UDP): ok, failed, skipped (no STUN port), unchecked"
  },
  {
-  "fr": "Raison en clair (anglais) quand une vérification n'est pas ok ; vide sinon",
-  "en": "Plain reason (English) when a check is not ok; empty otherwise"
+  "fr": "Raison en clair, dans la langue de la requête, quand une vérification n'est pas ok ; vide sinon",
+  "en": "Plain reason, in the request's language, when a check is not ok; empty otherwise"
  },
  {
   "fr": "Date d'inscription",

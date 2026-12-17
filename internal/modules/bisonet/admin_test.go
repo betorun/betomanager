@@ -307,6 +307,7 @@ func TestRelay(t *testing.T) {
 	assert.Equal(t, "idle", relayOut(&bisonetv2.NodeRelayRecord{Approved: true, ApprovedBy: "policy:autoApprovers"}).State)
 	assert.Equal(t, "rules", relayOut(&bisonetv2.NodeRelayRecord{Approved: true, ApprovedBy: "policy:autoApprovers"}).ApprovedBy)
 	assert.Nil(t, relayOut(&bisonetv2.NodeRelayRecord{}))
+	assert.True(t, relayOut(&bisonetv2.NodeRelayRecord{Advertised: true, Approved: true, OutsidePlan: true}).OutsidePlan, "hors offre relayé")
 
 	_, err = h.WithdrawRelay(ctx(person(uuid.New())), &RelayWithdrawInput{NodePath: path})
 	require.NoError(t, err)

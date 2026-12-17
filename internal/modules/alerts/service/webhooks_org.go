@@ -36,17 +36,18 @@ const (
 	EventRelayDown     = "relay_unreachable" // et son retour
 	EventFailover      = "route_failover"
 	EventRelayPending  = "relay_pending"
+	EventCertExpiring  = "public_cert_expiring"
 )
 
 // OrgEvents : toutes les alertes, dans l'ordre de la console.
-var OrgEvents = []string{EventNodePending, EventNodeEnrolled, EventNodeOffline, EventRoutesPending, EventKeyExpiry, EventACLUpdated, EventRelayDown, EventFailover, EventRelayPending}
+var OrgEvents = []string{EventNodePending, EventNodeEnrolled, EventNodeOffline, EventRoutesPending, EventKeyExpiry, EventACLUpdated, EventRelayDown, EventFailover, EventRelayPending, EventCertExpiring}
 
 // DefaultOrgEvents : sans choix, toutes sauf « appareil inscrit » (avis de
 // sécurité adressé aux personnes, bruyant dans un canal).
-var DefaultOrgEvents = []string{EventNodePending, EventNodeOffline, EventRoutesPending, EventKeyExpiry, EventACLUpdated, EventRelayDown, EventFailover, EventRelayPending}
+var DefaultOrgEvents = []string{EventNodePending, EventNodeOffline, EventRoutesPending, EventKeyExpiry, EventACLUpdated, EventRelayDown, EventFailover, EventRelayPending, EventCertExpiring}
 
 // ErrWebhookEvents : choix d'alertes invalide.
-var ErrWebhookEvents = errors.New("unknown alert in events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending)")
+var ErrWebhookEvents = errors.New("unknown alert in events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending, public_cert_expiring)")
 
 // eventOf : alerte au choix correspondant à une sorte d'alerte Bisonet.
 func eventOf(kind string) string {
@@ -69,6 +70,8 @@ func eventOf(kind string) string {
 		return EventFailover
 	case KindBisonetRelayPending:
 		return EventRelayPending
+	case KindBisonetCertExpiring:
+		return EventCertExpiring
 	}
 	return ""
 }
@@ -98,7 +101,7 @@ func normalizeEvents(in []string) ([]string, error) {
 // DefaultOrgEvents.
 type CreateOrgWebhookRequest struct {
 	CreateWebhookRequest
-	Events []string `json:"events" description:"Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending ; absent : toutes sauf node_enrolled"`
+	Events []string `json:"events" description:"Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending, public_cert_expiring ; absent : toutes sauf node_enrolled"`
 }
 
 // OrgWebhookList : webhooks d'une organisation et alertes possibles.

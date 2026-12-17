@@ -45,6 +45,7 @@ const (
 
 	pageBisonetDevices = "/app"
 	pageBisonetAccess  = "/app/access"
+	pageBisonetPublic  = "/app/public"
 )
 
 var brandBisonet = brand{Name: "Bisonet", Sender: "Bisonet", Accent: "#0a0a0a"}
@@ -468,15 +469,20 @@ var bisonetRelayUpCopies = pair(
 )
 
 // BisonetRelayUnreachable : le relais d'un appareil ne répond plus depuis
-// Internet. reason : raison en anglais donnée par la vérification.
-func (n *Notifier) BisonetRelayUnreachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint, reason string) {
+// Internet. reason : raison en anglais donnée par la vérification ;
+// reasonFR : la même en français (vide : Bisonet antérieur à 8e2ebbc).
+func (n *Notifier) BisonetRelayUnreachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint, reason, reasonFR string) {
 	if n == nil {
 		return
 	}
 	n.run(ctx, func(ctx context.Context) {
 		n.deliverBisonet(ctx, org, node, KindBisonetRelayDown, BisonetRelayEvery, bisonetRelayDownCopies, hostname, pageBisonetDevices,
 			func(lang i18n.Locale) map[string]string {
-				return map[string]string{"Endpoint": plainValue(endpoint), "Reason": relayReason(lang, reason)}
+				r := reason
+				if lang == i18n.FR && strings.TrimSpace(reasonFR) != "" {
+					r = reasonFR
+				}
+				return map[string]string{"Endpoint": plainValue(endpoint), "Reason": relayReason(lang, r)}
 			})
 	})
 }
@@ -492,8 +498,8 @@ func (n *Notifier) BisonetRelayReachable(ctx context.Context, org, node uuid.UUI
 	})
 }
 
-// relayReason : « Raison donnée : … » (texte de l'agent, en anglais), ou
-// rien ; 200 caractères au plus.
+// relayReason : « Raison donnée : … » (texte du control), ou rien ;
+// 200 caractères au plus.
 func relayReason(lang i18n.Locale, reason string) string {
 	if strings.TrimSpace(reason) == "" {
 		return ""
@@ -502,10 +508,96 @@ func relayReason(lang i18n.Locale, reason string) string {
 	if r := []rune(reason); len(r) > 200 {
 		reason = string(r[:200]) + "…"
 	}
-	if lang == i18n.EN {
-		return " Reason given: " + reason + "."
+	end := "."
+	if strings.HasSuffix(reason, "…") || strings.HasSuffix(reason, ".") {
+		end = ""
 	}
-	return " Raison donnée : " + reason + "."
+	if lang == i18n.EN {
+		return " Reason given: " + reason + end
+	}
+	return " Raison donnée : " + reason + end
+}
+
+// Certificat HTTPS d'une adresse publique qui finit bientôt, son
+// renouvellement automatique échouant (PublicCertificateExpiring de
+// Bisonet, ADR 0021 complément) : Bisonet publie une fois par certificat.
+const (
+	KindBisonetCertExpiring = "bisonet.public_cert_expiring"
+	// BisonetCertEvery : par appareil ; garde d'un doublon, bien moins que
+	// la durée d'un certificat renouvelé.
+	BisonetCertEvery = 24 * time.Hour
+)
+
+var bisonetCertExpiringCopies = pair(
+	alertCopy{"Le certificat de https://{{.PublicName}} expire dans {{.Days}}", "Le certificat d'une adresse publique va expirer",
+		"Le certificat HTTPS de l'adresse publique https://{{.PublicName}}, servie par l'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} », expire le {{.Date}} : son renouvellement automatique échoue depuis deux semaines.{{.Reason}} Vérifiez que l'appareil est en ligne et que l'adresse est toujours ouverte ; Bisonet réessaie seul. Sans renouvellement, les visiteurs verront une erreur de certificat.",
+		"Voir les adresses publiques"},
+	alertCopy{"The certificate of https://{{.PublicName}} expires in {{.Days}}", "The certificate of a public address is about to expire",
+		"The HTTPS certificate of the public address https://{{.PublicName}}, served by the device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\", expires on {{.Date}}: its automatic renewal has been failing for two weeks.{{.Reason}} Check that the device is online and that the address is still open; Bisonet retries on its own. Without a renewal, visitors will see a certificate error.",
+		"View public addresses"},
+)
+
+// BisonetPublicCertExpiring : le certificat HTTPS d'une adresse publique
+// finit bientôt. certError : dernier échec du renouvellement, en anglais.
+func (n *Notifier) BisonetPublicCertExpiring(ctx context.Context, org, node uuid.UUID, hostname, publicName string, notAfter time.Time,
+	daysLeft int, certError string) {
+	if n == nil || notAfter.IsZero() || publicName == "" {
+		return
+	}
+	n.run(ctx, func(ctx context.Context) {
+		n.deliverBisonet(ctx, org, node, KindBisonetCertExpiring, BisonetCertEvery, bisonetCertExpiringCopies, hostname, pageBisonetPublic,
+			func(lang i18n.Locale) map[string]string {
+				return map[string]string{"PublicName": plainValue(publicName), "Days": daysText(lang, daysLeft),
+					"Date": dateText(lang, notAfter), "Reason": certReason(lang, certError)}
+			})
+	})
+}
+
+// daysText : « 13 jours », « 1 jour », « moins d'un jour ».
+func daysText(lang i18n.Locale, d int) string {
+	switch {
+	case d < 1 && lang == i18n.EN:
+		return "less than a day"
+	case d < 1:
+		return "moins d'un jour"
+	case d == 1 && lang == i18n.EN:
+		return "1 day"
+	case d == 1:
+		return "1 jour"
+	case lang == i18n.EN:
+		return strconv.Itoa(d) + " days"
+	}
+	return strconv.Itoa(d) + " jours"
+}
+
+// dateText : date du jour en UTC, « 1 janvier 2027 » ou « January 1, 2027 ».
+func dateText(lang i18n.Locale, t time.Time) string {
+	t = t.UTC()
+	if lang == i18n.EN {
+		return t.Format("January 2, 2006")
+	}
+	months := [...]string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}
+	return strconv.Itoa(t.Day()) + " " + months[t.Month()-1] + " " + strconv.Itoa(t.Year())
+}
+
+// certReason : « Dernière erreur : … » (texte de l'autorité de
+// certification, en anglais), ou rien ; 200 caractères au plus.
+func certReason(lang i18n.Locale, reason string) string {
+	if strings.TrimSpace(reason) == "" {
+		return ""
+	}
+	reason = plainValue(strings.TrimSpace(reason))
+	if r := []rune(reason); len(r) > 200 {
+		reason = string(r[:200]) + "…"
+	}
+	end := "."
+	if strings.HasSuffix(reason, "…") || strings.HasSuffix(reason, ".") {
+		end = ""
+	}
+	if lang == i18n.EN {
+		return " Last error: " + reason + end
+	}
+	return " Dernière erreur : " + reason + end
 }
 
 // Bascule d'une route de sous-réseau vers un autre routeur (RouteFailover
