@@ -3988,6 +3988,10 @@
   "en": "An administrator or the access rules accepted it"
  },
  {
+  "fr": "Approuvé mais au-delà du nombre de relais d'appareil de l'offre : rien ne passe par lui",
+  "en": "Approved but beyond the plan's number of device relays: nothing goes through it"
+ },
+ {
   "fr": "rules (règles d'accès), user:<id>, vide si non approuvé",
   "en": "rules (access rules), user:<id>, empty if not approved"
  },
@@ -4740,8 +4744,8 @@
   "en": "STUN port (UDP): ok, failed, skipped (no STUN port), unchecked"
  },
  {
-  "fr": "Raison en clair (anglais) quand une vérification n'est pas ok ; vide sinon",
-  "en": "Plain reason (English) when a check is not ok; empty otherwise"
+  "fr": "Raison en clair, dans la langue de la requête, quand une vérification n'est pas ok ; vide sinon",
+  "en": "Plain reason, in the request's language, when a check is not ok; empty otherwise"
  },
  {
   "fr": "Date d'inscription",

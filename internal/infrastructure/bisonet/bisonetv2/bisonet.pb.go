@@ -5311,7 +5311,10 @@ type NodeRelayRecord struct {
 	ApprovedBy     string                 `protobuf:"bytes,7,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
 	// Joignabilité vérifiée par le control depuis Internet (ADR 0015,
 	// complément du 2026-12-16) ; absent : pas encore vérifié.
-	Check         *RelayCheck `protobuf:"bytes,8,opt,name=check,proto3" json:"check,omitempty"`
+	Check *RelayCheck `protobuf:"bytes,8,opt,name=check,proto3" json:"check,omitempty"`
+	// Approuvé mais au-delà de max_device_relays de l'offre (les premiers
+	// approuvés sont servis) : absent de la carte, rien ne passe par lui.
+	OutsidePlan   bool `protobuf:"varint,9,opt,name=outside_plan,json=outsidePlan,proto3" json:"outside_plan,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5400,6 +5403,13 @@ func (x *NodeRelayRecord) GetCheck() *RelayCheck {
 		return x.Check
 	}
 	return nil
+}
+
+func (x *NodeRelayRecord) GetOutsidePlan() bool {
+	if x != nil {
+		return x.OutsidePlan
+	}
+	return false
 }
 
 // RelayCheck : joignabilité d'un relais d'appareil depuis Internet. https :
@@ -9654,8 +9664,12 @@ type RelayNode struct {
 	SupportedProtocols []string               `protobuf:"bytes,12,rep,name=supported_protocols,json=supportedProtocols,proto3" json:"supported_protocols,omitempty"`
 	AllowedTenantIds   []string               `protobuf:"bytes,13,rep,name=allowed_tenant_ids,json=allowedTenantIds,proto3" json:"allowed_tenant_ids,omitempty"`
 	LastHeartbeat      *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=last_heartbeat,json=lastHeartbeat,proto3" json:"last_heartbeat,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Organisations à qui le relais est réservé et que leur offre (max_relays)
+	// ne sert plus sur lui : il refuse leurs appareils. Avec tenant_id dans
+	// la demande : cette organisation seulement.
+	OutsidePlanTenantIds []string `protobuf:"bytes,15,rep,name=outside_plan_tenant_ids,json=outsidePlanTenantIds,proto3" json:"outside_plan_tenant_ids,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *RelayNode) Reset() {
@@ -9782,6 +9796,13 @@ func (x *RelayNode) GetAllowedTenantIds() []string {
 func (x *RelayNode) GetLastHeartbeat() *timestamppb.Timestamp {
 	if x != nil {
 		return x.LastHeartbeat
+	}
+	return nil
+}
+
+func (x *RelayNode) GetOutsidePlanTenantIds() []string {
+	if x != nil {
+		return x.OutsidePlanTenantIds
 	}
 	return nil
 }
@@ -14808,7 +14829,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x15RelayAdvertiseRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12'\n" +
 	"\x0fpublic_endpoint\x18\x02 \x01(\tR\x0epublicEndpoint\x12\x19\n" +
-	"\budp_port\x18\x03 \x01(\rR\audpPort\"\x96\x02\n" +
+	"\budp_port\x18\x03 \x01(\rR\audpPort\"\xb9\x02\n" +
 	"\x0fNodeRelayRecord\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12'\n" +
@@ -14820,7 +14841,8 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\bapproved\x18\x06 \x01(\bR\bapproved\x12\x1f\n" +
 	"\vapproved_by\x18\a \x01(\tR\n" +
 	"approvedBy\x12,\n" +
-	"\x05check\x18\b \x01(\v2\x16.bisonet.v2.RelayCheckR\x05check\"\xc1\x01\n" +
+	"\x05check\x18\b \x01(\v2\x16.bisonet.v2.RelayCheckR\x05check\x12!\n" +
+	"\foutside_plan\x18\t \x01(\bR\voutsidePlan\"\xc1\x01\n" +
 	"\n" +
 	"RelayCheck\x129\n" +
 	"\n" +
@@ -15235,7 +15257,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\n" +
 	"https_port\x18\x06 \x01(\rR\thttpsPort\x12\x1a\n" +
 	"\breserved\x18\a \x01(\bR\breserved\x12\x17\n" +
-	"\anode_id\x18\b \x01(\tR\x06nodeId\"\xaf\x04\n" +
+	"\anode_id\x18\b \x01(\tR\x06nodeId\"\xe6\x04\n" +
 	"\tRelayNode\x12\x19\n" +
 	"\brelay_id\x18\x01 \x01(\tR\arelayId\x12\x16\n" +
 	"\x06region\x18\x02 \x01(\tR\x06region\x12\x18\n" +
@@ -15254,7 +15276,8 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\rhealth_status\x18\v \x01(\x0e2\x1c.bisonet.v2.RelayHealthStateR\fhealthStatus\x12/\n" +
 	"\x13supported_protocols\x18\f \x03(\tR\x12supportedProtocols\x12,\n" +
 	"\x12allowed_tenant_ids\x18\r \x03(\tR\x10allowedTenantIds\x12A\n" +
-	"\x0elast_heartbeat\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\rlastHeartbeat\"\xad\x02\n" +
+	"\x0elast_heartbeat\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\rlastHeartbeat\x125\n" +
+	"\x17outside_plan_tenant_ids\x18\x0f \x03(\tR\x14outsidePlanTenantIds\"\xad\x02\n" +
 	"\x14RegisterRelayRequest\x12\x16\n" +
 	"\x06region\x18\x01 \x01(\tR\x06region\x12\x18\n" +
 	"\acountry\x18\x02 \x01(\tR\acountry\x12'\n" +

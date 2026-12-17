@@ -200,6 +200,7 @@ type NodeRelay struct {
 	Approved       bool   `json:"approved" description:"Un administrateur ou les règles d'accès l'ont accepté"`
 	ApprovedBy     string `json:"approved_by" description:"rules (règles d'accès), user:<id>, vide si non approuvé"`
 	State          string `json:"state" enum:"pending,active,idle" description:"pending : annoncé, à approuver ; active : annoncé et approuvé ; idle : approuvé, plus annoncé"`
+	OutsidePlan    bool   `json:"outside_plan" description:"Approuvé mais au-delà du nombre de relais d'appareil de l'offre : rien ne passe par lui"`
 	// Check : joignabilité vérifiée par le control depuis Internet (ADR 0015
 	// de Bisonet, complément du 2026-12-16) ; absent : pas encore vérifié.
 	Check *RelayCheck `json:"check,omitempty" description:"Joignabilité du relais depuis Internet, vérifiée par Bisonet ; absent : pas encore vérifiée"`
@@ -210,7 +211,7 @@ type RelayCheck struct {
 	CheckedAt *time.Time `json:"checked_at" description:"Date de la vérification"`
 	HTTPS     string     `json:"https" enum:"unchecked,ok,failed,skipped" description:"Port HTTPS (TCP puis TLS) : ok, failed, skipped (adresse non publique), unchecked"`
 	STUN      string     `json:"stun" enum:"unchecked,ok,failed,skipped" description:"Port STUN (UDP) : ok, failed, skipped (pas de port STUN), unchecked"`
-	Error     string     `json:"error" description:"Raison en clair (anglais) quand une vérification n'est pas ok ; vide sinon"`
+	Error     string     `json:"error" description:"Raison en clair, dans la langue de la requête, quand une vérification n'est pas ok ; vide sinon"`
 }
 
 // ListNodesInput : filtres de la liste.
@@ -559,7 +560,7 @@ func relayOut(r *bisonetv2.NodeRelayRecord) *NodeRelay {
 	}
 	return &NodeRelay{PublicEndpoint: r.GetPublicEndpoint(), UDPPort: r.GetUdpPort(), Advertised: r.GetAdvertised(),
 		Approved: r.GetApproved(), ApprovedBy: approvers(map[string]string{"": r.GetApprovedBy()})[""], State: state,
-		Check: relayCheckOut(r.GetCheck())}
+		OutsidePlan: r.GetOutsidePlan(), Check: relayCheckOut(r.GetCheck())}
 }
 
 func relayCheckOut(c *bisonetv2.RelayCheck) *RelayCheck {
