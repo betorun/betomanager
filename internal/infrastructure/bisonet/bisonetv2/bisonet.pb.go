@@ -1261,8 +1261,11 @@ type NodeUpdate struct {
 	// L'agent n'a pas pu recomposer la dernière différence (base inconnue,
 	// signature fausse) : le control renvoie aussitôt une carte entière.
 	WantFullNetmap bool `protobuf:"varint,17,opt,name=want_full_netmap,json=wantFullNetmap,proto3" json:"want_full_netmap,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Modèle de l'appareil (« Samsung SM-G955F », « iPhone15,2 », DMI sous
+	// Linux, hw.model sous macOS) ; 64 caractères au plus ; vide : inconnu.
+	DeviceModel   string `protobuf:"bytes,18,opt,name=device_model,json=deviceModel,proto3" json:"device_model,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NodeUpdate) Reset() {
@@ -1412,6 +1415,13 @@ func (x *NodeUpdate) GetWantFullNetmap() bool {
 		return x.WantFullNetmap
 	}
 	return false
+}
+
+func (x *NodeUpdate) GetDeviceModel() string {
+	if x != nil {
+		return x.DeviceModel
+	}
+	return ""
 }
 
 // PublicCertificate : état du certificat vu par l'agent. checked_at :
@@ -1723,8 +1733,12 @@ type NetmapUpdate struct {
 	BaseDigest     []byte   `protobuf:"bytes,30,opt,name=base_digest,json=baseDigest,proto3" json:"base_digest,omitempty"`
 	RemovedPeerIds []string `protobuf:"bytes,31,rep,name=removed_peer_ids,json=removedPeerIds,proto3" json:"removed_peer_ids,omitempty"`
 	KeptFields     []int32  `protobuf:"varint,32,rep,packed,name=kept_fields,json=keptFields,proto3" json:"kept_fields,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Routes annoncées par l'appareil qui reçoit la carte et approuvées par
+	// un administrateur (« 0.0.0.0/0 » et « ::/0 » : nœud de sortie
+	// approuvé), pour que bisonet status dise ce qui sert vraiment.
+	SelfApprovedRoutes []string `protobuf:"bytes,33,rep,name=self_approved_routes,json=selfApprovedRoutes,proto3" json:"self_approved_routes,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *NetmapUpdate) Reset() {
@@ -1977,6 +1991,13 @@ func (x *NetmapUpdate) GetRemovedPeerIds() []string {
 func (x *NetmapUpdate) GetKeptFields() []int32 {
 	if x != nil {
 		return x.KeptFields
+	}
+	return nil
+}
+
+func (x *NetmapUpdate) GetSelfApprovedRoutes() []string {
+	if x != nil {
+		return x.SelfApprovedRoutes
 	}
 	return nil
 }
@@ -4754,7 +4775,12 @@ type PeerInfo struct {
 	// Nom donné par un administrateur (RenameNode), unique dans
 	// l'organisation ; vide sinon. Envoyé même MagicDNS coupé : l'agent
 	// désigne un nœud de sortie par ce nom (ADR 0008, complément).
-	GivenName     string `protobuf:"bytes,23,opt,name=given_name,json=givenName,proto3" json:"given_name,omitempty"`
+	GivenName string `protobuf:"bytes,23,opt,name=given_name,json=givenName,proto3" json:"given_name,omitempty"`
+	// Version exacte du système du pair (« Android 9 », noyau sous Linux) et
+	// modèle de l'appareil (« Samsung SM-G955F », « iPhone15,2 ») tels que
+	// son agent les donne ; vides : inconnus. Affichage seulement.
+	OsVersion     string `protobuf:"bytes,24,opt,name=os_version,json=osVersion,proto3" json:"os_version,omitempty"`
+	DeviceModel   string `protobuf:"bytes,25,opt,name=device_model,json=deviceModel,proto3" json:"device_model,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4946,6 +4972,20 @@ func (x *PeerInfo) GetIpv6Unreachable() bool {
 func (x *PeerInfo) GetGivenName() string {
 	if x != nil {
 		return x.GivenName
+	}
+	return ""
+}
+
+func (x *PeerInfo) GetOsVersion() string {
+	if x != nil {
+		return x.OsVersion
+	}
+	return ""
+}
+
+func (x *PeerInfo) GetDeviceModel() string {
+	if x != nil {
+		return x.DeviceModel
 	}
 	return ""
 }
@@ -6961,8 +7001,10 @@ type NodeDetail struct {
 	// IPv6 coupée sur l'appareil, telle qu'il la signale (ADR 0011
 	// complément) : ses pairs le joignent par son IPv4 seulement.
 	Ipv6Unavailable bool `protobuf:"varint,41,opt,name=ipv6_unavailable,json=ipv6Unavailable,proto3" json:"ipv6_unavailable,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Modèle de l'appareil donné par son agent (NodeUpdate.device_model).
+	DeviceModel   string `protobuf:"bytes,42,opt,name=device_model,json=deviceModel,proto3" json:"device_model,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NodeDetail) Reset() {
@@ -7280,6 +7322,13 @@ func (x *NodeDetail) GetIpv6Unavailable() bool {
 		return x.Ipv6Unavailable
 	}
 	return false
+}
+
+func (x *NodeDetail) GetDeviceModel() string {
+	if x != nil {
+		return x.DeviceModel
+	}
+	return ""
 }
 
 type ApproveNodeRequest struct {
@@ -14385,7 +14434,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x06status\x18\x05 \x01(\x0e2\x16.bisonet.v2.NodeStatusR\x06status\x12@\n" +
 	"\x0ekey_expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\fkeyExpiresAt\x12+\n" +
 	"\x11certificate_chain\x18\a \x01(\fR\x10certificateChain\x12)\n" +
-	"\x10control_endpoint\x18\b \x01(\tR\x0fcontrolEndpoint\"\xff\x06\n" +
+	"\x10control_endpoint\x18\b \x01(\tR\x0fcontrolEndpoint\"\xa2\a\n" +
 	"\n" +
 	"NodeUpdate\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1c\n" +
@@ -14406,7 +14455,8 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x12public_certificate\x18\x0e \x01(\v2\x1d.bisonet.v2.PublicCertificateR\x11publicCertificate\x12)\n" +
 	"\x10ipv6_unavailable\x18\x0f \x01(\bR\x0fipv6Unavailable\x120\n" +
 	"\x14accepts_netmap_delta\x18\x10 \x01(\bR\x12acceptsNetmapDelta\x12(\n" +
-	"\x10want_full_netmap\x18\x11 \x01(\bR\x0ewantFullNetmap\x1aC\n" +
+	"\x10want_full_netmap\x18\x11 \x01(\bR\x0ewantFullNetmap\x12!\n" +
+	"\fdevice_model\x18\x12 \x01(\tR\vdeviceModel\x1aC\n" +
 	"\x15RelayLatenciesMsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\xd0\x01\n" +
@@ -14426,7 +14476,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\brelay_id\x18\x01 \x01(\tR\arelayId\x12\x16\n" +
 	"\x06region\x18\x02 \x01(\tR\x06region\x12\x1d\n" +
 	"\n" +
-	"latency_ms\x18\x03 \x01(\rR\tlatencyMs\"\xd4\f\n" +
+	"latency_ms\x18\x03 \x01(\rR\tlatencyMs\"\x86\r\n" +
 	"\fNetmapUpdate\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x04R\aversion\x12(\n" +
 	"\x10is_full_snapshot\x18\x02 \x01(\bR\x0eisFullSnapshot\x12D\n" +
@@ -14468,7 +14518,8 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"baseDigest\x12(\n" +
 	"\x10removed_peer_ids\x18\x1f \x03(\tR\x0eremovedPeerIds\x12\x1f\n" +
 	"\vkept_fields\x18  \x03(\x05R\n" +
-	"keptFields\"~\n" +
+	"keptFields\x120\n" +
+	"\x14self_approved_routes\x18! \x03(\tR\x12selfApprovedRoutes\"~\n" +
 	"\bAppRoute\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\adomains\x18\x02 \x03(\tR\adomains\x12,\n" +
@@ -14705,7 +14756,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\bcheck_id\x18\n" +
 	" \x01(\tR\acheckId\x12(\n" +
 	"\x10recorder_node_id\x18\v \x01(\tR\x0erecorderNodeId\x12\x1c\n" +
-	"\trecording\x18\f \x01(\tR\trecording\"\x83\x06\n" +
+	"\trecording\x18\f \x01(\tR\trecording\"\xc5\x06\n" +
 	"\bPeerInfo\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12!\n" +
@@ -14735,7 +14786,10 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x15home_relay_latency_ms\x18\x15 \x01(\rR\x12homeRelayLatencyMs\x12)\n" +
 	"\x10ipv6_unreachable\x18\x16 \x01(\bR\x0fipv6Unreachable\x12\x1d\n" +
 	"\n" +
-	"given_name\x18\x17 \x01(\tR\tgivenName\"}\n" +
+	"given_name\x18\x17 \x01(\tR\tgivenName\x12\x1d\n" +
+	"\n" +
+	"os_version\x18\x18 \x01(\tR\tosVersion\x12!\n" +
+	"\fdevice_model\x18\x19 \x01(\tR\vdeviceModel\"}\n" +
 	"\fRenewRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12$\n" +
 	"\x0enew_public_key\x18\x02 \x01(\fR\fnewPublicKey\x12.\n" +
@@ -14903,7 +14957,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x05nodes\x18\x01 \x03(\v2\x16.bisonet.v2.NodeDetailR\x05nodes\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +
 	"\n" +
-	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\x9b\x0f\n" +
+	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\xbe\x0f\n" +
 	"\n" +
 	"NodeDetail\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
@@ -14953,7 +15007,8 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\fconnectivity\x18& \x01(\v2\x1c.bisonet.v2.NodeConnectivityR\fconnectivity\x12@\n" +
 	"\x0ekey_changed_at\x18' \x01(\v2\x1a.google.protobuf.TimestampR\fkeyChangedAt\x12U\n" +
 	"\x19key_rotation_requested_at\x18( \x01(\v2\x1a.google.protobuf.TimestampR\x16keyRotationRequestedAt\x12)\n" +
-	"\x10ipv6_unavailable\x18) \x01(\bR\x0fipv6Unavailable\x1aB\n" +
+	"\x10ipv6_unavailable\x18) \x01(\bR\x0fipv6Unavailable\x12!\n" +
+	"\fdevice_model\x18* \x01(\tR\vdeviceModel\x1aB\n" +
 	"\x14RouteApprovedByEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"b\n" +
