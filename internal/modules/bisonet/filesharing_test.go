@@ -30,7 +30,7 @@ func (f *fileSharingAdmin) GetFileSharing(ctx context.Context, in *bisonetv2.Ten
 
 func (f *fileSharingAdmin) UpdateFileSharing(ctx context.Context, in *bisonetv2.FileSharingConfig, _ ...grpc.CallOption) (*bisonetv2.FileSharingConfig, error) {
 	f.ctx, f.updated = ctx, in
-	return &bisonetv2.FileSharingConfig{TenantId: in.GetTenantId(), Enabled: in.GetEnabled(),
+	return &bisonetv2.FileSharingConfig{TenantId: in.GetTenantId(), Enabled: in.GetEnabled(), HideFileNames: in.HideFileNames,
 		UpdatedBy: "user:x via bisocloud", UpdatedAt: timestamppb.New(time.Unix(200, 0))}, nil
 }
 
@@ -50,6 +50,7 @@ func TestFileSharing(t *testing.T) {
 	got, err = h.UpdateFileSharing(ctx(person(user)), &FileSharingInput{OrganizationPath: OrganizationPath{org.String()}})
 	require.NoError(t, err)
 	assert.False(t, adm.updated.GetEnabled(), "coupé")
+	assert.Nil(t, adm.updated.HideFileNames, "absent : réglage du journal inchangé")
 	assert.Equal(t, org.String(), adm.updated.GetTenantId())
 	assert.False(t, got.Enabled)
 	assert.Equal(t, "user:x via bisocloud", got.UpdatedBy)
@@ -58,4 +59,10 @@ func TestFileSharing(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, user, who)
 	assert.Equal(t, bisonet.RoleAdmin, role)
+
+	hide := true
+	got, err = h.UpdateFileSharing(ctx(person(user)), &FileSharingInput{OrganizationPath: OrganizationPath{org.String()}, Enabled: true, HideNames: &hide})
+	require.NoError(t, err)
+	assert.True(t, adm.updated.GetHideFileNames(), "nom masqué transmis")
+	assert.True(t, got.HideNames)
 }

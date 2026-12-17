@@ -4716,6 +4716,14 @@
   "en": "Turn file sharing between devices on (true) or off (false)"
  },
  {
+  "fr": "Nom des fichiers masqué au journal : seule l'extension est gardée",
+  "en": "File names hidden in the log: only the extension is kept"
+ },
+ {
+  "fr": "Masquer (true) ou garder (false) le nom des fichiers au journal ; absent : inchangé",
+  "en": "Hide (true) or keep (false) file names in the log; absent: unchanged"
+ },
+ {
   "fr": "Nom MagicDNS effectif, celui que les autres appareils résolvent (laptop-2.… quand le nom est déjà pris) ; vide si MagicDNS est coupé ou l'appareil retiré",
   "en": "Effective MagicDNS name, the one other devices resolve (laptop-2.… when the name is already taken); empty when MagicDNS is off or the device removed"
  },

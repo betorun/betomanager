@@ -1573,6 +1573,9 @@ message FileSharingConfig {
   // Réponse seulement : dernière modification et son auteur.
   google.protobuf.Timestamp updated_at = 3;
   string updated_by = 4;
+  // Nom des fichiers masqué au journal : seule l'extension est gardée
+  // (« .pdf »). Absent dans une modification : inchangé.
+  optional bool hide_file_names = 5;
 }
 
 message AuditSinkConfig {

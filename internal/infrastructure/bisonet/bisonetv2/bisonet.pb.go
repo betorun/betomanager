@@ -9343,8 +9343,11 @@ type FileSharingConfig struct {
 	TenantId string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
 	Enabled  bool                   `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// Réponse seulement : dernière modification et son auteur.
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	UpdatedBy     string                 `protobuf:"bytes,4,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	UpdatedBy string                 `protobuf:"bytes,4,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	// Nom des fichiers masqué au journal : seule l'extension est gardée
+	// (« .pdf »). Absent dans une modification : inchangé.
+	HideFileNames *bool `protobuf:"varint,5,opt,name=hide_file_names,json=hideFileNames,proto3,oneof" json:"hide_file_names,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9405,6 +9408,13 @@ func (x *FileSharingConfig) GetUpdatedBy() string {
 		return x.UpdatedBy
 	}
 	return ""
+}
+
+func (x *FileSharingConfig) GetHideFileNames() bool {
+	if x != nil && x.HideFileNames != nil {
+		return *x.HideFileNames
+	}
+	return false
 }
 
 type AuditSinkConfig struct {
@@ -15230,14 +15240,16 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1d\n" +
 	"\n" +
-	"updated_by\x18\x04 \x01(\tR\tupdatedBy\"\xa4\x01\n" +
+	"updated_by\x18\x04 \x01(\tR\tupdatedBy\"\xe5\x01\n" +
 	"\x11FileSharingConfig\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\x129\n" +
 	"\n" +
 	"updated_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1d\n" +
 	"\n" +
-	"updated_by\x18\x04 \x01(\tR\tupdatedBy\"\xbe\x01\n" +
+	"updated_by\x18\x04 \x01(\tR\tupdatedBy\x12+\n" +
+	"\x0fhide_file_names\x18\x05 \x01(\bH\x00R\rhideFileNames\x88\x01\x01B\x12\n" +
+	"\x10_hide_file_names\"\xbe\x01\n" +
 	"\x0fAuditSinkConfig\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1b\n" +
 	"\tsink_type\x18\x02 \x01(\tR\bsinkType\x12,\n" +
@@ -16434,6 +16446,7 @@ func file_bisonet_v2_bisonet_proto_init() {
 		(*EnrollRequest_OidcAccessToken)(nil),
 		(*EnrollRequest_PreAuthKey)(nil),
 	}
+	file_bisonet_v2_bisonet_proto_msgTypes[99].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

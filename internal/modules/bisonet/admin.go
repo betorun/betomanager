@@ -1239,6 +1239,7 @@ func flowLogsResult(r *bisonetv2.FlowLogsConfig, err error) (*FlowLogs, error) {
 // refusé entre au journal du réseau (FileReceived, FileSendFailed).
 type FileSharing struct {
 	Enabled   bool       `json:"enabled" description:"Envoi de fichiers entre appareils activé"`
+	HideNames bool       `json:"hide_file_names" description:"Nom des fichiers masqué au journal : seule l'extension est gardée"`
 	UpdatedBy string     `json:"updated_by,omitempty"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 }
@@ -1247,6 +1248,8 @@ type FileSharing struct {
 type FileSharingInput struct {
 	OrganizationPath
 	Enabled bool `json:"enabled" description:"Activer (true) ou couper (false) l'envoi de fichiers entre appareils"`
+	// HideNames : absent, le réglage reste tel quel.
+	HideNames *bool `json:"hide_file_names,omitempty" description:"Masquer (true) ou garder (false) le nom des fichiers au journal ; absent : inchangé"`
 }
 
 // GetFileSharing : envoi de fichiers activé ou non.
@@ -1259,7 +1262,7 @@ func (h *AdminController) GetFileSharing(c *gin.Context, in *OrganizationPath) (
 // UpdateFileSharing : activer ou couper l'envoi de fichiers.
 func (h *AdminController) UpdateFileSharing(c *gin.Context, in *FileSharingInput) (*FileSharing, error) {
 	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*FileSharing, error) {
-		return fileSharingResult(h.Admin.UpdateFileSharing(ctx, &bisonetv2.FileSharingConfig{TenantId: org, Enabled: in.Enabled}))
+		return fileSharingResult(h.Admin.UpdateFileSharing(ctx, &bisonetv2.FileSharingConfig{TenantId: org, Enabled: in.Enabled, HideFileNames: in.HideNames}))
 	})
 }
 
@@ -1267,7 +1270,7 @@ func fileSharingResult(r *bisonetv2.FileSharingConfig, err error) (*FileSharing,
 	if err != nil {
 		return nil, err
 	}
-	return &FileSharing{Enabled: r.GetEnabled(), UpdatedBy: r.GetUpdatedBy(), UpdatedAt: optTime(r.GetUpdatedAt())}, nil
+	return &FileSharing{Enabled: r.GetEnabled(), HideNames: r.GetHideFileNames(), UpdatedBy: r.GetUpdatedBy(), UpdatedAt: optTime(r.GetUpdatedAt())}, nil
 }
 
 // ── Journal ──────────────────────────────────────────────────────────────
