@@ -246,7 +246,7 @@ func TestDNSSearchDomainsAndRoutes(t *testing.T) {
 
 	in := &DNSInput{OrganizationPath: OrganizationPath{org}, DNS: DNS{MagicDNS: true, BaseDomain: "acme.bisonet",
 		Nameservers: []string{"1.1.1.1"}, SearchDomains: []string{"corp.local"},
-		Routes: []DNSRoute{{Domain: "corp.local", Nameservers: []string{"10.0.0.53", "10.0.0.54"}}}}}
+		Routes: []DNSRoute{{Domain: "corp.local", Nameservers: []string{"10.0.0.53", "10.0.0.54"}}}, FallbackToSystem: true}}
 	got, err = h.UpdateDNS(ctx(person(uuid.New())), in)
 	require.NoError(t, err)
 	assert.Equal(t, org, net.updated.GetTenantId())
@@ -256,6 +256,8 @@ func TestDNSSearchDomainsAndRoutes(t *testing.T) {
 	assert.Equal(t, []string{"10.0.0.53", "10.0.0.54"}, net.updated.GetRoutes()[0].GetNameservers())
 	assert.Equal(t, in.Routes, got.Routes, "routes relues")
 	assert.Equal(t, []string{"corp.local"}, got.SearchDomains)
+	assert.True(t, net.updated.GetFallbackToSystem(), "repli vers le DNS du système transmis (sinon remis à faux)")
+	assert.True(t, got.FallbackToSystem, "repli relu")
 }
 
 type fakeRelayNetwork struct {

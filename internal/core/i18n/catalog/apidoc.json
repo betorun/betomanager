@@ -4874,5 +4874,9 @@
  {
   "fr": "IPv6 coupée sur l'appareil (conteneur Docker par exemple) : ses pairs le joignent par son IPv4 seulement",
   "en": "IPv6 turned off on the device (a Docker container for example): its peers reach it over IPv4 only"
+ },
+ {
+  "fr": "Si aucun serveur DNS général ne répond, l'appareil repose la question aux serveurs DNS de son système (jamais pour les serveurs par domaine)",
+  "en": "If no general DNS server answers, the device asks its system's DNS servers instead (never for per-domain servers)"
  }
 ]

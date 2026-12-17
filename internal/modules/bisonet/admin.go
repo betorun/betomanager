@@ -1091,6 +1091,9 @@ type DNS struct {
 	// réseau vient toujours en premier sans figurer dans la liste.
 	SearchDomains []string   `json:"search_domains" validate:"max=8" description:"Domaines de recherche (8 au plus)"`
 	Routes        []DNSRoute `json:"routes" validate:"max=32,dive" description:"Serveurs par domaine (split DNS, 32 au plus)"`
+	// FallbackToSystem : UpdateDNSConfig remplace tout, le champ doit faire
+	// l'aller-retour sinon un enregistrement de la console le remet à faux.
+	FallbackToSystem bool `json:"fallback_to_system" description:"Si aucun serveur DNS général ne répond, l'appareil repose la question aux serveurs DNS de son système (jamais pour les serveurs par domaine)"`
 }
 
 // DNSRoute : serveurs d'un domaine (split DNS).
@@ -1117,7 +1120,7 @@ func (h *AdminController) UpdateDNS(c *gin.Context, in *DNSInput) (*DNS, error) 
 	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*DNS, error) {
 		return dnsResult(h.Network.UpdateDNSConfig(ctx, &bisonetv2.DNSConfig{TenantId: org, MagicDnsEnabled: in.MagicDNS,
 			BaseDomain: in.BaseDomain, Nameservers: in.Nameservers, StaticRecords: in.StaticRecords,
-			SearchDomains: in.SearchDomains, Routes: dnsRoutesIn(in.Routes)}))
+			SearchDomains: in.SearchDomains, Routes: dnsRoutesIn(in.Routes), FallbackToSystem: in.FallbackToSystem}))
 	})
 }
 
@@ -1134,7 +1137,7 @@ func dnsResult(d *bisonetv2.DNSConfig, err error) (*DNS, error) {
 		routes = append(routes, DNSRoute{Domain: r.GetDomain(), Nameservers: orEmpty(r.GetNameservers())})
 	}
 	return &DNS{MagicDNS: d.GetMagicDnsEnabled(), BaseDomain: d.GetBaseDomain(), Nameservers: orEmpty(d.GetNameservers()),
-		StaticRecords: rec, SearchDomains: orEmpty(d.GetSearchDomains()), Routes: routes}, nil
+		StaticRecords: rec, SearchDomains: orEmpty(d.GetSearchDomains()), Routes: routes, FallbackToSystem: d.GetFallbackToSystem()}, nil
 }
 
 func dnsRoutesIn(in []DNSRoute) []*bisonetv2.DNSRoute {
