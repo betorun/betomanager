@@ -237,6 +237,11 @@ message NodeUpdate {
   // Certificat HTTPS de l'adresse publique (ADR 0021, complément) ; absent :
   // pas d'adresse publique active, ou agent ancien. Envoyé quand il change.
   PublicCertificate public_certificate = 14;
+  // IPv6 coupée sur l'appareil (conteneur Docker par défaut : disable_ipv6=1,
+  // ou noyau sans IPv6, ADR 0011 complément) : ses pairs ne doivent pas le
+  // joindre par son IPv6 Bisonet. false : IPv6 présente, ou agent ancien.
+  // Envoyé à chaque changement et à chaque connexion.
+  bool ipv6_unavailable = 15;
 }
 
 // PublicCertState : certificat HTTPS de l'adresse publique d'un appareil.
@@ -808,6 +813,13 @@ message PeerInfo {
   // inconnue. Sert à estimer un chemin par relais (choix automatique du
   // nœud de sortie, ADR 0010, complément du 2026-12-16).
   uint32 home_relay_latency_ms = 21;
+  // L'IPv6 est coupée sur ce pair (NodeUpdate.ipv6_unavailable) : le
+  // joindre par son IPv4 ; le résolveur ne donne pas son adresse IPv6.
+  bool ipv6_unreachable = 22;
+  // Nom donné par un administrateur (RenameNode), unique dans
+  // l'organisation ; vide sinon. Envoyé même MagicDNS coupé : l'agent
+  // désigne un nœud de sortie par ce nom (ADR 0008, complément).
+  string given_name = 23;
 }
 
 message RenewRequest {
@@ -1234,6 +1246,9 @@ message NodeDetail {
   // Changement de clé demandé par un administrateur (RotateNodeKey), pas
   // encore fait ; absent sinon.
   google.protobuf.Timestamp key_rotation_requested_at = 40;
+  // IPv6 coupée sur l'appareil, telle qu'il la signale (ADR 0011
+  // complément) : ses pairs le joignent par son IPv4 seulement.
+  bool ipv6_unavailable = 41;
 }
 
 message ApproveNodeRequest {
@@ -1338,9 +1353,13 @@ message ACLPolicy {
   google.protobuf.Timestamp updated_at = 6;
 }
 
-// DNS d'une organisation (ADR 0008). nameservers : adresses IP des serveurs
-// auxquels l'agent transmet toutes les autres questions (vide : ceux du
-// système). static_records : nom complet → adresse IP.
+// DNS d'une organisation (ADR 0008). nameservers : serveurs auxquels
+// l'agent transmet toutes les autres questions (vide : ceux du système) :
+// adresse IP (« 9.9.9.9 »), ou DNS chiffré « tls://<IP> » et
+// « tls://<IP>#<nom du certificat> » (DoT, port 853), ou DNS par HTTPS
+// « https://<IP>[/chemin][#<nom>] » (DoH, port 443, chemin /dns-query par
+// défaut ; ADR 0008, compléments du 2026-12-17) ; de même pour
+// DNSRoute.nameservers. Un agent plus ancien écarte les serveurs chiffrés. static_records : nom complet → adresse IP.
 message DNSConfig {
   string tenant_id = 1;
   bool magic_dns_enabled = 2;

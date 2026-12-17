@@ -1249,8 +1249,13 @@ type NodeUpdate struct {
 	// Certificat HTTPS de l'adresse publique (ADR 0021, complément) ; absent :
 	// pas d'adresse publique active, ou agent ancien. Envoyé quand il change.
 	PublicCertificate *PublicCertificate `protobuf:"bytes,14,opt,name=public_certificate,json=publicCertificate,proto3" json:"public_certificate,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// IPv6 coupée sur l'appareil (conteneur Docker par défaut : disable_ipv6=1,
+	// ou noyau sans IPv6, ADR 0011 complément) : ses pairs ne doivent pas le
+	// joindre par son IPv6 Bisonet. false : IPv6 présente, ou agent ancien.
+	// Envoyé à chaque changement et à chaque connexion.
+	Ipv6Unavailable bool `protobuf:"varint,15,opt,name=ipv6_unavailable,json=ipv6Unavailable,proto3" json:"ipv6_unavailable,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *NodeUpdate) Reset() {
@@ -1379,6 +1384,13 @@ func (x *NodeUpdate) GetPublicCertificate() *PublicCertificate {
 		return x.PublicCertificate
 	}
 	return nil
+}
+
+func (x *NodeUpdate) GetIpv6Unavailable() bool {
+	if x != nil {
+		return x.Ipv6Unavailable
+	}
+	return false
 }
 
 // PublicCertificate : état du certificat vu par l'agent. checked_at :
@@ -4681,8 +4693,15 @@ type PeerInfo struct {
 	// inconnue. Sert à estimer un chemin par relais (choix automatique du
 	// nœud de sortie, ADR 0010, complément du 2026-12-16).
 	HomeRelayLatencyMs uint32 `protobuf:"varint,21,opt,name=home_relay_latency_ms,json=homeRelayLatencyMs,proto3" json:"home_relay_latency_ms,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// L'IPv6 est coupée sur ce pair (NodeUpdate.ipv6_unavailable) : le
+	// joindre par son IPv4 ; le résolveur ne donne pas son adresse IPv6.
+	Ipv6Unreachable bool `protobuf:"varint,22,opt,name=ipv6_unreachable,json=ipv6Unreachable,proto3" json:"ipv6_unreachable,omitempty"`
+	// Nom donné par un administrateur (RenameNode), unique dans
+	// l'organisation ; vide sinon. Envoyé même MagicDNS coupé : l'agent
+	// désigne un nœud de sortie par ce nom (ADR 0008, complément).
+	GivenName     string `protobuf:"bytes,23,opt,name=given_name,json=givenName,proto3" json:"given_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PeerInfo) Reset() {
@@ -4860,6 +4879,20 @@ func (x *PeerInfo) GetHomeRelayLatencyMs() uint32 {
 		return x.HomeRelayLatencyMs
 	}
 	return 0
+}
+
+func (x *PeerInfo) GetIpv6Unreachable() bool {
+	if x != nil {
+		return x.Ipv6Unreachable
+	}
+	return false
+}
+
+func (x *PeerInfo) GetGivenName() string {
+	if x != nil {
+		return x.GivenName
+	}
+	return ""
 }
 
 type RenewRequest struct {
@@ -6870,8 +6903,11 @@ type NodeDetail struct {
 	// Changement de clé demandé par un administrateur (RotateNodeKey), pas
 	// encore fait ; absent sinon.
 	KeyRotationRequestedAt *timestamppb.Timestamp `protobuf:"bytes,40,opt,name=key_rotation_requested_at,json=keyRotationRequestedAt,proto3" json:"key_rotation_requested_at,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// IPv6 coupée sur l'appareil, telle qu'il la signale (ADR 0011
+	// complément) : ses pairs le joignent par son IPv4 seulement.
+	Ipv6Unavailable bool `protobuf:"varint,41,opt,name=ipv6_unavailable,json=ipv6Unavailable,proto3" json:"ipv6_unavailable,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *NodeDetail) Reset() {
@@ -7182,6 +7218,13 @@ func (x *NodeDetail) GetKeyRotationRequestedAt() *timestamppb.Timestamp {
 		return x.KeyRotationRequestedAt
 	}
 	return nil
+}
+
+func (x *NodeDetail) GetIpv6Unavailable() bool {
+	if x != nil {
+		return x.Ipv6Unavailable
+	}
+	return false
 }
 
 type ApproveNodeRequest struct {
@@ -8069,9 +8112,13 @@ func (x *ACLPolicy) GetUpdatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// DNS d'une organisation (ADR 0008). nameservers : adresses IP des serveurs
-// auxquels l'agent transmet toutes les autres questions (vide : ceux du
-// système). static_records : nom complet → adresse IP.
+// DNS d'une organisation (ADR 0008). nameservers : serveurs auxquels
+// l'agent transmet toutes les autres questions (vide : ceux du système) :
+// adresse IP (« 9.9.9.9 »), ou DNS chiffré « tls://<IP> » et
+// « tls://<IP>#<nom du certificat> » (DoT, port 853), ou DNS par HTTPS
+// « https://<IP>[/chemin][#<nom>] » (DoH, port 443, chemin /dns-query par
+// défaut ; ADR 0008, compléments du 2026-12-17) ; de même pour
+// DNSRoute.nameservers. Un agent plus ancien écarte les serveurs chiffrés. static_records : nom complet → adresse IP.
 type DNSConfig struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	TenantId        string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -14270,7 +14317,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x06status\x18\x05 \x01(\x0e2\x16.bisonet.v2.NodeStatusR\x06status\x12@\n" +
 	"\x0ekey_expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\fkeyExpiresAt\x12+\n" +
 	"\x11certificate_chain\x18\a \x01(\fR\x10certificateChain\x12)\n" +
-	"\x10control_endpoint\x18\b \x01(\tR\x0fcontrolEndpoint\"\xf8\x05\n" +
+	"\x10control_endpoint\x18\b \x01(\tR\x0fcontrolEndpoint\"\xa3\x06\n" +
 	"\n" +
 	"NodeUpdate\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1c\n" +
@@ -14288,7 +14335,8 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\n" +
 	"os_version\x18\f \x01(\tR\tosVersion\x12@\n" +
 	"\fconnectivity\x18\r \x01(\v2\x1c.bisonet.v2.NodeConnectivityR\fconnectivity\x12L\n" +
-	"\x12public_certificate\x18\x0e \x01(\v2\x1d.bisonet.v2.PublicCertificateR\x11publicCertificate\x1aC\n" +
+	"\x12public_certificate\x18\x0e \x01(\v2\x1d.bisonet.v2.PublicCertificateR\x11publicCertificate\x12)\n" +
+	"\x10ipv6_unavailable\x18\x0f \x01(\bR\x0fipv6Unavailable\x1aC\n" +
 	"\x15RelayLatenciesMsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\xd0\x01\n" +
@@ -14582,7 +14630,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\bcheck_id\x18\n" +
 	" \x01(\tR\acheckId\x12(\n" +
 	"\x10recorder_node_id\x18\v \x01(\tR\x0erecorderNodeId\x12\x1c\n" +
-	"\trecording\x18\f \x01(\tR\trecording\"\xb9\x05\n" +
+	"\trecording\x18\f \x01(\tR\trecording\"\x83\x06\n" +
 	"\bPeerInfo\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12!\n" +
@@ -14609,7 +14657,10 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x04user\x18\x12 \x01(\tR\x04user\x12\x0e\n" +
 	"\x02os\x18\x13 \x01(\tR\x02os\x12\x16\n" +
 	"\x06online\x18\x14 \x01(\bR\x06online\x121\n" +
-	"\x15home_relay_latency_ms\x18\x15 \x01(\rR\x12homeRelayLatencyMs\"}\n" +
+	"\x15home_relay_latency_ms\x18\x15 \x01(\rR\x12homeRelayLatencyMs\x12)\n" +
+	"\x10ipv6_unreachable\x18\x16 \x01(\bR\x0fipv6Unreachable\x12\x1d\n" +
+	"\n" +
+	"given_name\x18\x17 \x01(\tR\tgivenName\"}\n" +
 	"\fRenewRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12$\n" +
 	"\x0enew_public_key\x18\x02 \x01(\fR\fnewPublicKey\x12.\n" +
@@ -14777,7 +14828,7 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\x05nodes\x18\x01 \x03(\v2\x16.bisonet.v2.NodeDetailR\x05nodes\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +
 	"\n" +
-	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\xf0\x0e\n" +
+	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\x9b\x0f\n" +
 	"\n" +
 	"NodeDetail\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
@@ -14826,7 +14877,8 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"os_version\x18% \x01(\tR\tosVersion\x12@\n" +
 	"\fconnectivity\x18& \x01(\v2\x1c.bisonet.v2.NodeConnectivityR\fconnectivity\x12@\n" +
 	"\x0ekey_changed_at\x18' \x01(\v2\x1a.google.protobuf.TimestampR\fkeyChangedAt\x12U\n" +
-	"\x19key_rotation_requested_at\x18( \x01(\v2\x1a.google.protobuf.TimestampR\x16keyRotationRequestedAt\x1aB\n" +
+	"\x19key_rotation_requested_at\x18( \x01(\v2\x1a.google.protobuf.TimestampR\x16keyRotationRequestedAt\x12)\n" +
+	"\x10ipv6_unavailable\x18) \x01(\bR\x0fipv6Unavailable\x1aB\n" +
 	"\x14RouteApprovedByEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"b\n" +

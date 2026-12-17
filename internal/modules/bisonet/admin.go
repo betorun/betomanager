@@ -152,6 +152,7 @@ type Node struct {
 	IPv4BlockedBy      string     `json:"ipv4_blocked_by" enum:"tailscale,firewall,route," description:"Ce qui bloque l'IPv4 entrante, vide sinon"`
 	IPv4RouteConflicts uint32     `json:"ipv4_route_conflicts" description:"Nombre d'appareils vers lesquels l'IPv4 part par un autre réseau privé (joints en IPv6)"`
 	IPv4ConflictVia    string     `json:"ipv4_conflict_via" description:"Interface de l'autre réseau en cause (ex. wt0), vide sinon"`
+	IPv6Unavailable    bool       `json:"ipv6_unavailable" description:"IPv6 coupée sur l'appareil (conteneur Docker par exemple) : ses pairs le joignent par son IPv4 seulement"`
 	// Exposition publique (ADR 0021 de Bisonet) : lus aussi par l'opérateur
 	// Kubernetes (annotation bisonet.io/public-url).
 	PublicName   string `json:"public_name" description:"Adresse publique de l'appareil (nom complet), vide s'il n'en a pas"`
@@ -508,6 +509,7 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		KeyExpiryDisabled: n.GetKeyExpiryDisabled(), LastSeenAt: optTime(n.GetLastSeenAt()),
 		IPv4Inbound: ipv4InboundNames[n.GetIpv4Inbound()], IPv4BlockedBy: n.GetIpv4BlockedBy(),
 		IPv4RouteConflicts: n.GetIpv4RouteConflicts(), IPv4ConflictVia: n.GetIpv4ConflictVia(),
+		IPv6Unavailable: n.GetIpv6Unavailable(),
 		RouteApprovedBy: approvers(n.GetRouteApprovedBy()),
 		Relay:           relayOut(n.GetRelay()),
 		PublicName:      n.GetPublicName(), PublicStatus: n.GetPublicStatus(),

@@ -4870,5 +4870,9 @@
  {
   "fr": "Demander à un appareil de changer sa clé WireGuard, sans coupure, à sa prochaine connexion au réseau",
   "en": "Ask a device to change its WireGuard key, without a cut, at its next connection to the network"
+ },
+ {
+  "fr": "IPv6 coupée sur l'appareil (conteneur Docker par exemple) : ses pairs le joignent par son IPv4 seulement",
+  "en": "IPv6 turned off on the device (a Docker container for example): its peers reach it over IPv4 only"
  }
 ]
