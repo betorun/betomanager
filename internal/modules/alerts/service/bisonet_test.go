@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -147,19 +148,41 @@ func TestDurationText(t *testing.T) {
 func TestBisonetRelayCheck(t *testing.T) {
 	n, m, _ := newBisonetNotifier()
 	org, node := uuid.New(), uuid.New()
-	n.BisonetRelayUnreachable(context.Background(), org, node, "bisonet-b", "203.0.113.7:8444", "TCP port 8444 not reachable")
-	n.BisonetRelayUnreachable(context.Background(), org, node, "bisonet-b", "203.0.113.7:8444", "TCP port 8444 not reachable")
+	n.BisonetRelayUnreachable(context.Background(), org, node, "bisonet-b", "203.0.113.7:8444", "TCP port 8444 not reachable", "port TCP 8444 injoignable")
+	n.BisonetRelayUnreachable(context.Background(), org, node, "bisonet-b", "203.0.113.7:8444", "TCP port 8444 not reachable", "port TCP 8444 injoignable")
 	n.BisonetRelayReachable(context.Background(), org, node, "bisonet-b", "203.0.113.7:8444")
 	require.Len(t, m.sent, 4, "un avis « injoignable » et un « de nouveau joignable » par personne ; le doublon est écarté")
 	assert.Equal(t, "Le relais de « bisonet-b » n'est plus joignable", m.sent[0].Subject)
 	assert.Contains(t, m.sent[0].Text, "(203.0.113.7:8444)")
-	assert.Contains(t, m.sent[0].Text, "Raison donnée : TCP port 8444 not reachable.")
+	assert.Contains(t, m.sent[0].Text, "Raison donnée : port TCP 8444 injoignable.", "raison en français (error_fr)")
 	assert.Contains(t, m.sent[0].Text, "https://bisonet.com/app")
 	assert.Equal(t, "Le relais de « bisonet-b » est de nouveau joignable", m.sent[2].Subject)
 
-	n.BisonetRelayUnreachable(i18n.With(context.Background(), i18n.EN), uuid.New(), uuid.New(), "srv", "198.51.100.2:443", "")
+	n.BisonetRelayUnreachable(i18n.With(context.Background(), i18n.EN), uuid.New(), uuid.New(), "srv", "198.51.100.2:443", "", "")
 	assert.Equal(t, `The relay of "srv" is no longer reachable`, m.sent[4].Subject)
 	assert.NotContains(t, m.sent[4].Text, "Reason given", "sans raison : pas de phrase vide")
+}
+
+func TestBisonetPublicCertExpiring(t *testing.T) {
+	n, m, _ := newBisonetNotifier()
+	org, node := uuid.New(), uuid.New()
+	at := time.Date(2027, 1, 1, 10, 0, 0, 0, time.UTC)
+	n.BisonetPublicCertExpiring(context.Background(), org, node, "srv-1", "blog-abc.bisorun.test", at, 13, "acme: rate limited")
+	n.BisonetPublicCertExpiring(context.Background(), org, node, "srv-1", "blog-abc.bisorun.test", at, 13, "acme: rate limited")
+	n.BisonetPublicCertExpiring(context.Background(), org, uuid.New(), "srv-2", "", at, 13, "")
+	require.Len(t, m.sent, 2, "un e-mail par personne ; doublon et adresse sans nom écartés")
+	assert.Equal(t, "Le certificat de https://blog-abc.bisorun.test expire dans 13 jours", m.sent[0].Subject)
+	assert.Contains(t, m.sent[0].Text, "servie par l'appareil « srv-1 »")
+	assert.Contains(t, m.sent[0].Text, "expire le 1 janvier 2027")
+	assert.Contains(t, m.sent[0].Text, "Dernière erreur : acme: rate limited.")
+	assert.Contains(t, m.sent[0].Text, "https://bisonet.com/app/public")
+
+	n.BisonetPublicCertExpiring(i18n.With(context.Background(), i18n.EN), uuid.New(), uuid.New(), "srv", "x.bisorun.test", at, 1, "")
+	assert.Equal(t, "The certificate of https://x.bisorun.test expires in 1 day", m.sent[2].Subject)
+	assert.NotContains(t, m.sent[2].Text, "Last error", "sans erreur : pas de phrase vide")
+	assert.Equal(t, "moins d'un jour", daysText(i18n.FR, 0))
+	long := certReason(i18n.FR, strings.Repeat("x", 250))
+	assert.True(t, strings.HasSuffix(long, "…") && !strings.HasSuffix(long, "…."), "coupée : pas de point après « … » (%q)", long)
 }
 
 func TestBisonetRouteFailover(t *testing.T) {

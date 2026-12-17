@@ -68,8 +68,8 @@
   "en": "a Mattermost webhook address looks like https://<server>/hooks/<id>"
  },
  {
-  "fr": "Alerte inconnue dans events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending)",
-  "en": "unknown alert in events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending)"
+  "fr": "Alerte inconnue dans events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending, public_cert_expiring)",
+  "en": "unknown alert in events (node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending, public_cert_expiring)"
  },
  {
   "fr": "WhatsApp est injoignable, réessayez",

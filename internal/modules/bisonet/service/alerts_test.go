@@ -53,8 +53,11 @@ func (f *fakeAlerts) BisonetNodeOnline(_ context.Context, org, _ uuid.UUID, name
 	f.calls = append(f.calls, alertCall{kind: "online", org: org, hostname: name, version: int64(offline / time.Second)})
 }
 
-func (f *fakeAlerts) BisonetRelayUnreachable(_ context.Context, org, _ uuid.UUID, hostname, endpoint, reason string) {
-	f.calls = append(f.calls, alertCall{kind: "relay-down", org: org, hostname: hostname, routes: []string{endpoint, reason}})
+func (f *fakeAlerts) BisonetRelayUnreachable(_ context.Context, org, _ uuid.UUID, hostname, endpoint, reason, reasonFR string) {
+	f.calls = append(f.calls, alertCall{kind: "relay-down", org: org, hostname: hostname, routes: []string{endpoint, reason, reasonFR}})
+}
+func (f *fakeAlerts) BisonetPublicCertExpiring(_ context.Context, org, _ uuid.UUID, hostname, publicName string, notAfter time.Time, daysLeft int, certError string) {
+	f.calls = append(f.calls, alertCall{kind: "cert-expiring", org: org, hostname: hostname, routes: []string{publicName, certError}, version: int64(daysLeft), expires: notAfter})
 }
 func (f *fakeAlerts) BisonetRelayReachable(_ context.Context, org, _ uuid.UUID, hostname, endpoint string) {
 	f.calls = append(f.calls, alertCall{kind: "relay-up", org: org, hostname: hostname, routes: []string{endpoint}})
@@ -165,13 +168,29 @@ func TestRelayCheckAlerts(t *testing.T) {
 	org := uuid.New()
 	ctx := context.Background()
 	_ = h[EventNodeRelayUnreachable].Handle(ctx, event(EventNodeRelayUnreachable, org,
-		`{"hostname":"bisonet-b","public_endpoint":"203.0.113.7:8444","error":"TCP port 8444 not reachable"}`))
+		`{"hostname":"bisonet-b","public_endpoint":"203.0.113.7:8444","error":"TCP port 8444 not reachable","error_fr":"port TCP 8444 injoignable"}`))
 	_ = h[EventNodeRelayReachable].Handle(ctx, event(EventNodeRelayReachable, org, `{"hostname":"bisonet-b","public_endpoint":"203.0.113.7:8444","error":""}`))
 	_ = h[EventNodeRelayReachable].Handle(ctx, event(EventNodeRelayReachable, org, `{`))
 	assert.Equal(t, []alertCall{
-		{kind: "relay-down", org: org, hostname: "bisonet-b", routes: []string{"203.0.113.7:8444", "TCP port 8444 not reachable"}},
+		{kind: "relay-down", org: org, hostname: "bisonet-b", routes: []string{"203.0.113.7:8444", "TCP port 8444 not reachable", "port TCP 8444 injoignable"}},
 		{kind: "relay-up", org: org, hostname: "bisonet-b", routes: []string{"203.0.113.7:8444"}},
 	}, f.calls, "charge illisible : rien")
+}
+
+// Charge de PublicCertificateExpiring (publicexpose de Bisonet, 611908d).
+func TestPublicCertAlerts(t *testing.T) {
+	f := &fakeAlerts{}
+	h := AlertHandlers(f)
+	org := uuid.New()
+	ctx := context.Background()
+	_ = h[EventPublicCertificateExpiring].Handle(ctx, event(EventPublicCertificateExpiring, org,
+		`{"hostname":"srv-1","public_name":"blog-abc.bisorun.test","not_after":"2027-01-01T10:00:00Z","days_left":13,"cert_error":"acme: rate limited"}`))
+	_ = h[EventPublicCertificateExpiring].Handle(ctx, event(EventPublicCertificateExpiring, org, `{"hostname":"srv-1","days_left":3}`))
+	_ = h[EventPublicCertificateExpiring].Handle(ctx, event(EventPublicCertificateExpiring, org, `{`))
+	assert.Equal(t, []alertCall{
+		{kind: "cert-expiring", org: org, hostname: "srv-1", routes: []string{"blog-abc.bisorun.test", "acme: rate limited"}, version: 13,
+			expires: time.Date(2027, 1, 1, 10, 0, 0, 0, time.UTC)},
+	}, f.calls, "sans nom public ni date, ou illisible : rien")
 }
 
 // Charges de RouteFailover (routes) et NodeRelayAdvertised (noderelays) de Bisonet.

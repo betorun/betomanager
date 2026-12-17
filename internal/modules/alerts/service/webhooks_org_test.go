@@ -39,7 +39,8 @@ func TestNormalizeEvents(t *testing.T) {
 
 func TestEventOfCoversEveryBisonetKind(t *testing.T) {
 	for _, k := range []string{KindBisonetPending, KindBisonetEnrolled, KindBisonetOffline, KindBisonetOnline, KindBisonetRoutes,
-		KindBisonetKeyExpiring, KindBisonetKeyExpired, KindBisonetPolicy} {
+		KindBisonetKeyExpiring, KindBisonetKeyExpired, KindBisonetPolicy, KindBisonetRelayDown, KindBisonetRelayUp, KindBisonetFailover,
+		KindBisonetRelayPending, KindBisonetCertExpiring} {
 		assert.NotEmpty(t, eventOf(k), k)
 	}
 	assert.Equal(t, EventNodeOffline, eventOf(KindBisonetOnline), "le retour suit le choix « hors ligne »")
