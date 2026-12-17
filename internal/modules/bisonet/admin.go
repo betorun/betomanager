@@ -168,6 +168,7 @@ type Node struct {
 	NodeKey           string            `json:"node_key" description:"Clé publique WireGuard de l'appareil (base64)"`
 	CertificateSHA256 string            `json:"certificate_sha256" description:"SHA-256 de la clé publique du certificat en cours (hexadécimal), comme bisonet status ; vide sans certificat valide"`
 	OSVersion         string            `json:"os_version" description:"Version exacte du système (6.8.0-155-generic, macOS 15.1…) ; vide si l'agent ne la donne pas"`
+	DeviceModel       string            `json:"device_model" description:"Modèle de l'appareil donné par son agent (Dell Precision 5550, Samsung SM-G955F…) ; vide s'il ne le donne pas"`
 	RelayLatencies    []RelayLatency    `json:"relay_latencies" description:"Dernière latence mesurée vers chaque relais, de la plus courte à la plus longue"`
 	RelayLatenciesAt  *time.Time        `json:"relay_latencies_at" description:"Date de la mesure des latences (gardée au plus toutes les 5 minutes)"`
 	Connectivity      *NodeConnectivity `json:"connectivity,omitempty" description:"Ce que l'agent mesure de son réseau ; absent pour un agent ancien"`
@@ -515,7 +516,7 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		PublicName:      n.GetPublicName(), PublicStatus: n.GetPublicStatus(),
 		AdvertiseConnector: n.GetAdvertiseConnector(), ConnectorApps: orEmpty(n.GetConnectorApps()),
 		CreatedAt: optTime(n.GetCreatedAt()), EnrolledBy: enrolledBy(n.GetEnrolledBy()), NodeKey: n.GetNodeKey(),
-		CertificateSHA256: n.GetCertificateSha256(), OSVersion: n.GetOsVersion(),
+		CertificateSHA256: n.GetCertificateSha256(), OSVersion: n.GetOsVersion(), DeviceModel: n.GetDeviceModel(),
 		RelayLatencies: relayLatencies(n.GetRelayLatencies()), RelayLatenciesAt: optTime(n.GetRelayLatenciesAt()),
 		Connectivity: connectivityOut(n.GetConnectivity()),
 		KeyChangedAt: optTime(n.GetKeyChangedAt()), KeyRotationRequestedAt: optTime(n.GetKeyRotationRequestedAt()),

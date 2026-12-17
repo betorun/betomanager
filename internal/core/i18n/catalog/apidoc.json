@@ -4878,5 +4878,9 @@
  {
   "fr": "Si aucun serveur DNS général ne répond, l'appareil repose la question aux serveurs DNS de son système (jamais pour les serveurs par domaine)",
   "en": "If no general DNS server answers, the device asks its system's DNS servers instead (never for per-domain servers)"
+ },
+ {
+  "fr": "Modèle de l'appareil donné par son agent (Dell Precision 5550, Samsung SM-G955F…) ; vide s'il ne le donne pas",
+  "en": "Device model reported by its agent (Dell Precision 5550, Samsung SM-G955F…); empty if it doesn't report one"
  }
 ]

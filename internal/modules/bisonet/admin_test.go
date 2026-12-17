@@ -36,7 +36,7 @@ func (f *fakeAdmin) RenameNode(ctx context.Context, in *bisonetv2.RenameNodeRequ
 	}
 	return &bisonetv2.NodeDetail{NodeId: in.GetNodeId(), Hostname: "ip-10-0-0-5", GivenName: in.GetName(),
 		Ipv4Inbound: bisonetv2.Ipv4Inbound_IPV4_INBOUND_BLOCKED, Ipv4BlockedBy: "tailscale",
-		Ipv4RouteConflicts: 2, Ipv4ConflictVia: "wt0", Ipv6Unavailable: true,
+		Ipv4RouteConflicts: 2, Ipv4ConflictVia: "wt0", Ipv6Unavailable: true, DeviceModel: "Dell Precision 5550",
 		RouteApprovedBy: map[string]string{"10.0.0.0/24": "policy:autoApprovers", "0.0.0.0/0": "user:2b1c0d6e-1111-4c2d-9e3f-000000000001 via bisocloud"}}, nil
 }
 
@@ -178,6 +178,7 @@ func TestRenameNode(t *testing.T) {
 	assert.Equal(t, uint32(2), n.IPv4RouteConflicts, "ADR 0011 : routes en conflit relayées")
 	assert.Equal(t, "wt0", n.IPv4ConflictVia)
 	assert.True(t, n.IPv6Unavailable, "ADR 0011 : IPv6 coupée relayée")
+	assert.Equal(t, "Dell Precision 5550", n.DeviceModel, "modèle de l'appareil relayé")
 	assert.Equal(t, map[string]string{"10.0.0.0/24": "rules", "0.0.0.0/0": "user:2b1c0d6e-1111-4c2d-9e3f-000000000001"}, n.RouteApprovedBy,
 		"ADR 0009 : approbation par les règles ou par une personne, sans le service")
 

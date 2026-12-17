@@ -249,6 +249,9 @@ message NodeUpdate {
   // L'agent n'a pas pu recomposer la dernière différence (base inconnue,
   // signature fausse) : le control renvoie aussitôt une carte entière.
   bool want_full_netmap = 17;
+  // Modèle de l'appareil (« Samsung SM-G955F », « iPhone15,2 », DMI sous
+  // Linux, hw.model sous macOS) ; 64 caractères au plus ; vide : inconnu.
+  string device_model = 18;
 }
 
 // PublicCertState : certificat HTTPS de l'adresse publique d'un appareil.
@@ -391,6 +394,10 @@ message NetmapUpdate {
   bytes base_digest = 30;
   repeated string removed_peer_ids = 31;
   repeated int32 kept_fields = 32;
+  // Routes annoncées par l'appareil qui reçoit la carte et approuvées par
+  // un administrateur (« 0.0.0.0/0 » et « ::/0 » : nœud de sortie
+  // approuvé), pour que bisonet status dise ce qui sert vraiment.
+  repeated string self_approved_routes = 33;
 }
 
 // AppRoute : application jointe par un connecteur. domains : « exemple.com »
@@ -840,6 +847,11 @@ message PeerInfo {
   // l'organisation ; vide sinon. Envoyé même MagicDNS coupé : l'agent
   // désigne un nœud de sortie par ce nom (ADR 0008, complément).
   string given_name = 23;
+  // Version exacte du système du pair (« Android 9 », noyau sous Linux) et
+  // modèle de l'appareil (« Samsung SM-G955F », « iPhone15,2 ») tels que
+  // son agent les donne ; vides : inconnus. Affichage seulement.
+  string os_version = 24;
+  string device_model = 25;
 }
 
 message RenewRequest {
@@ -1269,6 +1281,8 @@ message NodeDetail {
   // IPv6 coupée sur l'appareil, telle qu'il la signale (ADR 0011
   // complément) : ses pairs le joignent par son IPv4 seulement.
   bool ipv6_unavailable = 41;
+  // Modèle de l'appareil donné par son agent (NodeUpdate.device_model).
+  string device_model = 42;
 }
 
 message ApproveNodeRequest {
