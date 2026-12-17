@@ -121,6 +121,11 @@ service AgentService {
   // V1
   rpc EnrollNode(EnrollRequest) returns (EnrollResponse);
   rpc StreamNetmap(stream NodeUpdate) returns (stream NetmapUpdate);
+  // RenewNodeKey : le nœud authentifié (mTLS) change de clé WireGuard sans
+  // toucher à son échéance, et reçoit un certificat pour cette clé (même
+  // clé TLS). Au plus une fois par heure (RESOURCE_EXHAUSTED) ; redemander
+  // avec la clé déjà enregistrée (réponse perdue) redonne un certificat
+  // sans rien changer. ADR 0012, complément du 2026-12-16.
   rpc RenewNodeKey(RenewRequest) returns (RenewResponse);
   rpc AdvertiseRoutes(RouteAdvertiseRequest) returns (RouteAdvertiseResponse);
   // Relais hébergé par l'appareil (ADR 0015) : annonce ou retrait.
@@ -224,6 +229,59 @@ message NodeUpdate {
   // complément) : ses pairs passent par lui pour le joindre. Vide : agent
   // qui ne choisit pas (premier relais de la carte par identifiant).
   string home_relay_id = 11;
+  // Version exacte du système (noyau sous Linux, « Android 9 »,
+  // « iOS 27.2.1 ») ; 64 caractères au plus ; vide : inconnue (ADR 0034).
+  string os_version = 12;
+  // Ce que l'agent sait de son réseau (ADR 0034) ; absent : agent ancien.
+  NodeConnectivity connectivity = 13;
+  // Certificat HTTPS de l'adresse publique (ADR 0021, complément) ; absent :
+  // pas d'adresse publique active, ou agent ancien. Envoyé quand il change.
+  PublicCertificate public_certificate = 14;
+  // IPv6 coupée sur l'appareil (conteneur Docker par défaut : disable_ipv6=1,
+  // ou noyau sans IPv6, ADR 0011 complément) : ses pairs ne doivent pas le
+  // joindre par son IPv6 Bisonet. false : IPv6 présente, ou agent ancien.
+  // Envoyé à chaque changement et à chaque connexion.
+  bool ipv6_unavailable = 15;
+}
+
+// PublicCertState : certificat HTTPS de l'adresse publique d'un appareil.
+enum PublicCertState {
+  PUBLIC_CERT_STATE_UNSPECIFIED = 0; // inconnu (agent ancien, jamais signalé)
+  PUBLIC_CERT_STATE_PENDING = 1;     // demande en cours (premier certificat)
+  PUBLIC_CERT_STATE_OK = 2;          // valide ; error non vide : renouvellement en échec
+  PUBLIC_CERT_STATE_FAILED = 3;      // pas de certificat valide : le site ne répond pas en HTTPS
+}
+
+// PublicCertificate : état du certificat vu par l'agent. checked_at :
+// dernier essai (obtention ou renouvellement) ; error : raison du dernier
+// échec, 300 caractères au plus (texte de l'autorité, en anglais) ;
+// not_after : fin de validité du certificat servi.
+message PublicCertificate {
+  PublicCertState state = 1;
+  google.protobuf.Timestamp checked_at = 2;
+  string error = 3;
+  google.protobuf.Timestamp not_after = 4;
+}
+
+// NodeConnectivity : réseau de l'appareil vu par son agent (ADR 0034).
+// udp : un relais de Bisocloud a répondu à STUN dans les 2 dernières
+// minutes ; ipv6 : adresse IPv6 publique ; mapping_varies : deux relais
+// ont vu deux ports publics différents pour la même IPv4 (NAT symétrique).
+// measured_at : posé par le control (date de réception), ignoré à l'envoi.
+message NodeConnectivity {
+  bool udp = 1;
+  bool ipv6 = 2;
+  bool mapping_varies = 3;
+  google.protobuf.Timestamp measured_at = 4;
+}
+
+// RelayLatency : dernière latence mesurée par l'appareil vers un relais
+// (STUN, ADR 0034). region : région du relais de Bisocloud, ou nom de
+// l'appareil pour un relais d'appareil ; vide si le relais a disparu.
+message RelayLatency {
+  string relay_id = 1;
+  string region = 2;
+  uint32 latency_ms = 3;
 }
 
 message NetmapUpdate {
@@ -297,6 +355,23 @@ message NetmapUpdate {
   // « aucun appareil ». Faux : réglage actif (par défaut), ou control
   // ancien.
   bool file_sharing_off = 25;
+  // Plafonds de réception de l'offre (ADR 0033) ; absent : défauts de
+  // l'agent (4 Gio par fichier, 10 Gio par boîte).
+  FileLimits file_limits = 26;
+  // Joignabilité du relais que l'appareil héberge (ADR 0015, complément) ;
+  // absent : il n'en héberge pas d'actif, ou pas encore vérifié.
+  RelayCheck self_relay_check = 27;
+  // Changement de clé WireGuard dû (ADR 0012, complément du 2026-12-16) :
+  // demandé par un administrateur (RotateNodeKey), ou rotation régulière
+  // de l'organisation (TenantSettings.key_rotation_days). L'agent change sa
+  // clé (RenewNodeKey) à cette date, aussitôt si elle est passée. Absent :
+  // rien de prévu.
+  google.protobuf.Timestamp self_key_rotation_due = 28;
+  // La date due vient d'une demande d'un administrateur (changement
+  // aussitôt) ; sinon de la rotation régulière, que l'agent étale (un
+  // réglage choisi dans une grande organisation rend dues d'un coup bien
+  // des clés).
+  bool self_key_rotation_requested = 29;
 }
 
 // AppRoute : application jointe par un connecteur. domains : « exemple.com »
@@ -378,6 +453,9 @@ message ServedService {
   repeated string ports = 4;
   // dns_name : <nom>.svc.<domaine du réseau> ; vide sans MagicDNS.
   string dns_name = 5;
+  // health_check : vérification à faire (ServiceSpec) ; vide : connexion
+  // TCP à chaque port TCP.
+  string health_check = 6;
 }
 
 // ServiceAdvertiseRequest : noms des services que l'appareil propose.
@@ -417,8 +495,9 @@ message FileTransfersReport {
 // (vide s'il n'est pas dans la carte, peer_addr dit alors d'où venait la
 // demande) ; name : nom nettoyé (255 octets au plus) ; size : taille
 // annoncée ; bytes : octets reçus ; result : ok, refused, too_large,
-// inbox_full, invalid_name, interrupted ou unreachable ; at : fin du
-// transfert.
+// inbox_full, invalid_name, interrupted, corrupted (empreinte fausse) ou
+// unreachable ; at : fin du transfert ; resumed_from : octets déjà reçus
+// avant ce morceau (reprise, ADR 0032 § 3).
 message FileTransfer {
   string direction = 1;
   string peer_node_id = 2;
@@ -429,6 +508,7 @@ message FileTransfer {
   string result = 7;
   int64 duration_ms = 8;
   google.protobuf.Timestamp at = 9;
+  int64 resumed_from = 10;
 }
 
 // AppEventsReport : résumés d'appels (100 au plus par envoi).
@@ -525,6 +605,11 @@ message ServiceSpec {
   // (proxy de l'API Kubernetes, ADR 0020 lot 3), pour que la console la
   // donne aux clients ; vide au changement : inchangée.
   string tls_ca_pem = 6;
+  // health_check : vérification de l'application par les machines qui
+  // servent (ADR 0019 complément) : « tcp » (connexion, par défaut),
+  // « http:/chemin » ou « https:/chemin » (GET, sain sous 400). Vide au
+  // changement : inchangée.
+  string health_check = 7;
 }
 
 // ServiceRef : un service, par son nom.
@@ -557,6 +642,8 @@ message VirtualService {
   google.protobuf.Timestamp created_at = 9;
   // tls_ca_pem : voir ServiceSpec ; vide : aucune.
   string tls_ca_pem = 10;
+  // health_check : voir ServiceSpec ; vide : connexion TCP.
+  string health_check = 11;
 }
 
 // ServiceHost : machine qui propose le service. advertised : elle
@@ -721,18 +808,35 @@ message PeerInfo {
   // Le pair a donné des nouvelles au control récemment (90 s) ; changé par
   // la tâche de présence, qui renvoie la carte (ADR 0032 § 4).
   bool online = 20;
+  // home_relay_latency_ms : latence du pair vers son relais de
+  // rattachement (ms, sa dernière mesure de moins de 15 min) ; 0 :
+  // inconnue. Sert à estimer un chemin par relais (choix automatique du
+  // nœud de sortie, ADR 0010, complément du 2026-12-16).
+  uint32 home_relay_latency_ms = 21;
+  // L'IPv6 est coupée sur ce pair (NodeUpdate.ipv6_unavailable) : le
+  // joindre par son IPv4 ; le résolveur ne donne pas son adresse IPv6.
+  bool ipv6_unreachable = 22;
+  // Nom donné par un administrateur (RenameNode), unique dans
+  // l'organisation ; vide sinon. Envoyé même MagicDNS coupé : l'agent
+  // désigne un nœud de sortie par ce nom (ADR 0008, complément).
+  string given_name = 23;
 }
 
 message RenewRequest {
-  string node_id = 1;
-  bytes new_public_key = 2;
+  string node_id = 1; // vide ou celui du certificat présenté
+  bytes new_public_key = 2; // clé publique WireGuard, 32 octets, unique sur Bisonet
+  // Inutilisé : une clé X25519 ne signe pas ; l'unicité de la clé suffit
+  // (un nœud ne peut pas prendre celle d'un autre).
   bytes proof_of_possession = 3;
 }
 
 message RenewResponse {
+  // Échéance de la clé, inchangée ; absente si elle est levée.
   google.protobuf.Timestamp key_expires_at = 1;
-  bytes certificate_chain = 2; // PEM
-  google.protobuf.Timestamp overlap_until = 3; // ancienne clé encore acceptée jusque-là
+  bytes certificate_chain = 2; // PEM : certificat pour la nouvelle clé, puis AC émettrice
+  // Inutilisé : WireGuard ne connaît qu'une clé par pair ; les pairs
+  // passent à la nouvelle avec la carte.
+  google.protobuf.Timestamp overlap_until = 3;
 }
 
 // RouteAdvertiseRequest : routes annoncées par le nœud authentifié ; la
@@ -773,6 +877,29 @@ message NodeRelayRecord {
   bool advertised = 5;
   bool approved = 6;
   string approved_by = 7;
+  // Joignabilité vérifiée par le control depuis Internet (ADR 0015,
+  // complément du 2026-12-16) ; absent : pas encore vérifié.
+  RelayCheck check = 8;
+}
+
+// RelayCheckState : résultat d'une vérification.
+enum RelayCheckState {
+  RELAY_CHECK_STATE_UNSPECIFIED = 0; // pas encore vérifié
+  RELAY_CHECK_STATE_OK = 1;
+  RELAY_CHECK_STATE_FAILED = 2;
+  // Non vérifiable : adresse non publique, ou pas de port STUN annoncé.
+  RELAY_CHECK_STATE_SKIPPED = 3;
+}
+
+// RelayCheck : joignabilité d'un relais d'appareil depuis Internet. https :
+// TCP puis TLS avec le certificat d'appareil du nœud ; stun : réponse STUN
+// sur udp_port. error : raison en clair (anglais) quand un état n'est pas
+// OK.
+message RelayCheck {
+  google.protobuf.Timestamp checked_at = 1;
+  RelayCheckState https = 2;
+  RelayCheckState stun = 3;
+  string error = 4;
 }
 
 // DeregisterRequest : le nœud authentifié quitte le réseau (bisonet logout).
@@ -903,6 +1030,11 @@ service AdminService {
   rpc ApproveNode(ApproveNodeRequest) returns (NodeDetail);
   rpc UpdateNodeTags(UpdateTagsRequest) returns (NodeDetail);
   rpc SetNodeExpiry(ExpiryRequest) returns (NodeDetail);
+  // RotateNodeKey : un administrateur demande à l'appareil de changer de
+  // clé WireGuard (clé copiée, appareil prêté…). L'appareil le fait dès
+  // qu'il reçoit sa carte (key_rotation_requested_at jusque-là). Audité.
+  // ADR 0012, complément du 2026-12-16.
+  rpc RotateNodeKey(NodeID) returns (NodeDetail);
   rpc RenameNode(RenameNodeRequest) returns (NodeDetail);
   rpc DeleteNode(NodeID) returns (google.protobuf.Empty);
   rpc CreatePreAuthKey(PreAuthKeySpec) returns (PreAuthKey);
@@ -912,6 +1044,11 @@ service AdminService {
   rpc UpdateACLPolicy(ACLPolicy) returns (ACLPolicy);
   rpc GetTenantPlan(TenantRequest) returns (TenantPlan);
   rpc UpdateTenantPlan(TenantPlan) returns (TenantPlan);
+  // Réglages de l'organisation (ADR 0012, complément du 2026-12-16) :
+  // lus par un membre, changés par un administrateur ; ne touchent
+  // jamais l'offre.
+  rpc GetTenantSettings(TenantRequest) returns (TenantSettings);
+  rpc UpdateTenantSettings(TenantSettings) returns (TenantSettings);
   rpc QueryAuditLogs(AuditFilter) returns (AuditLogPage);
   // Mode check du SSH (ADR 0017, lot 2) : la personne qui se connecte voit
   // la demande et l'accepte ou la refuse, identité confirmée depuis peu.
@@ -977,6 +1114,9 @@ message PublicExposureRecord {
   int64 connections_30d = 14;
   int64 bytes_30d = 15;
   repeated PublicUsageDay usage = 16;
+  // Certificat HTTPS remonté par l'appareil (ADR 0021, complément) ;
+  // absent : jamais signalé. Remis à zéro quand l'adresse est fermée.
+  PublicCertificate certificate = 17;
 }
 
 message PublicUsageDay {
@@ -1079,6 +1219,36 @@ message NodeDetail {
   // ses étiquettes), triées ; vide s'il n'en sert aucune.
   bool advertise_connector = 28;
   repeated string connector_apps = 29;
+  // Nom MagicDNS effectif (nom court dédoublonné + domaine de base) : celui
+  // que les pairs résolvent ; il peut différer de given_name quand deux
+  // appareils portent le même nom. Vide si MagicDNS est coupé ou l'appareil
+  // retiré.
+  string dns_name = 30;
+  // Fiche appareil (ADR 0034). enrolled_by : « user:<id> » (inscription par
+  // une personne) ou « key:<id> » (clé de pré-auth). node_key : clé
+  // publique WireGuard (base64). certificate_sha256 : SHA-256 de la clé
+  // publique du certificat d'appareil en cours (hexadécimal), vide sans
+  // certificat valide.
+  google.protobuf.Timestamp created_at = 31;
+  string enrolled_by = 32;
+  string node_key = 33;
+  string certificate_sha256 = 34;
+  // Dernières latences reçues de l'appareil, de la plus courte à la plus
+  // longue, et leur date (gardées au plus toutes les 5 minutes).
+  repeated RelayLatency relay_latencies = 35;
+  google.protobuf.Timestamp relay_latencies_at = 36;
+  // Version exacte du système et réseau de l'appareil vus par son agent.
+  string os_version = 37;
+  NodeConnectivity connectivity = 38;
+  // Dernier changement de la clé WireGuard (RenewNodeKey ou reconnexion) ;
+  // date d'inscription s'il n'y en a pas eu.
+  google.protobuf.Timestamp key_changed_at = 39;
+  // Changement de clé demandé par un administrateur (RotateNodeKey), pas
+  // encore fait ; absent sinon.
+  google.protobuf.Timestamp key_rotation_requested_at = 40;
+  // IPv6 coupée sur l'appareil, telle qu'il la signale (ADR 0011
+  // complément) : ses pairs le joignent par son IPv4 seulement.
+  bool ipv6_unavailable = 41;
 }
 
 message ApproveNodeRequest {
@@ -1183,9 +1353,13 @@ message ACLPolicy {
   google.protobuf.Timestamp updated_at = 6;
 }
 
-// DNS d'une organisation (ADR 0008). nameservers : adresses IP des serveurs
-// auxquels l'agent transmet toutes les autres questions (vide : ceux du
-// système). static_records : nom complet → adresse IP.
+// DNS d'une organisation (ADR 0008). nameservers : serveurs auxquels
+// l'agent transmet toutes les autres questions (vide : ceux du système) :
+// adresse IP (« 9.9.9.9 »), ou DNS chiffré « tls://<IP> » et
+// « tls://<IP>#<nom du certificat> » (DoT, port 853), ou DNS par HTTPS
+// « https://<IP>[/chemin][#<nom>] » (DoH, port 443, chemin /dns-query par
+// défaut ; ADR 0008, compléments du 2026-12-17) ; de même pour
+// DNSRoute.nameservers. Un agent plus ancien écarte les serveurs chiffrés. static_records : nom complet → adresse IP.
 message DNSConfig {
   string tenant_id = 1;
   bool magic_dns_enabled = 2;
@@ -1213,6 +1387,8 @@ message TenantPlan {
   int32 max_nodes = 3;
   int32 max_relays = 4;
   int32 audit_retention_days = 5;
+  // require_device_approval : lu ici ; changé par UpdateTenantSettings
+  // seulement (UpdateTenantPlan l'ignore depuis le 2026-12-16).
   bool require_device_approval = 6;
   bool posture_check_enabled = 7;
   bool cross_tenant_sharing_enabled = 8;
@@ -1235,6 +1411,41 @@ message TenantPlan {
   // (ADR 0021, lot 5) ; faux : page montrée (sauf réglage global du
   // control).
   bool hide_public_warning = 16;
+  // Plafonds de l'offre (ADR 0033) ; 0 : valeur par défaut de Bisonet.
+  // Taille d'un fichier reçu par bisodrop (défaut 4 Gio).
+  int64 max_file_bytes = 17;
+  // Place de la boîte de réception d'un appareil, partiels compris
+  // (défaut 10 Gio).
+  int64 file_inbox_bytes = 18;
+  // Relais d'appareil de l'organisation (ADR 0015 ; défaut 16).
+  int32 max_device_relays = 19;
+  // Services virtuels de l'organisation (ADR 0019 ; défaut 64).
+  int32 max_services = 20;
+}
+
+// TenantSettings : réglages de l'organisation décidés par ses
+// administrateurs (ADR 0012, complément du 2026-12-16). Un message entier
+// à chaque UpdateTenantSettings ; d'autres réglages s'y ajouteront.
+message TenantSettings {
+  string tenant_id = 1;
+  // require_device_approval : un nouvel appareil attend l'approbation
+  // d'un administrateur.
+  bool require_device_approval = 2;
+  // key_ttl_days : durée de la clé d'un appareil à l'inscription et à la
+  // reconnexion, de 1 à 180 jours ; 0 : valeur par défaut du control
+  // (180 jours). Les appareils étiquetés restent sans échéance.
+  int32 key_ttl_days = 3;
+  // key_rotation_days : rotation régulière de la clé WireGuard de chaque
+  // appareil (même appareil, même échéance), de 1 à 365 jours ; 0 :
+  // aucune (seulement à la demande).
+  int32 key_rotation_days = 4;
+}
+
+// FileLimits : plafonds bisodrop de l'offre (ADR 0033) ; 0 : défaut de
+// l'agent.
+message FileLimits {
+  int64 max_file_bytes = 1;
+  int64 inbox_bytes = 2;
 }
 
 // PublicNameRequest : nom public complet (machine-org.<domaine public>).
@@ -1295,7 +1506,8 @@ message AuditLogPage {
 // retour. tags vide : rien n'est surveillé (par défaut).
 message OfflineAlertConfig {
   string tenant_id = 1;
-  // « tag:… » seulement, 16 au plus.
+  // « tag:… » ou « project:<uuid> », 16 au plus ; « * » : tous les
+  // appareils (seul alors, 2026-12-16).
   repeated string tags = 2;
   // De 120 à 3600 ; 0 à l'envoi : 300 (5 minutes).
   int32 after_seconds = 3;
@@ -1432,9 +1644,15 @@ message PublicNode {
   string node_id = 2;
 }
 
-// PublicChange : une adresse publique peut avoir changé (sans détail).
+// PublicChange : une adresse publique peut avoir changé. tenant_ids :
+// organisations concernées (256 au plus) ; vide : toutes (ouverture du
+// flux, notifications possiblement perdues, control plus ancien).
+// keepalive : maintien du flux seulement, rien n'a changé (ADR 0021,
+// complément du 2026-12-16).
 message PublicChange {
   int64 at_unix_ms = 1;
+  repeated string tenant_ids = 2;
+  bool keepalive = 3;
 }
 
 // PublicNodeList : appareils qui ont des connexions publiques ouvertes
@@ -1470,12 +1688,19 @@ message RelayDirective {
   // Parmi public_open, appareils dont l'adresse publique ne sert plus
   // (fermée, suspendue, retirée, hors offre) : connexions coupées.
   repeated string public_cut_node_ids = 7;
+  // Organisations à qui le relais est réservé mais que leur offre ne sert
+  // plus sur lui (max_relays baissé, ADR 0006, complément) : le relais
+  // refuse leurs appareils et coupe leurs sessions. Liste complète à
+  // chaque directive ; vide : toutes servies.
+  repeated string outside_plan_tenant_ids = 8;
 }
 
 // Certificat de nœud révoqué, gardé par le relais jusqu'à sa fin.
 message RevokedNodeCertificate {
   string serial = 1;          // hexadécimal
   int64 not_after_unix = 2;
+  // Date de la révocation (mesure du retard au relais) ; 0 : inconnue.
+  int64 revoked_at_unix_ms = 3;
 }
 
 // Débit relayé par session d'une organisation (ADR 0013).
@@ -1717,12 +1942,15 @@ message PolicyValidationResult {
 // PolicyIssue : une erreur ou un avertissement. line et column à partir de
 // 1 (colonne en caractères) ; 0 : non situé. path : élément en cause
 // (rules[2].dst[0], groups.group:dev, tagOwners…), vide si inconnu.
+// column_utf16 : la colonne en unités UTF-16, celle des éditeurs
+// JavaScript (Monaco, CodeMirror) ; diffère de column après un émoji.
 message PolicyIssue {
   string severity = 1;
   string message = 2;
   int32 line = 3;
   int32 column = 4;
   string path = 5;
+  int32 column_utf16 = 6;
 }
 
 message PolicyCompileRequest {

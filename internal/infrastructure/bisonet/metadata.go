@@ -14,7 +14,8 @@ import (
 // Métadonnées lues par Bisonet (ADR 0002 §7 et ADR 0003 de Bisonet).
 const (
 	// ActingUserHeader : personne pour qui Bisocloud appelle AdminService
-	// (« user:<uuid> », identifiant interne) ; Bisonet l'inscrit à l'audit et
+	// (« user:<uuid> », identifiant interne) ou compte de service
+	// (« sa:<uuid> », ADR 0028) ; Bisonet l'inscrit à l'audit et
 	// refuse un appel AdminService qui ne la porte pas.
 	ActingUserHeader = "x-bisonet-acting-user"
 	// ActingRoleHeader : rôle de cette personne dans l'organisation (« admin »
@@ -22,6 +23,10 @@ const (
 	// propriétaire par défaut des étiquettes (ADR 0005 de Bisonet) : qui peut
 	// appeler AdminService reste décidé ici.
 	ActingRoleHeader = "x-bisonet-acting-role"
+	// StaffHeader : personne de l'équipe Bisocloud derrière un geste réservé
+	// à l'exploitation (« staff:<uuid> »), inscrite au journal de Bisonet ;
+	// ne donne aucun droit.
+	StaffHeader = "x-bisonet-staff"
 	// LanguageHeader : langue des messages d'erreur renvoyés.
 	LanguageHeader = "accept-language"
 )
@@ -35,6 +40,10 @@ const (
 	RoleAdmin Role = "admin"
 	// RoleMember : tout autre rôle (développeur, lecteur, rôle personnalisé).
 	RoleMember Role = "member"
+	// RoleOperator : compte de service de l'opérateur Kubernetes (ADR 0028).
+	// Le control le borne à ce qu'il a créé : ses clés, ses services, les
+	// appareils inscrits avec ses clés. Jamais transmis pour une personne.
+	RoleOperator Role = "operator"
 )
 
 // RoleFor : rôle Bisonet d'une personne d'après ses rôles IAM sur
@@ -51,6 +60,8 @@ func RoleFor(iamRoles ...string) Role {
 type acting struct {
 	user uuid.UUID
 	role Role
+	// sa : user est un compte de service (« sa:<uuid> »), pas une personne.
+	sa bool
 }
 
 type actingUserKey struct{}
@@ -67,6 +78,28 @@ func WithActingUser(ctx context.Context, user uuid.UUID, role Role) context.Cont
 	return context.WithValue(ctx, actingUserKey{}, acting{user: user, role: role})
 }
 
+// WithActingServiceAccount : les appels faits avec ce contexte le sont pour
+// le compte de service sa (« sa:<uuid> »), avec le rôle operator
+// (ADR 0028). Sa permission est vérifiée par Bisocloud avant l'appel.
+func WithActingServiceAccount(ctx context.Context, sa uuid.UUID) context.Context {
+	return context.WithValue(ctx, actingUserKey{}, acting{user: sa, role: RoleOperator, sa: true})
+}
+
+type staffKey struct{}
+
+// WithStaff : les appels faits avec ce contexte le sont par la plateforme
+// pour la personne de l'équipe user (back-office). Ignoré si une personne
+// agissante est aussi posée : un geste de la plateforme n'en porte jamais.
+func WithStaff(ctx context.Context, user uuid.UUID) context.Context {
+	return context.WithValue(ctx, staffKey{}, user)
+}
+
+// StaffUser : personne de l'équipe posée par WithStaff (false sinon).
+func StaffUser(ctx context.Context) (uuid.UUID, bool) {
+	u, ok := ctx.Value(staffKey{}).(uuid.UUID)
+	return u, ok
+}
+
 // ActingUser : personne et rôle posés par WithActingUser (false sinon).
 func ActingUser(ctx context.Context) (uuid.UUID, Role, bool) {
 	a, ok := ctx.Value(actingUserKey{}).(acting)
@@ -79,7 +112,13 @@ func ActingUser(ctx context.Context) (uuid.UUID, Role, bool) {
 func outgoing(ctx context.Context) context.Context {
 	var kv []string
 	if a, ok := ctx.Value(actingUserKey{}).(acting); ok && a.user != uuid.Nil {
-		kv = append(kv, ActingUserHeader, "user:"+a.user.String(), ActingRoleHeader, string(a.role))
+		actor := "user:" + a.user.String()
+		if a.sa {
+			actor = "sa:" + a.user.String()
+		}
+		kv = append(kv, ActingUserHeader, actor, ActingRoleHeader, string(a.role))
+	} else if staff, ok := ctx.Value(staffKey{}).(uuid.UUID); ok && staff != uuid.Nil {
+		kv = append(kv, StaffHeader, "staff:"+staff.String())
 	}
 	if i18n.IsSet(ctx) {
 		kv = append(kv, LanguageHeader, string(i18n.From(ctx)))

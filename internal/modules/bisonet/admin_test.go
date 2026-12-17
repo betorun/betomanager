@@ -36,7 +36,7 @@ func (f *fakeAdmin) RenameNode(ctx context.Context, in *bisonetv2.RenameNodeRequ
 	}
 	return &bisonetv2.NodeDetail{NodeId: in.GetNodeId(), Hostname: "ip-10-0-0-5", GivenName: in.GetName(),
 		Ipv4Inbound: bisonetv2.Ipv4Inbound_IPV4_INBOUND_BLOCKED, Ipv4BlockedBy: "tailscale",
-		Ipv4RouteConflicts: 2, Ipv4ConflictVia: "wt0",
+		Ipv4RouteConflicts: 2, Ipv4ConflictVia: "wt0", Ipv6Unavailable: true,
 		RouteApprovedBy: map[string]string{"10.0.0.0/24": "policy:autoApprovers", "0.0.0.0/0": "user:2b1c0d6e-1111-4c2d-9e3f-000000000001 via bisocloud"}}, nil
 }
 
@@ -177,6 +177,7 @@ func TestRenameNode(t *testing.T) {
 	assert.Equal(t, "tailscale", n.IPv4BlockedBy)
 	assert.Equal(t, uint32(2), n.IPv4RouteConflicts, "ADR 0011 : routes en conflit relayées")
 	assert.Equal(t, "wt0", n.IPv4ConflictVia)
+	assert.True(t, n.IPv6Unavailable, "ADR 0011 : IPv6 coupée relayée")
 	assert.Equal(t, map[string]string{"10.0.0.0/24": "rules", "0.0.0.0/0": "user:2b1c0d6e-1111-4c2d-9e3f-000000000001"}, n.RouteApprovedBy,
 		"ADR 0009 : approbation par les règles ou par une personne, sans le service")
 
@@ -312,4 +313,180 @@ func TestRelay(t *testing.T) {
 	net.err = status.Error(codes.ResourceExhausted, "16 relais au plus par organisation")
 	_, err = h.ApproveRelay(ctx(person(uuid.New())), &RelayInput{NodePath: path})
 	require.True(t, betoerrors.Is(err, betoerrors.CodeUnprocessable), "%v", err)
+}
+
+type fakeSSHCheckAdmin struct {
+	fakeAdmin
+	got     *bisonetv2.SSHCheckID
+	decided *bisonetv2.SSHCheckDecision
+	err     error
+}
+
+func (f *fakeSSHCheckAdmin) GetSSHCheck(_ context.Context, in *bisonetv2.SSHCheckID, _ ...grpc.CallOption) (*bisonetv2.SSHCheck, error) {
+	f.got = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &bisonetv2.SSHCheck{CheckId: in.GetCheckId(), Status: "pending", ClientHostname: "pc-awa", ServerHostname: "srv-1",
+		LocalUser: "deploy", CheckPeriodSeconds: 43200, RequestedAt: timestamppb.New(time.Unix(1_800_000_000, 0))}, nil
+}
+
+func (f *fakeSSHCheckAdmin) DecideSSHCheck(_ context.Context, in *bisonetv2.SSHCheckDecision, _ ...grpc.CallOption) (*bisonetv2.SSHCheck, error) {
+	f.decided = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	st := "denied"
+	if in.GetApprove() {
+		st = "approved"
+	}
+	return &bisonetv2.SSHCheck{CheckId: in.GetCheckId(), Status: st}, nil
+}
+
+func TestSSHCheck(t *testing.T) {
+	adm := &fakeSSHCheckAdmin{}
+	h := &AdminController{Admin: adm, IAM: &fakeIAM{}}
+	org := uuid.NewString()
+	path := &SSHCheckPath{OrganizationPath{org}, "chk-1"}
+
+	k, err := h.GetSSHCheck(ctx(person(uuid.New())), path)
+	require.NoError(t, err)
+	assert.Equal(t, org, adm.got.GetTenantId(), "demande cherchée dans l'organisation du chemin")
+	assert.Equal(t, SSHCheck{ID: "chk-1", Status: "pending", ClientHostname: "pc-awa", ServerHostname: "srv-1", LocalUser: "deploy",
+		CheckPeriodSeconds: 43200, RequestedAt: k.RequestedAt}, *k)
+	require.NotNil(t, k.RequestedAt)
+	assert.Nil(t, k.ExpiresAt, "instant absent : null")
+
+	// Accord : l'instant de la dernière authentification part au control.
+	at := time.Now().Add(-3 * time.Minute).Truncate(time.Second)
+	c := ctx(person(uuid.New()))
+	c.Set("authTime", at.Unix())
+	k, err = h.ApproveSSHCheck(c, path)
+	require.NoError(t, err)
+	assert.Equal(t, "approved", k.Status)
+	assert.True(t, adm.decided.GetApprove())
+	assert.True(t, at.Equal(adm.decided.GetAuthenticatedAt().AsTime()))
+
+	// Sans session de personne (instant inconnu) : refus avant le control.
+	adm.decided = nil
+	_, err = h.ApproveSSHCheck(ctx(map[string]string{"internalUserID": uuid.NewString()}), path)
+	require.True(t, betoerrors.Is(err, betoerrors.CodeForbidden), "%v", err)
+	assert.Nil(t, adm.decided)
+
+	// Refus : aucun instant transmis.
+	k, err = h.DenySSHCheck(ctx(person(uuid.New())), path)
+	require.NoError(t, err)
+	assert.Equal(t, "denied", k.Status)
+	assert.False(t, adm.decided.GetApprove())
+	assert.Nil(t, adm.decided.GetAuthenticatedAt())
+
+	// Demande d'une autre personne : introuvable (404) ; déjà répondue : 422.
+	adm.err = status.Error(codes.NotFound, "SSH check not found")
+	_, err = h.GetSSHCheck(ctx(person(uuid.New())), path)
+	require.True(t, betoerrors.Is(err, betoerrors.CodeNotFound), "%v", err)
+	adm.err = status.Error(codes.FailedPrecondition, "this request was already answered")
+	_, err = h.DenySSHCheck(ctx(person(uuid.New())), path)
+	require.True(t, betoerrors.Is(err, betoerrors.CodeUnprocessable), "%v", err)
+}
+
+type fakeAuditAdmin struct {
+	fakeAdmin
+	got *bisonetv2.AuditFilter
+}
+
+func (f *fakeAuditAdmin) QueryAuditLogs(_ context.Context, in *bisonetv2.AuditFilter, _ ...grpc.CallOption) (*bisonetv2.AuditLogPage, error) {
+	f.got = in
+	return &bisonetv2.AuditLogPage{NextPageToken: "p2", Events: []*bisonetv2.AuditEvent{{EventId: "e1", EventType: "NodeEnrolled",
+		ActorId: "user:u1", ResourceType: "node", ResourceId: "n1", OccurredAt: timestamppb.New(time.Unix(100, 0))}}}, nil
+}
+
+func TestQueryAuditFilters(t *testing.T) {
+	adm := &fakeAuditAdmin{}
+	h := &AdminController{Admin: adm, IAM: &fakeIAM{}}
+	org := uuid.NewString()
+	from, to := time.Unix(10, 0), time.Unix(20, 0)
+
+	out, err := h.QueryAudit(ctx(person(uuid.New())), &AuditInput{OrganizationPath: OrganizationPath{org},
+		NodeID: "n1", Type: "NodeEnrolled", ActorID: " user:u1 ", ResourceType: "node", ResourceID: " n1 ",
+		From: &from, To: &to, Limit: 50, PageToken: "p1"})
+	require.NoError(t, err)
+	f := adm.got
+	assert.Equal(t, org, f.GetTenantId(), "l'organisation vient du chemin vérifié")
+	assert.Equal(t, "n1", f.GetNodeId())
+	assert.Equal(t, "NodeEnrolled", f.GetEventType())
+	assert.Equal(t, "user:u1", f.GetActorId(), "auteur transmis, espaces retirés")
+	assert.Equal(t, "node", f.GetResourceType())
+	assert.Equal(t, "n1", f.GetResourceId(), "cible transmise, espaces retirés")
+	assert.Equal(t, from.Unix(), f.GetFrom().GetSeconds())
+	assert.Equal(t, to.Unix(), f.GetTo().GetSeconds())
+	assert.Equal(t, int32(50), f.GetLimit())
+	assert.Equal(t, "p1", f.GetPageToken())
+	require.Len(t, out.Events, 1)
+	assert.Equal(t, "p2", out.NextPageToken)
+
+	// Sans filtre : rien d'inventé.
+	_, err = h.QueryAudit(ctx(person(uuid.New())), &AuditInput{OrganizationPath: OrganizationPath{org}})
+	require.NoError(t, err)
+	assert.Empty(t, adm.got.GetActorId())
+	assert.Empty(t, adm.got.GetResourceType())
+	assert.Nil(t, adm.got.GetFrom())
+}
+
+func TestRelayCheckOut(t *testing.T) {
+	assert.Nil(t, relayCheckOut(nil))
+	got := relayCheckOut(&bisonetv2.RelayCheck{CheckedAt: timestamppb.New(time.Unix(1_800_000_000, 0)),
+		Https: bisonetv2.RelayCheckState_RELAY_CHECK_STATE_FAILED, Stun: bisonetv2.RelayCheckState_RELAY_CHECK_STATE_SKIPPED,
+		Error: "TCP port 8444 not reachable"})
+	assert.Equal(t, "failed", got.HTTPS)
+	assert.Equal(t, "skipped", got.STUN)
+	assert.Equal(t, "TCP port 8444 not reachable", got.Error)
+	assert.NotNil(t, got.CheckedAt)
+	assert.Equal(t, "unchecked", relayCheckState(bisonetv2.RelayCheckState_RELAY_CHECK_STATE_UNSPECIFIED))
+	assert.Equal(t, "ok", relayCheckState(bisonetv2.RelayCheckState_RELAY_CHECK_STATE_OK))
+}
+
+func TestNodeDetailFields(t *testing.T) {
+	assert.Equal(t, "user:11111111-1111-1111-1111-111111111111", enrolledBy("user:11111111-1111-1111-1111-111111111111 via betorunapi"))
+	assert.Equal(t, "key:abc", enrolledBy("key:abc"))
+	assert.Nil(t, connectivityOut(nil))
+	c := connectivityOut(&bisonetv2.NodeConnectivity{Udp: true, Ipv6: true})
+	assert.True(t, c.UDP && c.IPv6 && !c.MappingVaries)
+	assert.Equal(t, []RelayLatency{{RelayID: "r1", Region: "par", LatencyMs: 7}}, relayLatencies([]*bisonetv2.RelayLatency{{RelayId: "r1", Region: "par", LatencyMs: 7}}))
+	assert.Equal(t, []RelayLatency{}, relayLatencies(nil))
+}
+
+type fakeRotateAdmin struct {
+	fakeAdmin
+	asked *bisonetv2.NodeID
+}
+
+func (f *fakeRotateAdmin) RotateNodeKey(ctx context.Context, in *bisonetv2.NodeID, _ ...grpc.CallOption) (*bisonetv2.NodeDetail, error) {
+	f.ctx, f.asked = ctx, in
+	if f.err != nil {
+		return nil, f.err
+	}
+	changed := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	asked := time.Date(2026, 12, 16, 9, 30, 0, 0, time.UTC)
+	return &bisonetv2.NodeDetail{NodeId: in.GetNodeId(), Hostname: "db", KeyChangedAt: timestamppb.New(changed),
+		KeyRotationRequestedAt: timestamppb.New(asked)}, nil
+}
+
+// Changement de clé WireGuard demandé par une personne : limité à
+// l'organisation, dates relayées ; jamais par un compte de service.
+func TestRotateNodeKey(t *testing.T) {
+	adm := &fakeRotateAdmin{}
+	h := &AdminController{Admin: adm, IAM: &fakeIAM{grant: true}}
+	org := uuid.NewString()
+	n, err := h.RotateNodeKey(ctx(person(uuid.New())), &NodePath{OrganizationPath{org}, "n1"})
+	require.NoError(t, err)
+	assert.Equal(t, org, adm.asked.GetTenantId())
+	assert.Equal(t, "n1", adm.asked.GetNodeId())
+	require.NotNil(t, n.KeyChangedAt)
+	require.NotNil(t, n.KeyRotationRequestedAt)
+	assert.Equal(t, 16, n.KeyRotationRequestedAt.Day())
+
+	adm.asked = nil
+	_, err = h.RotateNodeKey(ctx(serviceAccountCtx(uuid.New())), &NodePath{OrganizationPath{org}, "n1"})
+	require.True(t, betoerrors.Is(err, betoerrors.CodeForbidden), "%v", err)
+	assert.Nil(t, adm.asked)
 }

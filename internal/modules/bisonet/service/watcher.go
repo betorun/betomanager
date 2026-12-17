@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/thekrauss/kubemanager/internal/modules/bisonet/domain"
 )
@@ -116,10 +118,18 @@ func (w *Watcher) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if received || w.Now().Sub(started) >= healthyStream {
+		long := w.Now().Sub(started) >= healthyStream
+		if received || long {
 			backoff = w.MinBackoff
 		}
-		if err != nil {
+		switch {
+		case err == nil:
+		case long && status.Code(err) == codes.Unavailable:
+			// Le control ferme ses connexions toutes les 12 h environ
+			// (MaxConnectionAge) pour qu'elles reprennent le certificat
+			// courant : reprise normale depuis le curseur, sans alerte.
+			w.Logger.Infow("bisonet watch: stream closed by the control, reconnecting", "retry_in", backoff)
+		default:
 			w.Logger.Warnw("bisonet watch: stream interrupted", zap.Error(err), "retry_in", backoff)
 		}
 		w.Sleep(ctx, jitter(backoff))

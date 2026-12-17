@@ -112,6 +112,12 @@ const (
 	// BisonetLogStreamsManage : envoyer le journal du réseau vers un outil
 	// du client (webhook, S3 ; ADR 0031 de Bisonet).
 	BisonetLogStreamsManage Permission = "bisonet.logStreams.manage"
+	// BisonetK8sOperate : publier les services d'un cluster Kubernetes dans
+	// Bisonet (ADR 0028). Ne vaut que pour un compte de service : clés
+	// d'inscription étiquetées d'une heure au plus, services qu'il a créés,
+	// appareils inscrits avec ses clés (le control borne à ce qu'il a créé).
+	// Hors des rôles de base.
+	BisonetK8sOperate Permission = "bisonet.k8s.operate"
 
 	// IP de sortie dédiée du projet (ADR 0014) : la voir ; la demander ou la
 	// rendre (facturée au mois).
@@ -343,6 +349,7 @@ var catalog = map[Permission]PermissionInfo{
 	BisonetPolicyUpdate:     {Title: "Modifier les règles d'accès et le DNS du réseau Bisonet", CustomRoles: true},
 	BisonetAuditRead:        {Title: "Lire le journal du réseau Bisonet", CustomRoles: true},
 	BisonetLogStreamsManage: {Title: "Envoyer le journal du réseau Bisonet vers un webhook ou un stockage S3", CustomRoles: true},
+	BisonetK8sOperate:       {Title: "Publier les services d'un cluster Kubernetes dans Bisonet (compte de service de l'opérateur)", CustomRoles: true},
 	DatabasesStop:           {Title: "Arrêter et relancer une base de données (ses données sont gardées)", CustomRoles: true},
 	StorageBucketsList:      {Title: "Lister les buckets de stockage", CustomRoles: true},
 	StorageBucketsGet:       {Title: "Voir un bucket de stockage", CustomRoles: true},

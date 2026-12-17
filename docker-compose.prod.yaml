@@ -512,18 +512,24 @@ services:
       # Commandes réelles de VPS (faux : offres et prix seulement).
       KUBEMANAGER_COMPUTE_ORDERING_ENABLED: ${COMPUTE_ORDERING_ENABLED:-false}
       # Client du control Bisonet (ADR 0014 de Bisonet) : vide, désactivé.
-      # Certificat public (Let's Encrypt) : pas d'AC à fournir ; certificat
-      # client de Bisocloud dans <secrets>/bisonet (90 jours, renouvelé à la main).
+      # En prod : control.bisonet.bisocloud.com:443 (le relais aiguille vers
+      # le control). Certificat public (Let's Encrypt) : pas d'AC à fournir ;
+      # premier certificat client de Bisocloud posé dans <secrets>/bisonet,
+      # puis renouvelé par l'API aux deux tiers de sa validité, dans le
+      # volume bisonet-certs (partagé avec le worker).
       KUBEMANAGER_BISONET_ENDPOINT: ${BISONET_ENDPOINT:-}
       KUBEMANAGER_BISONET_CERT_FILE: /etc/betorun/bisonet/bisocloud.crt
       KUBEMANAGER_BISONET_KEY_FILE: /etc/betorun/bisonet/bisocloud.key
-    # Volumes communs, plus le certificat client Bisonet (api et worker seulement).
+      KUBEMANAGER_BISONET_RENEW_DIR: /var/lib/betorun/bisonet
+    # Volumes communs, plus le certificat client Bisonet (api, worker et
+    # api-platform seulement).
     volumes:
       - ${BETORUN_SECRETS_DIR:?}/registry/token.crt:/etc/betorun/registry/token.crt:ro
       - ${BETORUN_SECRETS_DIR:?}/registry/token.key:/etc/betorun/registry/token.key:ro
       - ${BETORUN_SECRETS_DIR:?}/kubeconfig:/etc/betorun/kubeconfig:ro
       - ${BETORUN_SECRETS_DIR:?}/github:/etc/betorun/github:ro
       - ${BETORUN_SECRETS_DIR:?}/bisonet:/etc/betorun/bisonet:ro
+      - bisonet-certs:/var/lib/betorun/bisonet
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/ready"]
       interval: 15s
@@ -580,17 +586,18 @@ services:
       KUBEMANAGER_TEMPORAL_WORKER_STOP_TIMEOUT: 30s
       GOMEMLIMIT: 614MiB
       # Client du control Bisonet (ADR 0014 de Bisonet) : vide, désactivé.
-      # Certificat public (Let's Encrypt) : pas d'AC à fournir ; certificat
-      # client de Bisocloud dans <secrets>/bisonet (90 jours, renouvelé à la main).
+      # Même certificat que l'api (renouvelé par l'un des deux, l'autre suit).
       KUBEMANAGER_BISONET_ENDPOINT: ${BISONET_ENDPOINT:-}
       KUBEMANAGER_BISONET_CERT_FILE: /etc/betorun/bisonet/bisocloud.crt
       KUBEMANAGER_BISONET_KEY_FILE: /etc/betorun/bisonet/bisocloud.key
+      KUBEMANAGER_BISONET_RENEW_DIR: /var/lib/betorun/bisonet
     volumes:
       - ${BETORUN_SECRETS_DIR:?}/registry/token.crt:/etc/betorun/registry/token.crt:ro
       - ${BETORUN_SECRETS_DIR:?}/registry/token.key:/etc/betorun/registry/token.key:ro
       - ${BETORUN_SECRETS_DIR:?}/kubeconfig:/etc/betorun/kubeconfig:ro
       - ${BETORUN_SECRETS_DIR:?}/github:/etc/betorun/github:ro
       - ${BETORUN_SECRETS_DIR:?}/bisonet:/etc/betorun/bisonet:ro
+      - bisonet-certs:/var/lib/betorun/bisonet
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
       interval: 15s
@@ -671,9 +678,27 @@ services:
       KUBEMANAGER_SERVER_TRUSTED_PROXIES: 172.30.0.10,172.30.0.11,172.30.0.12
       KUBEMANAGER_COMPUTE_ORDERING_ENABLED: ${COMPUTE_ORDERING_ENABLED:-false}
       GOMEMLIMIT: 300MiB
+      # Bisonet du back-office (adresses publiques, offres ; ADR 0021 de
+      # Bisonet) : certificat de service propre, « bisocloud-ops » une fois
+      # émis (BISONET_PLATFORM_CERT=bisocloud-ops, pki.platform_services du
+      # control), celui de la console d'ici là ; renouvelé dans le même
+      # volume, sous son propre nom.
+      KUBEMANAGER_BISONET_ENDPOINT: ${BISONET_ENDPOINT:-}
+      KUBEMANAGER_BISONET_CERT_FILE: /etc/betorun/bisonet/${BISONET_PLATFORM_CERT:-bisocloud}.crt
+      KUBEMANAGER_BISONET_KEY_FILE: /etc/betorun/bisonet/${BISONET_PLATFORM_CERT:-bisocloud}.key
+      KUBEMANAGER_BISONET_RENEW_DIR: /var/lib/betorun/bisonet
+      # Offres Bisonet en JSON ({"standard":{"max_public_nodes":1},…}) ;
+      # vide : débit par défaut des relais, aucune adresse publique.
+      KUBEMANAGER_BISONET_PLANS: ${BISONET_PLANS:-}
     ports:
       - "127.0.0.1:8081:8080"
-    volumes: *app-volumes
+    volumes:
+      - ${BETORUN_SECRETS_DIR:?}/registry/token.crt:/etc/betorun/registry/token.crt:ro
+      - ${BETORUN_SECRETS_DIR:?}/registry/token.key:/etc/betorun/registry/token.key:ro
+      - ${BETORUN_SECRETS_DIR:?}/kubeconfig:/etc/betorun/kubeconfig:ro
+      - ${BETORUN_SECRETS_DIR:?}/github:/etc/betorun/github:ro
+      - ${BETORUN_SECRETS_DIR:?}/bisonet:/etc/betorun/bisonet:ro
+      - bisonet-certs:/var/lib/betorun/bisonet
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/ready"]
       interval: 15s
@@ -913,6 +938,8 @@ services:
 
 volumes:
   k8sdbdata:
+  # Certificats de service Bisonet renouvelés par l'API (ADR 0014 de Bisonet).
+  bisonet-certs:
   redisdata:
   s3data:
   registry-data:

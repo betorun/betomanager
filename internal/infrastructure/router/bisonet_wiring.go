@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/thekrauss/kubemanager/internal/auth"
+	"github.com/thekrauss/kubemanager/internal/core/configs"
 	"github.com/thekrauss/kubemanager/internal/iam"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet"
 	"github.com/thekrauss/kubemanager/internal/infrastructure/bisonet/bisonetv2"
@@ -59,6 +60,43 @@ func (a *App) startBisonetEvents(ctx context.Context) {
 	})
 }
 
+// startBisonetCertRenewal : renouvellement du certificat de service de ce
+// processus (ADR 0014 de Bisonet), si bisonet.renew_dir est donné. Le
+// back-office renouvelle aussi son propre certificat (platform_cert_file).
+// Un verrou PostgreSQL par identité : un seul processus renouvelle, les
+// autres relisent le dossier.
+func (a *App) startBisonetCertRenewal(ctx context.Context, platform bool) {
+	cfg := a.Config.Bisonet
+	if !cfg.Enabled() || cfg.Insecure || strings.TrimSpace(cfg.RenewDir) == "" || a.DB == nil {
+		return
+	}
+	dials := []func(configs.BisonetConfig) (*bisonet.Client, error){bisonet.Dial}
+	if platform {
+		dials = append(dials, bisonet.DialPlatform)
+	}
+	seen := map[*bisonet.CertSource]bool{}
+	store := &bisonetRepo.Store{DB: a.DB}
+	log := a.Logger.With("component", "bisonet-cert-renewal")
+	for _, dial := range dials {
+		client, err := dial(cfg)
+		if err != nil {
+			log.Errorw("bisonet certificate renewal disabled: invalid configuration", zap.Error(err))
+			continue
+		}
+		if client.Certs == nil || seen[client.Certs] {
+			_ = client.Close()
+			continue
+		}
+		seen[client.Certs] = true
+		r := &bisonet.Renewer{Source: client.Certs, Crypto: client.Crypto, Lock: store.Lock,
+			Alert: log.Errorw, Info: log.Infow}
+		a.goWith(ctx, "bisonet-cert-renewal", func(ctx context.Context) {
+			defer func() { _ = client.Close() }()
+			r.Run(ctx, bisonet.RenewEvery)
+		})
+	}
+}
+
 // newBisonetController : jeton d'inscription Bisonet ; nil si Bisonet n'est
 // pas configuré (bisonet.endpoint) ou sans STS.
 func (a *App) newBisonetController() *bisonetmod.Controller {
@@ -98,6 +136,37 @@ func (a *App) newBisonetAdminController() *bisonetmod.AdminController {
 	return &bisonetmod.AdminController{Admin: client.Admin, Network: client.Network, Policy: client.Policy, IAM: a.IAM}
 }
 
+// newBisonetPlatformController : gestes de l'équipe (back-office), avec le
+// certificat du back-office (bisonet.platform_cert_file) ; nil si Bisonet
+// n'est pas configuré.
+func (a *App) newBisonetPlatformController() *bisonetmod.PlatformController {
+	if a.Config == nil || !a.Config.Bisonet.Enabled() {
+		return nil
+	}
+	client, err := bisonet.DialPlatform(a.Config.Bisonet)
+	if err != nil {
+		a.Logger.Errorw("bisonet back-office disabled: invalid configuration", zap.Error(err))
+		return nil
+	}
+	h := &bisonetmod.PlatformController{Admin: client.Admin,
+		Plans: &bisonetSvc.Plans{Admin: client.Admin, Tiers: a.Config.Bisonet.Plans}}
+	if db := a.DB; db != nil {
+		h.OrgNames = func(ctx context.Context, ids []string) (map[string]string, error) {
+			var rows []struct{ ID, Name string }
+			if err := db.WithContext(ctx).Raw(`SELECT id::text AS id, display_name AS name FROM organizations WHERE id::text IN ?`, ids).
+				Scan(&rows).Error; err != nil {
+				return nil, err
+			}
+			out := make(map[string]string, len(rows))
+			for _, r := range rows {
+				out[r.ID] = r.Name
+			}
+			return out, nil
+		}
+	}
+	return h
+}
+
 // newBisonetDeviceController : `bisonet up` sans clé (code d'appareil, accord
 // dans la console Bisonet) ; nil sans Bisonet, STS, Redis ou application
 // web « mesh » (frontend.apps) pour la page de validation.
@@ -131,6 +200,7 @@ func addBisonetRoutes(app *App) {
 	addBisonetAdminRoutes(grp, g, app.Controllers.BisonetAdmin)
 	addBisonetWebhookRoutes(grp, g, app.Controllers.Alerts)
 	addBisonetDeviceRoutes(grp, g, app.Controllers.BisonetDevice)
+	addBisonetPlatformRoutes(g, app.Controllers.BisonetPlatform)
 	addBisonetLogStreamRoutes(grp, g, app.Controllers.BisonetLogs)
 }
 
@@ -218,6 +288,33 @@ func addBisonetLogStreamRoutes(grp *RouteGroup, g guards, h *bisonetlogs.Control
 		ForCopilot(CopilotTool{Name: "list_bisonet_log_stream_deliveries"})
 }
 
+// addBisonetPlatformRoutes : back-office (équipe). La recherche couvre
+// toutes les organisations ; les routes d'une organisation sont inscrites
+// à son journal (Staff), comme tout accès de l'équipe.
+func addBisonetPlatformRoutes(g guards, h *bisonetmod.PlatformController) {
+	if h == nil {
+		return
+	}
+	adm := RootGroup.NewGroup("/admin/bisonet", "Admin — réseau Bisonet des clients (ADR 0021 de Bisonet)").Internal()
+	adm.AddRoute("/public-exposures", http.MethodGet,
+		"Chercher une adresse publique Bisonet dans toutes les organisations (nom complet, adresse https ou début du nom)",
+		g.Perm(iam.BisonetPublicExposuresList, security.PlatformResource), tonic.Handler(h.SearchPublicExposures, http.StatusOK))
+
+	org := RootGroup.NewGroup("/admin/organizations/:id/bisonet", "Admin — réseau Bisonet d'une organisation").Internal()
+	org.AddRoute("/public-exposures/:node/suspension", http.MethodPut,
+		"Suspendre l'adresse publique d'un appareil (abus), avec un motif montré à l'organisation, ou la rétablir",
+		g.Perm(iam.BisonetPublicExposuresSuspend, security.PlatformResource).Staff(security.StaffOrganization("id")),
+		tonic.Handler(h.SuspendPublicExposure, http.StatusOK))
+	org.AddRoute("/plan", http.MethodGet,
+		"Offre Bisonet d'une organisation : débit relayé, adresses publiques",
+		g.Perm(iam.BisonetTenantPlansGet, security.PlatformResource).Staff(security.StaffOrganization("id")),
+		tonic.Handler(h.GetTenantPlan, http.StatusOK))
+	org.AddRoute("/plan", http.MethodPut,
+		"Changer l'offre Bisonet d'une organisation (free, standard, premium), avec ses valeurs de la configuration",
+		g.Perm(iam.BisonetTenantPlansUpdate, security.PlatformResource).Staff(security.StaffOrganization("id")),
+		tonic.Handler(h.SetTenantPlan, http.StatusOK))
+}
+
 // addBisonetWebhookRoutes : alertes du réseau envoyées aussi vers Slack,
 // Telegram, Discord, Mattermost ou un JSON signé (ADR 0029 de Bisonet,
 // lot 4). La liste est un outil du Copilot ; le reste se fait dans
@@ -269,7 +366,11 @@ func addBisonetDeviceRoutes(grp *RouteGroup, g guards, h *bisonetmod.DeviceContr
 
 // addBisonetAdminRoutes : administration du réseau. Les lectures servent
 // aussi au Copilot ; les changements se font dans l'application Bisonet, par
-// la personne elle-même (PersonPerm : jamais un agent en son nom).
+// la personne elle-même (PersonPerm : jamais un agent en son nom). Quelques
+// routes s'ouvrent aussi au compte de service de l'opérateur Kubernetes
+// (PersonOrServiceAccount, bisonet.k8s.operate, ADR 0028) : clés, services,
+// approbation d'une machine d'un service, retrait d'un appareil ; le control
+// le borne à ce qu'il a créé.
 func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminController) {
 	if h == nil {
 		return
@@ -289,6 +390,8 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.SetExpiry, http.StatusOK))
 	grp.AddRoute("/nodes/:node/name", http.MethodPut, "Renommer un appareil (nom MagicDNS) ; nom vide : retour au nom de machine",
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.RenameNode, http.StatusOK))
+	grp.AddRoute("/nodes/:node/rotate-key", http.MethodPost, "Demander à un appareil de changer sa clé WireGuard, sans coupure, à sa prochaine connexion au réseau",
+		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.RotateNodeKey, http.StatusOK))
 	grp.AddRoute("/nodes/:node/routes", http.MethodPut, "Approuver des sous-réseaux annoncés par un appareil, ou en faire un nœud de sortie",
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.ApproveRoutes, http.StatusOK))
 	grp.AddRoute("/nodes/:node/routes", http.MethodDelete, "Retirer l'approbation d'une route ou du nœud de sortie",
@@ -298,15 +401,51 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 	grp.AddRoute("/nodes/:node/relay", http.MethodDelete, "Ne plus utiliser un appareil comme relais de l'organisation",
 		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.WithdrawRelay, http.StatusOK))
 	grp.AddRoute("/nodes/:node", http.MethodDelete, "Retirer un appareil du réseau (son certificat est révoqué)",
-		g.PersonPerm(iam.BisonetNodesManage, org), tonic.Handler(h.DeleteNode, http.StatusNoContent))
+		g.PersonOrServiceAccount(iam.BisonetNodesManage, iam.BisonetK8sOperate, org), tonic.Handler(h.DeleteNode, http.StatusNoContent))
+
+	// Mode check du SSH (ADR 0017 de Bisonet) : la personne qui se connecte
+	// confirme elle-même ; le control ne montre la demande qu'à elle.
+	grp.AddRoute("/ssh-checks/:check", http.MethodGet, "Connexion SSH à confirmer : appareil client, serveur, compte et durée de l'accord",
+		g.PersonPerm(iam.BisonetNodesList, org), tonic.Handler(h.GetSSHCheck, http.StatusOK))
+	grp.AddRoute("/ssh-checks/:check/approve", http.MethodPost, "Accepter sa propre connexion SSH (authentification de moins de 10 minutes)",
+		g.RecentAuthentication(g.PersonPerm(iam.BisonetNodesList, org), bisonetmod.SSHCheckMaxAuthAge), tonic.Handler(h.ApproveSSHCheck, http.StatusOK))
+	grp.AddRoute("/ssh-checks/:check/deny", http.MethodPost, "Refuser une connexion SSH faite à son nom",
+		g.PersonPerm(iam.BisonetNodesList, org), tonic.Handler(h.DenySSHCheck, http.StatusOK))
+
+	// Services virtuels (ADR 0019 de Bisonet) : lecture pour tout membre,
+	// changements réservés aux administrateurs du réseau (le control revérifie).
+	grp.AddRoute("/services", http.MethodGet, "Services virtuels Bisonet : nom, ports, adresse stable et qui les sert (y compris ceux publiés par l'opérateur d'un cluster)",
+		g.Perm(iam.BisonetNodesList, org), tonic.Handler(h.ListServices, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "list_bisonet_services",
+			Hint: "Services published by the Bisonet Kubernetes operator have a description starting with \"bisonet-operator: <cluster>/<namespace>/<service>\". The person installs the operator on their cluster with Helm (Kubernetes page of the Bisonet console), with a service account holding roles/bisonet.k8sOperator; you never install it."})
+	grp.AddRoute("/services", http.MethodPost, "Créer un service virtuel (nom, description, ports)",
+		g.PersonOrServiceAccount(iam.BisonetPolicyUpdate, iam.BisonetK8sOperate, org), tonic.Handler(h.CreateService, http.StatusCreated))
+	grp.AddRoute("/services/:service", http.MethodPut, "Changer la description et les ports d'un service virtuel",
+		g.PersonOrServiceAccount(iam.BisonetPolicyUpdate, iam.BisonetK8sOperate, org), tonic.Handler(h.UpdateService, http.StatusOK))
+	grp.AddRoute("/services/:service", http.MethodDelete, "Supprimer un service virtuel (ses clients perdent l'accès)",
+		g.PersonOrServiceAccount(iam.BisonetPolicyUpdate, iam.BisonetK8sOperate, org), tonic.Handler(h.DeleteService, http.StatusNoContent))
+	grp.AddRoute("/services/:service/hosts/:node", http.MethodPut, "Approuver une machine pour servir un service virtuel",
+		g.PersonOrServiceAccount(iam.BisonetPolicyUpdate, iam.BisonetK8sOperate, org), tonic.Handler(h.ApproveServiceHost, http.StatusOK))
+	grp.AddRoute("/services/:service/hosts/:node", http.MethodDelete, "Retirer une machine d'un service virtuel",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.RemoveServiceHost, http.StatusOK))
+
+	// Exposition publique (ADR 0021 de Bisonet) : lecture pour tout membre ;
+	// fermer ou réautoriser une adresse, administrateurs du réseau (le
+	// control exige le rôle admin, déduit de bisonet.policy.update). La
+	// suspension par l'exploitation passe par le back-office.
+	grp.AddRoute("/public-exposures", http.MethodGet, "Adresses publiques des appareils : état, trafic des 30 derniers jours et plafond de l'offre",
+		g.Perm(iam.BisonetNodesList, org), tonic.Handler(h.ListPublicExposures, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "list_bisonet_public_exposures"})
+	grp.AddRoute("/public-exposures/:node", http.MethodPut, "Fermer l'adresse publique d'un appareil (il ne peut plus la rouvrir) ou la réautoriser",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.SetPublicExposureBlocked, http.StatusOK))
 
 	grp.AddRoute("/keys", http.MethodGet, "Clés d'inscription du réseau Bisonet, sans leur secret",
 		g.Perm(iam.BisonetKeysList, org), tonic.Handler(h.ListKeys, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "list_bisonet_keys"})
 	grp.AddRoute("/keys", http.MethodPost, "Créer une clé d'inscription (secret montré une seule fois) pour inscrire des serveurs sans connexion",
-		g.PersonPerm(iam.BisonetKeysManage, org), tonic.Handler(h.CreateKey, http.StatusCreated))
+		g.PersonOrServiceAccount(iam.BisonetKeysManage, iam.BisonetK8sOperate, org), tonic.Handler(h.CreateKey, http.StatusCreated))
 	grp.AddRoute("/keys/:key", http.MethodDelete, "Révoquer une clé d'inscription (les appareils déjà inscrits restent)",
-		g.PersonPerm(iam.BisonetKeysManage, org), tonic.Handler(h.RevokeKey, http.StatusNoContent))
+		g.PersonOrServiceAccount(iam.BisonetKeysManage, iam.BisonetK8sOperate, org), tonic.Handler(h.RevokeKey, http.StatusNoContent))
 
 	grp.AddRoute("/acl", http.MethodGet, "Règles d'accès du réseau Bisonet : qui peut joindre quoi",
 		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.GetPolicy, http.StatusOK)).
@@ -354,13 +493,28 @@ func addBisonetAdminRoutes(grp *RouteGroup, g guards, h *bisonetmod.AdminControl
 	grp.AddRoute("/network-flow-logs", http.MethodPut, "Activer ou couper le journal des flux réseau Bisonet (désactivé par défaut ; exportable par log-streams)",
 		g.PersonPerm(iam.BisonetLogStreamsManage, org), tonic.Handler(h.UpdateFlowLogs, http.StatusOK))
 
+	// Offre Bisonet de l'organisation en lecture (page Réglages) : ce
+	// qu'elle comprend, sans débits relayés ; changer d'offre reste au
+	// back-office.
+	grp.AddRoute("/plan", http.MethodGet, "Offre Bisonet de l'organisation : appareils, relais et adresses publiques compris, conservation du journal, approbation des appareils",
+		g.Perm(iam.BisonetNodesList, org), tonic.Handler(h.GetNetworkPlan, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "get_bisonet_plan"})
+
+	// Réglages du réseau (ADR 0012 de Bisonet, complément) : lus par tout
+	// membre ; changés par un administrateur dans l'application Bisonet.
+	grp.AddRoute("/settings", http.MethodGet, "Réglages du réseau Bisonet : approbation des nouveaux appareils, durée des clés des appareils",
+		g.Perm(iam.BisonetNodesList, org), tonic.Handler(h.GetNetworkSettings, http.StatusOK)).
+		ForCopilot(CopilotTool{Name: "get_bisonet_settings"})
+	grp.AddRoute("/settings", http.MethodPut, "Changer les réglages du réseau Bisonet (remplacés en entier) : approbation des nouveaux appareils, durée des clés de 1 à 180 jours",
+		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdateNetworkSettings, http.StatusOK))
+
 	grp.AddRoute("/file-sharing", http.MethodGet, "Envoi de fichiers entre appareils Bisonet : activé ou non (activé par défaut)",
 		g.Perm(iam.BisonetPolicyGet, org), tonic.Handler(h.GetFileSharing, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "get_bisonet_file_sharing"})
 	grp.AddRoute("/file-sharing", http.MethodPut, "Activer ou couper l'envoi de fichiers entre les appareils Bisonet de l'organisation",
 		g.PersonPerm(iam.BisonetPolicyUpdate, org), tonic.Handler(h.UpdateFileSharing, http.StatusOK))
 
-	grp.AddRoute("/audit", http.MethodGet, "Journal du réseau Bisonet : inscriptions, approbations, règles, connexions refusées",
+	grp.AddRoute("/audit", http.MethodGet, "Journal du réseau Bisonet : qui a fait quoi, sur quel appareil (inscriptions, approbations, règles, connexions refusées)",
 		g.Perm(iam.BisonetAuditRead, org), tonic.Handler(h.QueryAudit, http.StatusOK)).
 		ForCopilot(CopilotTool{Name: "list_bisonet_audit"})
 }

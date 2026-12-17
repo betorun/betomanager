@@ -36,8 +36,18 @@ type AdminController struct {
 const callTimeout = 15 * time.Second
 
 // acting : contexte d'appel pour la personne de la requête, dans org.
-// Seule une personne est acceptée : Bisonet inscrit chaque action à son nom.
-func (h *AdminController) acting(c *gin.Context, org uuid.UUID) (context.Context, context.CancelFunc, error) {
+// Une personne seulement, sauf si operator : un compte de service est alors
+// accepté (opérateur Kubernetes, ADR 0028) et transmis comme « sa:<uuid> »
+// avec le rôle operator ; sa permission a été vérifiée par la route
+// (PersonOrServiceAccount). Bisonet inscrit chaque action à son auteur.
+func (h *AdminController) acting(c *gin.Context, org uuid.UUID, operator bool) (context.Context, context.CancelFunc, error) {
+	if sa, ok := serviceAccount(c); ok {
+		if !operator {
+			return nil, nil, betoerrors.New(betoerrors.CodeForbidden, "only a person can manage a Bisonet network")
+		}
+		ctx, cancel := context.WithTimeout(bisonet.WithActingServiceAccount(c.Request.Context(), sa), callTimeout)
+		return ctx, cancel, nil
+	}
 	user, ok := security.InternalUserID(c)
 	if !ok {
 		return nil, nil, betoerrors.New(betoerrors.CodeForbidden, "only a person can manage a Bisonet network")
@@ -58,14 +68,38 @@ func (h *AdminController) acting(c *gin.Context, org uuid.UUID) (context.Context
 	return ctx, cancel, nil
 }
 
+// serviceAccount : identifiant du compte de service appelant (clé d'API
+// d'un compte de service), false pour une personne.
+func serviceAccount(c *gin.Context) (uuid.UUID, bool) {
+	p, ok := security.PrincipalFromContext(c)
+	if !ok {
+		return uuid.Nil, false
+	}
+	kind, id, err := p.Parse()
+	if err != nil || kind != iam.KindServiceAccount {
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
 // run : appel au control pour la personne, erreurs gRPC traduites.
 func run[T any](h *AdminController, c *gin.Context, orgID string, call func(ctx context.Context, org string) (T, error)) (T, error) {
+	return runAs(h, c, orgID, false, call)
+}
+
+// runOperator : comme run, la personne ou le compte de service de
+// l'opérateur Kubernetes (routes ouvertes par l'ADR 0028).
+func runOperator[T any](h *AdminController, c *gin.Context, orgID string, call func(ctx context.Context, org string) (T, error)) (T, error) {
+	return runAs(h, c, orgID, true, call)
+}
+
+func runAs[T any](h *AdminController, c *gin.Context, orgID string, operator bool, call func(ctx context.Context, org string) (T, error)) (T, error) {
 	var zero T
 	org, err := parseOrg(orgID)
 	if err != nil {
 		return zero, err
 	}
-	ctx, cancel, err := h.acting(c, org)
+	ctx, cancel, err := h.acting(c, org, operator)
 	if err != nil {
 		return zero, err
 	}
@@ -92,6 +126,7 @@ type Node struct {
 	ID               string   `json:"id"`
 	Hostname         string   `json:"hostname"`
 	GivenName        string   `json:"given_name" description:"Nom donné par un administrateur ; vide : l'appareil porte son nom de machine"`
+	DNSName          string   `json:"dns_name" description:"Nom MagicDNS effectif, celui que les autres appareils résolvent (laptop-2.… quand le nom est déjà pris) ; vide si MagicDNS est coupé ou l'appareil retiré"`
 	OS               string   `json:"os"`
 	AgentVersion     string   `json:"agent_version"`
 	IPv4             string   `json:"ipv4"`
@@ -117,11 +152,43 @@ type Node struct {
 	IPv4BlockedBy      string     `json:"ipv4_blocked_by" enum:"tailscale,firewall,route," description:"Ce qui bloque l'IPv4 entrante, vide sinon"`
 	IPv4RouteConflicts uint32     `json:"ipv4_route_conflicts" description:"Nombre d'appareils vers lesquels l'IPv4 part par un autre réseau privé (joints en IPv6)"`
 	IPv4ConflictVia    string     `json:"ipv4_conflict_via" description:"Interface de l'autre réseau en cause (ex. wt0), vide sinon"`
+	IPv6Unavailable    bool       `json:"ipv6_unavailable" description:"IPv6 coupée sur l'appareil (conteneur Docker par exemple) : ses pairs le joignent par son IPv4 seulement"`
+	// Exposition publique (ADR 0021 de Bisonet) : lus aussi par l'opérateur
+	// Kubernetes (annotation bisonet.io/public-url).
+	PublicName   string `json:"public_name" description:"Adresse publique de l'appareil (nom complet), vide s'il n'en a pas"`
+	PublicStatus string `json:"public_status" enum:"active,plan,forbidden,expired,disabled,blocked,suspended," description:"État de l'adresse publique, vide sans adresse"`
 	// AdvertiseConnector, ConnectorApps : connecteur d'applications (ADR 0024
 	// de Bisonet) ; renseignés par la liste et la fiche, pas par les
 	// réponses des modifications.
 	AdvertiseConnector bool     `json:"advertise_connector" description:"L'appareil se déclare connecteur d'applications"`
 	ConnectorApps      []string `json:"connector_apps" description:"Applications servies par l'appareil d'après les règles en vigueur, triées ; vide s'il n'en sert aucune"`
+	// Fiche d'un appareil (ADR 0034 de Bisonet).
+	CreatedAt         *time.Time        `json:"created_at" description:"Date d'inscription"`
+	EnrolledBy        string            `json:"enrolled_by" description:"Qui a inscrit l'appareil : user:<id> (une personne) ou key:<id> (une clé d'inscription) ; vide si inconnu"`
+	NodeKey           string            `json:"node_key" description:"Clé publique WireGuard de l'appareil (base64)"`
+	CertificateSHA256 string            `json:"certificate_sha256" description:"SHA-256 de la clé publique du certificat en cours (hexadécimal), comme bisonet status ; vide sans certificat valide"`
+	OSVersion         string            `json:"os_version" description:"Version exacte du système (6.8.0-155-generic, macOS 15.1…) ; vide si l'agent ne la donne pas"`
+	RelayLatencies    []RelayLatency    `json:"relay_latencies" description:"Dernière latence mesurée vers chaque relais, de la plus courte à la plus longue"`
+	RelayLatenciesAt  *time.Time        `json:"relay_latencies_at" description:"Date de la mesure des latences (gardée au plus toutes les 5 minutes)"`
+	Connectivity      *NodeConnectivity `json:"connectivity,omitempty" description:"Ce que l'agent mesure de son réseau ; absent pour un agent ancien"`
+	// Rotation de la clé WireGuard (complément ADR 0034 de Bisonet, 2026-12-16).
+	KeyChangedAt           *time.Time `json:"key_changed_at" description:"Dernier changement de la clé WireGuard ; date d'inscription si elle n'a jamais changé"`
+	KeyRotationRequestedAt *time.Time `json:"key_rotation_requested_at" description:"Changement de clé WireGuard demandé par un administrateur, pas encore fait par l'appareil ; vide sinon"`
+}
+
+// RelayLatency : latence mesurée par l'appareil vers un relais.
+type RelayLatency struct {
+	RelayID   string `json:"relay_id"`
+	Region    string `json:"region" description:"Région du relais Bisorun, ou nom de l'appareil pour un relais d'appareil ; vide si le relais a disparu"`
+	LatencyMs uint32 `json:"latency_ms"`
+}
+
+// NodeConnectivity : réseau de l'appareil, mesuré par son agent.
+type NodeConnectivity struct {
+	UDP           bool       `json:"udp" description:"L'UDP sort (réponse STUN)"`
+	IPv6          bool       `json:"ipv6" description:"L'appareil a une IPv6 publique"`
+	MappingVaries bool       `json:"mapping_varies" description:"L'adresse publique vue change selon le relais (NAT symétrique) : les connexions directes sont plus difficiles"`
+	MeasuredAt    *time.Time `json:"measured_at"`
 }
 
 // NodeRelay : relais tenu par un appareil de l'organisation (ADR 0015 de Bisonet).
@@ -132,6 +199,17 @@ type NodeRelay struct {
 	Approved       bool   `json:"approved" description:"Un administrateur ou les règles d'accès l'ont accepté"`
 	ApprovedBy     string `json:"approved_by" description:"rules (règles d'accès), user:<id>, vide si non approuvé"`
 	State          string `json:"state" enum:"pending,active,idle" description:"pending : annoncé, à approuver ; active : annoncé et approuvé ; idle : approuvé, plus annoncé"`
+	// Check : joignabilité vérifiée par le control depuis Internet (ADR 0015
+	// de Bisonet, complément du 2026-12-16) ; absent : pas encore vérifié.
+	Check *RelayCheck `json:"check,omitempty" description:"Joignabilité du relais depuis Internet, vérifiée par Bisonet ; absent : pas encore vérifiée"`
+}
+
+// RelayCheck : dernière vérification d'un relais d'appareil.
+type RelayCheck struct {
+	CheckedAt *time.Time `json:"checked_at" description:"Date de la vérification"`
+	HTTPS     string     `json:"https" enum:"unchecked,ok,failed,skipped" description:"Port HTTPS (TCP puis TLS) : ok, failed, skipped (adresse non publique), unchecked"`
+	STUN      string     `json:"stun" enum:"unchecked,ok,failed,skipped" description:"Port STUN (UDP) : ok, failed, skipped (pas de port STUN), unchecked"`
+	Error     string     `json:"error" description:"Raison en clair (anglais) quand une vérification n'est pas ok ; vide sinon"`
 }
 
 // ListNodesInput : filtres de la liste.
@@ -163,7 +241,7 @@ func (h *AdminController) ListNodes(c *gin.Context, in *ListNodesInput) (*NodesP
 	if err != nil {
 		return nil, err
 	}
-	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*NodesPage, error) {
+	return runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (*NodesPage, error) {
 		r, err := h.Admin.ListNodes(ctx, &bisonetv2.ListNodesRequest{TenantId: org, StatusFilter: st,
 			PageSize: in.PageSize, PageToken: in.PageToken, TagFilter: in.Tags, Query: strings.TrimSpace(in.Query)})
 		if err != nil {
@@ -199,7 +277,7 @@ func (h *AdminController) ApproveNode(c *gin.Context, in *ReasonInput) (*Node, e
 
 // DeleteNode : retirer une machine (son certificat est révoqué).
 func (h *AdminController) DeleteNode(c *gin.Context, in *NodePath) error {
-	_, err := run(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
+	_, err := runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
 		_, err := h.Admin.DeleteNode(ctx, &bisonetv2.NodeID{TenantId: org, NodeId: in.NodeID})
 		return struct{}{}, err
 	})
@@ -236,6 +314,15 @@ func (h *AdminController) SetExpiry(c *gin.Context, in *ExpiryInput) (*Node, err
 	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
 		req.TenantId = org
 		return nodeResult(h.Admin.SetNodeExpiry(ctx, req))
+	})
+}
+
+// RotateNodeKey : demander à une machine de changer sa clé WireGuard
+// (administrateur). L'appareil le fait à sa prochaine carte du réseau, sans
+// coupure ; une seconde demande garde la date de la première.
+func (h *AdminController) RotateNodeKey(c *gin.Context, in *NodePath) (*Node, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Node, error) {
+		return nodeResult(h.Admin.RotateNodeKey(ctx, &bisonetv2.NodeID{TenantId: org, NodeId: in.NodeID}))
 	})
 }
 
@@ -324,6 +411,79 @@ func (h *AdminController) WithdrawRoute(c *gin.Context, in *WithdrawInput) (*Nod
 	})
 }
 
+// ── Connexions SSH à confirmer (ADR 0017 de Bisonet, mode check) ─────────
+
+// SSHCheckMaxAuthAge : fraîcheur de l'authentification exigée pour accepter
+// une connexion SSH ; le control exige la même.
+const SSHCheckMaxAuthAge = 10 * time.Minute
+
+// SSHCheck : connexion SSH en attente de la confirmation de la personne qui
+// se connecte. Seule la personne propriétaire de l'appareil client la voit.
+type SSHCheck struct {
+	ID                 string     `json:"id"`
+	Status             string     `json:"status" enum:"pending,approved,denied,expired"`
+	ClientNodeID       string     `json:"client_node_id" description:"Appareil depuis lequel la personne se connecte"`
+	ClientHostname     string     `json:"client_hostname"`
+	ServerNodeID       string     `json:"server_node_id" description:"Appareil sur lequel elle se connecte"`
+	ServerHostname     string     `json:"server_hostname"`
+	LocalUser          string     `json:"local_user" description:"Compte Unix demandé sur le serveur"`
+	RuleID             string     `json:"rule_id" description:"Règle SSH qui demande la confirmation"`
+	CheckPeriodSeconds int64      `json:"check_period_seconds" description:"Durée de l'accord en secondes ; 0 : confirmation à chaque connexion"`
+	RequestedAt        *time.Time `json:"requested_at"`
+	ExpiresAt          *time.Time `json:"expires_at" description:"Fin de l'attente de la réponse (10 minutes)"`
+	ApprovedUntil      *time.Time `json:"approved_until" description:"Fin de validité de l'accord, une fois acceptée"`
+}
+
+// SSHCheckPath : demande visée.
+type SSHCheckPath struct {
+	OrganizationPath
+	CheckID string `path:"check" validate:"required,max=64" description:"Identifiant de la demande (lien montré dans le terminal SSH)"`
+}
+
+// GetSSHCheck : une connexion SSH à confirmer, vue par la personne qui se connecte.
+func (h *AdminController) GetSSHCheck(c *gin.Context, in *SSHCheckPath) (*SSHCheck, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*SSHCheck, error) {
+		return sshCheckResult(h.Admin.GetSSHCheck(ctx, &bisonetv2.SSHCheckID{TenantId: org, CheckId: in.CheckID}))
+	})
+}
+
+// ApproveSSHCheck : accepter la connexion ; la route exige une
+// authentification de moins de SSHCheckMaxAuthAge, transmise au control.
+func (h *AdminController) ApproveSSHCheck(c *gin.Context, in *SSHCheckPath) (*SSHCheck, error) {
+	at := security.AuthTime(c)
+	if at.IsZero() {
+		return nil, betoerrors.New(betoerrors.CodeForbidden, "a person's session is required")
+	}
+	return h.decideSSHCheck(c, in, true, at)
+}
+
+// DenySSHCheck : refuser la connexion ; rien d'autre n'est exigé.
+func (h *AdminController) DenySSHCheck(c *gin.Context, in *SSHCheckPath) (*SSHCheck, error) {
+	return h.decideSSHCheck(c, in, false, time.Time{})
+}
+
+func (h *AdminController) decideSSHCheck(c *gin.Context, in *SSHCheckPath, approve bool, authAt time.Time) (*SSHCheck, error) {
+	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*SSHCheck, error) {
+		d := &bisonetv2.SSHCheckDecision{TenantId: org, CheckId: in.CheckID, Approve: approve}
+		if !authAt.IsZero() {
+			d.AuthenticatedAt = timestamppb.New(authAt)
+		}
+		return sshCheckResult(h.Admin.DecideSSHCheck(ctx, d))
+	})
+}
+
+func sshCheckResult(k *bisonetv2.SSHCheck, err error) (*SSHCheck, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &SSHCheck{ID: k.GetCheckId(), Status: k.GetStatus(),
+		ClientNodeID: k.GetClientNodeId(), ClientHostname: k.GetClientHostname(),
+		ServerNodeID: k.GetServerNodeId(), ServerHostname: k.GetServerHostname(),
+		LocalUser: k.GetLocalUser(), RuleID: k.GetRuleId(), CheckPeriodSeconds: k.GetCheckPeriodSeconds(),
+		RequestedAt: optTime(k.GetRequestedAt()), ExpiresAt: optTime(k.GetExpiresAt()),
+		ApprovedUntil: optTime(k.GetApprovedUntil())}, nil
+}
+
 func nodeResult(n *bisonetv2.NodeDetail, err error) (*Node, error) {
 	if err != nil {
 		return nil, err
@@ -341,7 +501,7 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		}
 	}
 	return Node{
-		ID: n.GetNodeId(), Hostname: n.GetHostname(), GivenName: n.GetGivenName(), OS: n.GetOs(), AgentVersion: n.GetAgentVersion(),
+		ID: n.GetNodeId(), Hostname: n.GetHostname(), GivenName: n.GetGivenName(), DNSName: n.GetDnsName(), OS: n.GetOs(), AgentVersion: n.GetAgentVersion(),
 		IPv4: n.GetVirtualIpv4(), IPv6: n.GetVirtualIpv6(), Status: statusName(n.GetStatus()),
 		Ephemeral: n.GetEphemeral(), Tags: orEmpty(n.GetTags()), Endpoints: orEmpty(n.GetEndpoints()),
 		AdvertisedRoutes: orEmpty(n.GetAdvertisedRoutes()), ApprovedRoutes: approved, ExitNode: exit,
@@ -349,10 +509,40 @@ func nodeOut(n *bisonetv2.NodeDetail) Node {
 		KeyExpiryDisabled: n.GetKeyExpiryDisabled(), LastSeenAt: optTime(n.GetLastSeenAt()),
 		IPv4Inbound: ipv4InboundNames[n.GetIpv4Inbound()], IPv4BlockedBy: n.GetIpv4BlockedBy(),
 		IPv4RouteConflicts: n.GetIpv4RouteConflicts(), IPv4ConflictVia: n.GetIpv4ConflictVia(),
-		RouteApprovedBy:    approvers(n.GetRouteApprovedBy()),
-		Relay:              relayOut(n.GetRelay()),
+		IPv6Unavailable: n.GetIpv6Unavailable(),
+		RouteApprovedBy: approvers(n.GetRouteApprovedBy()),
+		Relay:           relayOut(n.GetRelay()),
+		PublicName:      n.GetPublicName(), PublicStatus: n.GetPublicStatus(),
 		AdvertiseConnector: n.GetAdvertiseConnector(), ConnectorApps: orEmpty(n.GetConnectorApps()),
+		CreatedAt: optTime(n.GetCreatedAt()), EnrolledBy: enrolledBy(n.GetEnrolledBy()), NodeKey: n.GetNodeKey(),
+		CertificateSHA256: n.GetCertificateSha256(), OSVersion: n.GetOsVersion(),
+		RelayLatencies: relayLatencies(n.GetRelayLatencies()), RelayLatenciesAt: optTime(n.GetRelayLatenciesAt()),
+		Connectivity: connectivityOut(n.GetConnectivity()),
+		KeyChangedAt: optTime(n.GetKeyChangedAt()), KeyRotationRequestedAt: optTime(n.GetKeyRotationRequestedAt()),
 	}
+}
+
+// enrolledBy : « user:<id> » (sans le service éventuel) ou « key:<id> ».
+func enrolledBy(by string) string {
+	if strings.HasPrefix(by, "user:") {
+		by, _, _ = strings.Cut(by, " ")
+	}
+	return by
+}
+
+func relayLatencies(in []*bisonetv2.RelayLatency) []RelayLatency {
+	out := make([]RelayLatency, 0, len(in))
+	for _, r := range in {
+		out = append(out, RelayLatency{RelayID: r.GetRelayId(), Region: r.GetRegion(), LatencyMs: r.GetLatencyMs()})
+	}
+	return out
+}
+
+func connectivityOut(c *bisonetv2.NodeConnectivity) *NodeConnectivity {
+	if c == nil {
+		return nil
+	}
+	return &NodeConnectivity{UDP: c.GetUdp(), IPv6: c.GetIpv6(), MappingVaries: c.GetMappingVaries(), MeasuredAt: optTime(c.GetMeasuredAt())}
 }
 
 func relayOut(r *bisonetv2.NodeRelayRecord) *NodeRelay {
@@ -367,7 +557,28 @@ func relayOut(r *bisonetv2.NodeRelayRecord) *NodeRelay {
 		state = "pending"
 	}
 	return &NodeRelay{PublicEndpoint: r.GetPublicEndpoint(), UDPPort: r.GetUdpPort(), Advertised: r.GetAdvertised(),
-		Approved: r.GetApproved(), ApprovedBy: approvers(map[string]string{"": r.GetApprovedBy()})[""], State: state}
+		Approved: r.GetApproved(), ApprovedBy: approvers(map[string]string{"": r.GetApprovedBy()})[""], State: state,
+		Check: relayCheckOut(r.GetCheck())}
+}
+
+func relayCheckOut(c *bisonetv2.RelayCheck) *RelayCheck {
+	if c == nil {
+		return nil
+	}
+	return &RelayCheck{CheckedAt: optTime(c.GetCheckedAt()), HTTPS: relayCheckState(c.GetHttps()), STUN: relayCheckState(c.GetStun()),
+		Error: c.GetError()}
+}
+
+func relayCheckState(s bisonetv2.RelayCheckState) string {
+	switch s {
+	case bisonetv2.RelayCheckState_RELAY_CHECK_STATE_OK:
+		return "ok"
+	case bisonetv2.RelayCheckState_RELAY_CHECK_STATE_FAILED:
+		return "failed"
+	case bisonetv2.RelayCheckState_RELAY_CHECK_STATE_SKIPPED:
+		return "skipped"
+	}
+	return "unchecked"
 }
 
 // approvers : « policy:autoApprovers » → « rules », « user:<uuid> via
@@ -491,7 +702,12 @@ func (h *AdminController) ListKeys(c *gin.Context, in *ListKeysInput) (*KeysPage
 
 // CreateKey : clé d'inscription ; son secret n'est montré qu'ici.
 func (h *AdminController) CreateKey(c *gin.Context, in *CreateKeyInput) (*Key, error) {
-	return run(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Key, error) {
+	if _, sa := serviceAccount(c); sa {
+		if err := operatorKeyLimits(in); err != nil {
+			return nil, err
+		}
+	}
+	return runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (*Key, error) {
 		k, err := h.Admin.CreatePreAuthKey(ctx, &bisonetv2.PreAuthKeySpec{TenantId: org, Ephemeral: in.Ephemeral,
 			Reusable: in.Reusable, MaxUses: in.MaxUses, Tags: in.Tags, TtlSeconds: in.TTLSeconds, PreApproved: in.PreApproved})
 		if err != nil {
@@ -504,11 +720,29 @@ func (h *AdminController) CreateKey(c *gin.Context, in *CreateKeyInput) (*Key, e
 
 // RevokeKey : révoquer une clé (les appareils déjà inscrits restent).
 func (h *AdminController) RevokeKey(c *gin.Context, in *KeyPath) error {
-	_, err := run(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
+	_, err := runOperator(h, c, in.OrganizationID, func(ctx context.Context, org string) (struct{}, error) {
 		_, err := h.Admin.RevokePreAuthKey(ctx, &bisonetv2.KeyID{TenantId: org, KeyId: in.KeyID})
 		return struct{}{}, err
 	})
 	return err
+}
+
+// OperatorKeyMaxTTL : durée maximale d'une clé créée par le compte de
+// service de l'opérateur Kubernetes (ADR 0028 § 3) : elle ne sert qu'à la
+// première inscription d'un pod.
+const OperatorKeyMaxTTL = time.Hour
+
+// operatorKeyLimits : une clé d'opérateur porte des étiquettes (le control
+// vérifie qu'elles appartiennent au compte de service) et vit une heure au
+// plus, durée explicite.
+func operatorKeyLimits(in *CreateKeyInput) error {
+	if len(in.Tags) == 0 {
+		return betoerrors.New(betoerrors.CodeInvalidInput, "an operator key must carry tags")
+	}
+	if in.TTLSeconds < 1 || in.TTLSeconds > int64(OperatorKeyMaxTTL/time.Second) {
+		return betoerrors.New(betoerrors.CodeInvalidInput, "an operator key lasts one hour at most (ttl_seconds from 1 to 3600)")
+	}
+	return nil
 }
 
 func keyOut(k *bisonetv2.PreAuthKey) Key {
@@ -1036,12 +1270,15 @@ func fileSharingResult(r *bisonetv2.FileSharingConfig, err error) (*FileSharing,
 // AuditInput : filtres du journal.
 type AuditInput struct {
 	OrganizationPath
-	NodeID    string     `query:"node" description:"Appareil visé"`
-	Type      string     `query:"type" description:"Type d'événement"`
-	From      *time.Time `query:"from"`
-	To        *time.Time `query:"to"`
-	Limit     int32      `query:"limit" validate:"min=0,max=200" description:"Taille de page"`
-	PageToken string     `query:"page_token"`
+	NodeID       string     `query:"node" description:"Appareil visé"`
+	Type         string     `query:"type" description:"Type d'événement"`
+	ActorID      string     `query:"actor" validate:"max=200" description:"Auteur (égalité exacte, ou partie avant « via » pour une action déléguée)"`
+	ResourceType string     `query:"resource_type" validate:"max=64" description:"Type de la cible (avec resource_id)"`
+	ResourceID   string     `query:"resource_id" validate:"max=200" description:"Identifiant de la cible"`
+	From         *time.Time `query:"from"`
+	To           *time.Time `query:"to"`
+	Limit        int32      `query:"limit" validate:"min=0,max=200" description:"Taille de page"`
+	PageToken    string     `query:"page_token"`
 }
 
 // AuditEvent : événement du journal de Bisonet.
@@ -1068,7 +1305,9 @@ type AuditPage struct {
 
 // QueryAudit : journal du réseau, du plus récent au plus ancien.
 func (h *AdminController) QueryAudit(c *gin.Context, in *AuditInput) (*AuditPage, error) {
-	f := &bisonetv2.AuditFilter{NodeId: in.NodeID, EventType: in.Type, Limit: in.Limit, PageToken: in.PageToken}
+	f := &bisonetv2.AuditFilter{NodeId: in.NodeID, EventType: in.Type, ActorId: strings.TrimSpace(in.ActorID),
+		ResourceType: strings.TrimSpace(in.ResourceType), ResourceId: strings.TrimSpace(in.ResourceID),
+		Limit: in.Limit, PageToken: in.PageToken}
 	if in.From != nil {
 		f.From = timestamppb.New(*in.From)
 	}

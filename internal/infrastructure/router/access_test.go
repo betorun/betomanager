@@ -78,8 +78,9 @@ func TestAccess_ComposedGuardStopsHandler(t *testing.T) {
 		access Access
 		want   int
 	}{
-		"permission refusée":   {g.PersonPerm(iam.BisonetNodesManage, security.OrganizationParam("id")), http.StatusForbidden},
-		"second facteur exigé": {g.PersonWithRecentMFA(), http.StatusUnauthorized},
+		"permission refusée":              {g.PersonPerm(iam.BisonetNodesManage, security.OrganizationParam("id")), http.StatusForbidden},
+		"second facteur exigé":            {g.PersonWithRecentMFA(), http.StatusUnauthorized},
+		"authentification récente exigée": {g.RecentAuthentication(Authenticated(), time.Minute), http.StatusUnauthorized},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ran := false
@@ -94,6 +95,56 @@ func TestAccess_ComposedGuardStopsHandler(t *testing.T) {
 			engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/"+org, nil))
 			assert.Equal(t, tc.want, rec.Code)
 			assert.False(t, ran, "le handler ne doit pas s'exécuter après un refus")
+		})
+	}
+}
+
+// grantOnly : accorde à un principal une seule permission.
+type grantOnly struct {
+	principal iam.Principal
+	perm      iam.Permission
+}
+
+func (a grantOnly) Check(_ context.Context, p iam.Principal, perm iam.Permission, _ iam.ResourceName) (iam.Decision, error) {
+	return iam.Decision{Allowed: p == a.principal && perm == a.perm}, nil
+}
+
+// PersonOrServiceAccount (ADR 0028) : le compte de service passe avec sa
+// permission seulement, la personne avec la sienne seulement ; après un
+// refus, le handler ne tourne pas.
+func TestAccess_PersonOrServiceAccount(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	org := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+	const (
+		person = iam.Principal("user:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+		sa     = iam.Principal("serviceAccount:cccccccc-cccc-cccc-cccc-cccccccccccc")
+	)
+	for name, tc := range map[string]struct {
+		caller iam.Principal
+		grant  grantOnly
+		want   int
+	}{
+		"compte de service avec k8s.operate":  {sa, grantOnly{sa, iam.BisonetK8sOperate}, http.StatusOK},
+		"compte de service avec keys.manage":  {sa, grantOnly{sa, iam.BisonetKeysManage}, http.StatusForbidden},
+		"compte de service sans rien":         {sa, grantOnly{}, http.StatusForbidden},
+		"personne avec keys.manage":           {person, grantOnly{person, iam.BisonetKeysManage}, http.StatusOK},
+		"personne avec k8s.operate seulement": {person, grantOnly{person, iam.BisonetK8sOperate}, http.StatusForbidden},
+		"personne sans rien":                  {person, grantOnly{}, http.StatusForbidden},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mw := security.NewMiddlewareManager(&configs.GlobalConfig{}, nil, zap.NewNop().Sugar(), nil, nil, nil, nil, nil, nil)
+			mw.SetAuthorizer(tc.grant)
+			access := guards{mw: mw}.PersonOrServiceAccount(iam.BisonetKeysManage, iam.BisonetK8sOperate, security.OrganizationParam("id"))
+			ran := false
+			engine := gin.New()
+			engine.POST("/:id", func(c *gin.Context) {
+				c.Set("authMethod", "api_key")
+				c.Set("iamPrincipal", string(tc.caller))
+			}, access.guard, func(c *gin.Context) { ran = true; c.Status(http.StatusOK) })
+			rec := httptest.NewRecorder()
+			engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/"+org, nil))
+			assert.Equal(t, tc.want, rec.Code)
+			assert.Equal(t, tc.want == http.StatusOK, ran, "le handler ne tourne qu'après un accord")
 		})
 	}
 }

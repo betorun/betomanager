@@ -62,6 +62,9 @@ navigateur vers le control.
 | `POST acl/rollback` (`expected_version` : 409 si changée) | `bisonet.policy.update` | éditeur |
 | `PUT acl` (version lue : 409 si changée), `PUT dns`, `PUT offline-alerts`, `PUT file-sharing` | `bisonet.policy.update` | éditeur |
 | `GET audit` | `bisonet.audit.read` | éditeur |
+| `GET ssh-checks/{check}`, `POST …/approve`, `POST …/deny` | `bisonet.nodes.list` (la personne elle-même) | lecteur |
+| `GET services` | `bisonet.nodes.list` | lecteur |
+| `POST services`, `PUT`/`DELETE services/{service}`, `PUT`/`DELETE services/{service}/hosts/{node}` | `bisonet.policy.update` | éditeur |
 | `GET alert-webhooks` | `bisonet.policy.get` | lecteur |
 | `POST alert-webhooks`, `POST …/telegram/chats`, `PUT …/{webhookID}/events`, `POST …/{webhookID}/test`, `DELETE …/{webhookID}` (module alerts, voir alerts.md) | `bisonet.policy.update` | éditeur |
 
@@ -120,6 +123,77 @@ navigateur vers le control.
   `approved_by` simplifié comme `route_approved_by`. Absent quand l'appareil
   n'annonce rien et n'est pas approuvé. Plafond de 16 relais par
   organisation : 422 avec le message de Bisonet.
+- Connexions SSH à confirmer (ADR 0017 de Bisonet, mode `check`) : le
+  terminal SSH montre un lien vers la console (`ssh/check/<id>`) ; seule la
+  personne propriétaire de l'appareil client voit la demande (404 pour toute
+  autre, décidé par Bisonet). `approve` exige une authentification de moins
+  de 10 minutes, connexion ou confirmation d'identité (garde
+  `RecentAuthentication`, sinon 401 `STEP_UP_REQUIRED` : la console demande
+  la confirmation et rejoue) ; l'instant (`auth_time` de la session) part au
+  control, qui exige la même fraîcheur. `deny` n'exige rien. Demande déjà
+  répondue ou expirée (10 minutes) : 422 avec le message de Bisonet.
+- Services virtuels (ADR 0019 de Bisonet) : un nom, 1 à 16 ports
+  (`tcp:443`, `udp:53`), une adresse IPv4 et IPv6 propre et un nom
+  `<nom>.svc.<domaine>` (vide sans MagicDNS), servis par plusieurs machines.
+  Une machine le propose dans la config de son agent (`services: [web]`) ;
+  un administrateur l'approuve (`PUT …/hosts/{node}`) ou les règles
+  (`autoApprovers.services`). `serving` = annoncé, approuvé, en ligne et sain ;
+  `approved_by` simplifié comme pour les routes. Santé (lot 2) : chaque machine teste
+  toutes les 10 s une connexion à chaque port TCP (`healthy`,
+  `health_detail`, `health_checked_at`) ; un service seulement UDP n'est
+  jamais vérifié. Nom pris : 409 ; plafond de
+  64 services par organisation : 422, avec le message de Bisonet. Lecture par
+  le Copilot (`list_bisonet_services`) ; les changements se font dans la
+  console Bisonet.
+- Exposition publique (ADR 0021 de Bisonet) : un appareil sert un port web
+  sur internet (`bisonet expose 8080`), à `https://<machine>-<org>.<domaine
+  public>` ; TLS terminé sur l'appareil. Les appareils portent `public_name`
+  et `public_status` (lus aussi par l'opérateur Kubernetes).
+  `GET public-exposures` (membres, Copilot `list_bisonet_public_exposures`) :
+  état, trafic par jour sur 30 jours et `max_public_nodes` de l'offre (0 :
+  aucune). `PUT public-exposures/{node}` (`blocked`, `reason`) : un
+  administrateur ferme l'adresse, que l'appareil ne peut plus rouvrir, ou la
+  réautorise. Les comptes de service n'y ont pas accès. La suspension et la
+  recherche par l'exploitation relèvent du back-office (ci-dessous).
+- Back-office (`/admin`, équipe ; ADR 0021 de Bisonet) :
+  `GET /admin/bisonet/public-exposures?q=` (`bisonet.publicExposures.list`)
+  cherche une adresse publique dans toutes les organisations (nom complet,
+  adresse `https://…` ou début du nom, 3 caractères au moins ; 100 résultats
+  au plus), avec le nom de l'organisation ;
+  `PUT /admin/organizations/{id}/bisonet/public-exposures/{node}/suspension`
+  (`bisonet.publicExposures.suspend` ; `suspended`, `reason` obligatoire pour
+  suspendre, montré à l'organisation) suspend une adresse pour abus ou la
+  rétablit : les relais coupent aussitôt les connexions ouvertes,
+  l'organisation ne peut pas la lever ;
+  `GET`/`PUT /admin/organizations/{id}/bisonet/plan`
+  (`bisonet.tenantPlans.get`, `bisonet.tenantPlans.update`) lit l'offre
+  Bisonet d'une organisation ou la change (`free`, `standard`, `premium`,
+  avec les valeurs de `bisonet.plans` ; `hide_public_warning` est gardé tel
+  quel). Ces appels partent avec le certificat du back-office
+  (`bisonet.platform_cert_file`), sans personne agissante (le control les
+  refuse avec `x-bisonet-acting-user`) ; la personne de l'équipe est jointe
+  par `x-bisonet-staff: staff:<uuid>`, pour le journal de Bisonet. Les routes
+  d'une organisation sont inscrites à son journal (accès de l'équipe, motif
+  `X-Betorun-Justification`). Rôles : astreinte et exploitation (recherche,
+  suspension), support N2 (lecture), facturation (offre). Opérateur :
+  `search_bisonet_public_exposures` et `get_organization_bisonet_plan` en
+  lecture, cartes sensibles pour suspendre et changer l'offre.
+- Opérateur Kubernetes (ADR 0028) : un compte de service avec
+  `roles/bisonet.k8sOperator` (`bisonet.k8s.operate` + `bisonet.nodes.list`,
+  sur l'organisation) peut créer et révoquer des clés, créer, modifier et
+  supprimer des services, approuver une machine d'un service, lister et
+  retirer des appareils (garde `PersonOrServiceAccount`). Limites de l'API :
+  clé étiquetée, `ttl_seconds` de 1 à 3600 ; description
+  `bisonet-operator: <cluster>/<espace>/<service>`. Le control le borne à ce
+  qu'il a créé. Tout le reste (règles, DNS, journal, étiquettes, retrait
+  d'une machine d'un service…) reste aux personnes : 403.
+  Sortie (lot 2) : rien de neuf côté API. Proxy de l'API Kubernetes (lot 3,
+  description `bisonet-operator: <cluster>/kubernetes-api`, service
+  `k8s-<cluster>`) : les services portent `tls_ca_pem` (autorités PEM du
+  certificat servi, 1 à 4, 16 Kio au plus ; vide à la modification :
+  inchangées), en entrée de la création et de la modification et en
+  sortie ; la console Bisonet en fait le kubeconfig. La section
+  `kubernetes` des règles passe telle quelle (validée par Bisonet).
 - `advertise_connector`, `connector_apps` d'un appareil (ADR 0024 de
   Bisonet, connecteurs d'applications) : l'appareil se déclare connecteur,
   et les applications qu'il sert d'après les règles en vigueur (triées,
@@ -285,7 +359,10 @@ généré dans `internal/infrastructure/bisonet/bisonetv2` :
 | `bisonet.cert_file`, `bisonet.key_file` | `KUBEMANAGER_BISONET_CERT_FILE`, `…_KEY_FILE` | certificat client de Bisocloud |
 | `bisonet.event_types` | `KUBEMANAGER_BISONET_EVENT_TYPES` | filtre, séparé par des virgules ; vide : tous |
 | `bisonet.insecure` | `KUBEMANAGER_BISONET_INSECURE` | en clair, développement seulement ; refusé en production |
-| `bisonet.plans.<offre>.relay_bytes_per_second`, `…relay_burst_bytes`, `…relay_tenant_bytes_per_second` | — (fichier de configuration) | débit relayé de chaque offre (`free`, `standard`, `premium`), en octets ; absente ou 0 : débit par défaut du relais |
+| `bisonet.renew_dir` | `KUBEMANAGER_BISONET_RENEW_DIR` | dossier inscriptible des certificats renouvelés (`<service>.crt`, `<service>.key`) ; vide : pas de renouvellement automatique |
+| `bisonet.platform_cert_file`, `bisonet.platform_key_file` | `KUBEMANAGER_BISONET_PLATFORM_CERT_FILE`, `…_KEY_FILE` | certificat de service du back-office (« bisocloud-ops », `pki.platform_services` du control) ; vides : celui de la console |
+| `bisonet.plans.<offre>.relay_bytes_per_second`, `…relay_burst_bytes`, `…relay_tenant_bytes_per_second` | `KUBEMANAGER_BISONET_PLANS` (JSON, toutes les offres) | débit relayé de chaque offre (`free`, `standard`, `premium`), en octets ; absente ou 0 : débit par défaut du relais |
+| `bisonet.plans.<offre>.max_public_nodes` | idem | appareils qui peuvent avoir une adresse publique ; toujours 0 pour `free` |
 
 ### Certificat de service
 
@@ -300,9 +377,22 @@ Bisonet), émis par l'AC émettrice du control :
 - `cert_file` = `bisocloud.crt`, `key_file` = `bisocloud.key` ; `ca_file`
   = l'AC qui a signé le certificat **serveur** du control (`tls.cert_file`
   de Bisonet), pas la racine des nœuds.
-- 90 jours au plus : le renouveler avant (même commande), puis redémarrer
-  l'API et le worker. Un certificat compromis se coupe par
-  `pki.revoked_service_serials` côté control.
+- 90 jours au plus. Avec `bisonet.renew_dir`, l'API le renouvelle seule
+  (`CryptoService.RenewServiceCertificate`, ADR 0014 de Bisonet) : aux deux
+  tiers de sa validité, sur une clé ECDSA P-256 neuve dont seule la CSR
+  part ; la chaîne rendue est écrite (clé puis chaîne, fichier temporaire
+  puis rename, 0600) dans `renew_dir/<service>.{key,crt}`, puis le client
+  bascule sans redémarrer (`GetClientCertificate` : vaut pour les
+  connexions suivantes ; l'ancien reste accepté 24 h). Un verrou PostgreSQL
+  par identité : un seul processus renouvelle ; les autres relisent le
+  dossier toutes les 10 minutes et gardent le certificat valide qui finit
+  le plus tard (au démarrage aussi). `ALREADY_EXISTS` (déjà renouvelé par
+  quelqu'un d'autre) : alerte « possible key theft », jamais redemandé ;
+  écriture impossible : alerte, le nouveau sert jusqu'à l'arrêt.
+  Sans `renew_dir` : renouveler à la main (même commande), puis redémarrer.
+  Le back-office (`bisocloud-ops`) suit le même mécanisme, sous son nom. Un
+  certificat compromis se coupe par `pki.revoked_service_serials` côté
+  control.
 - Le nom (`-name`) doit figurer dans `pki.services` du control
   (`bisocloud` par défaut) et le domaine de confiance être le sien.
 - `insecure` ne sert qu'aux tests contre un faux control : le vrai exige
@@ -314,7 +404,10 @@ Le client (`internal/infrastructure/bisonet`) joint à chaque appel :
 
 - `x-bisonet-acting-user: user:<uuid>` (identifiant interne) et
   `x-bisonet-acting-role: admin | member` quand le contexte vient de
-  `bisonet.WithActingUser(ctx, user, role)`. **Obligatoire pour
+  `bisonet.WithActingUser(ctx, user, role)` ; pour le compte de service de
+  l'opérateur Kubernetes, `x-bisonet-acting-user: sa:<uuid>` et
+  `x-bisonet-acting-role: operator` (`bisonet.WithActingServiceAccount`,
+  ADR 0028). **Obligatoire pour
   `AdminService` et `PolicyEngineService`** (Bisonet refuse sinon) et
   réservé à eux : les appels de la plateforme (`CloudSyncService`, worker)
   n'en portent pas. Bisocloud vérifie la permission de la personne sur
@@ -354,15 +447,18 @@ de préférences `bisonet`, liens vers l'application `mesh` de
 `frontend_apps` (sans elle, rien n'est branché). Les autres types restent
 `ignored`. Aucune route du reste du
 contrat n'est relayée : quarantaine, posture, partages entre
-organisations, plan du tenant (V2 ou réservés à la plateforme). Les comptes de
+organisations (V2 ou réservés à la plateforme). Les comptes de
 service et clés d'organisation ne peuvent pas administrer le réseau (pas de
 personne à inscrire au journal de Bisonet).
 
 Offre du réseau (ADR 0013 de Bisonet) : `service.Plans.Apply` pose l'offre
 d'une organisation (`GetTenantPlan`, puis `UpdateTenantPlan` qui remplace
-l'offre entière ; seuls l'offre et son débit relayé changent). Trois offres,
-`free`, `standard` et `premium` (décision du 2026-12-12) ; leurs valeurs
-seront fixées à la fin, quand toutes les fonctionnalités seront faites :
-aucune n'est en dur, elles viennent de `bisonet.plans`. Pas encore appelé :
-Bisocloud n'a pas encore d'offre Bisonet à souscrire ; à brancher à
-l'activation du réseau d'une organisation et à chaque changement d'offre.
+l'offre entière ; seuls l'offre, son débit relayé et son nombre d'adresses
+publiques changent). Trois offres, `free`, `standard` et `premium` (décision
+du 2026-12-12) ; leurs valeurs seront fixées à la fin, quand toutes les
+fonctionnalités seront faites : aucune n'est en dur, elles viennent de
+`bisonet.plans`. L'offre gratuite n'a jamais d'adresse publique, quelle que
+soit la configuration. Appelé par le back-office
+(`PUT /admin/organizations/{id}/bisonet/plan`) ; Bisocloud n'a pas encore
+d'offre Bisonet à souscrire : à brancher aussi à l'activation du réseau
+d'une organisation et à chaque changement d'offre payé.

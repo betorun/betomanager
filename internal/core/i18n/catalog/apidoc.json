@@ -3720,8 +3720,8 @@
   "en": "Next page token"
  },
  {
-  "fr": "Journal du réseau Bisonet : inscriptions, approbations, règles, connexions refusées",
-  "en": "Bisonet network log: enrollments, approvals, rules, denied connections"
+  "fr": "Journal du réseau Bisonet : qui a fait quoi, sur quel appareil (inscriptions, approbations, règles, connexions refusées)",
+  "en": "Bisonet network log: who did what, on which device (enrollments, approvals, rules, denied connections)"
  },
  {
   "fr": "Lever l'échéance (serveurs)",
@@ -3996,6 +3996,218 @@
   "en": "pending: advertised, to approve; active: advertised and approved; idle: approved, no longer advertised"
  },
  {
+  "fr": "Connexion SSH à confirmer : appareil client, serveur, compte et durée de l'accord",
+  "en": "SSH connection to confirm: client device, server, account and approval duration"
+ },
+ {
+  "fr": "Accepter sa propre connexion SSH (authentification de moins de 10 minutes)",
+  "en": "Approve one's own SSH connection (sign-in less than 10 minutes old)"
+ },
+ {
+  "fr": "Refuser une connexion SSH faite à son nom",
+  "en": "Deny an SSH connection made in one's name"
+ },
+ {
+  "fr": "permission IAM `%s` ; la personne elle-même, jamais un agent en son nom ; authentification de moins de 10 minutes (connexion ou confirmation d'identité)",
+  "en": "IAM permission `%s`; the person themselves, never an agent on their behalf; sign-in less than 10 minutes old (sign-in or identity confirmation)"
+ },
+ {
+  "fr": "Identifiant de la demande (lien montré dans le terminal SSH)",
+  "en": "Request ID (link shown in the SSH terminal)"
+ },
+ {
+  "fr": "Appareil depuis lequel la personne se connecte",
+  "en": "Device the person connects from"
+ },
+ {
+  "fr": "Appareil sur lequel elle se connecte",
+  "en": "Device the person connects to"
+ },
+ {
+  "fr": "Compte Unix demandé sur le serveur",
+  "en": "Unix account requested on the server"
+ },
+ {
+  "fr": "Règle SSH qui demande la confirmation",
+  "en": "SSH rule that requires the confirmation"
+ },
+ {
+  "fr": "Durée de l'accord en secondes ; 0 : confirmation à chaque connexion",
+  "en": "Approval duration in seconds; 0: confirmation on every connection"
+ },
+ {
+  "fr": "Fin de l'attente de la réponse (10 minutes)",
+  "en": "End of the wait for an answer (10 minutes)"
+ },
+ {
+  "fr": "Fin de validité de l'accord, une fois acceptée",
+  "en": "End of the approval's validity, once approved"
+ },
+ {
+  "fr": "La machine annonce le service",
+  "en": "The machine advertises the service"
+ },
+ {
+  "fr": "Approuvée par un administrateur ou par les règles (autoApprovers)",
+  "en": "Approved by an administrator or by the rules (autoApprovers)"
+ },
+ {
+  "fr": "rules : approuvée par les règles (autoApprovers) ; user:<id> : par cette personne",
+  "en": "rules: approved by the rules (autoApprovers); user:<id>: by that person"
+ },
+ {
+  "fr": "<nom>.svc.<domaine du réseau> ; vide si les noms d'appareils (MagicDNS) sont coupés",
+  "en": "<name>.svc.<network domain>; empty if device names (MagicDNS) are off"
+ },
+ {
+  "fr": "Adresse IPv4 propre au service",
+  "en": "The service's own IPv4 address"
+ },
+ {
+  "fr": "Adresse IPv6 propre au service",
+  "en": "The service's own IPv6 address"
+ },
+ {
+  "fr": "Ports du service : « tcp:443 », « udp:53 »",
+  "en": "Service ports: “tcp:443”, “udp:53”"
+ },
+ {
+  "fr": "Une ligne, 200 caractères au plus",
+  "en": "One line, 200 characters at most"
+ },
+ {
+  "fr": "1 à 16 ports uniques : « tcp:443 », « udp:53 »",
+  "en": "1 to 16 unique ports: “tcp:443”, “udp:53”"
+ },
+ {
+  "fr": "Services virtuels Bisonet : nom, ports, adresse stable et qui les sert",
+  "en": "Bisonet virtual services: name, ports, stable address and who serves them"
+ },
+ {
+  "fr": "Services virtuels Bisonet : nom, ports, adresse stable et qui les sert (y compris ceux publiés par l'opérateur d'un cluster)",
+  "en": "Bisonet virtual services: name, ports, stable address and who serves them (including those published by a cluster's operator)"
+ },
+ {
+  "fr": "Créer un service virtuel (nom, description, ports)",
+  "en": "Create a virtual service (name, description, ports)"
+ },
+ {
+  "fr": "Supprimer un service virtuel (ses clients perdent l'accès)",
+  "en": "Delete a virtual service (its clients lose access)"
+ },
+ {
+  "fr": "Retirer une machine d'un service virtuel",
+  "en": "Remove a machine from a virtual service"
+ },
+ {
+  "fr": "Approuver une machine pour servir un service virtuel",
+  "en": "Approve a machine to serve a virtual service"
+ },
+ {
+  "fr": "Nom du service (a-z, 0-9, tiret ; 63 caractères au plus)",
+  "en": "Service name (a-z, 0-9, hyphen; 63 characters at most)"
+ },
+ {
+  "fr": "Changer la description et les ports d'un service virtuel",
+  "en": "Change the description and ports of a virtual service"
+ },
+ {
+  "fr": "Dernier rapport de santé ; absent avant le premier",
+  "en": "Last health report; absent before the first one"
+ },
+ {
+  "fr": "Dernière erreur signalée (une ligne) ; vide quand la machine est saine",
+  "en": "Last reported error (one line); empty when the machine is healthy"
+ },
+ {
+  "fr": "Vrai tant que la machine n'a signalé aucune panne de l'application",
+  "en": "True as long as the machine has reported no application failure"
+ },
+ {
+  "fr": "Annoncé, approuvé, en ligne et sain : la machine reçoit des clients",
+  "en": "Advertised, approved, online and healthy: the machine receives clients"
+ },
+ {
+  "fr": "permission IAM `%s` pour la personne elle-même, jamais un agent en son nom, ou `%s` pour un compte de service",
+  "en": "IAM permission `%s` for the person themselves, never an agent on their behalf, or `%s` for a service account"
+ },
+ {
+  "fr": "Adresse publique de l'appareil (nom complet), vide s'il n'en a pas",
+  "en": "Public address of the device (full name), empty if it has none"
+ },
+ {
+  "fr": "État de l'adresse publique, vide sans adresse",
+  "en": "Status of the public address, empty without an address"
+ },
+ {
+  "fr": "user:<id> de l'administrateur qui l'a fermée",
+  "en": "user:<id> of the administrator who closed it"
+ },
+ {
+  "fr": "Octets relayés sur 30 jours",
+  "en": "Bytes relayed over 30 days"
+ },
+ {
+  "fr": "Connexions publiques raccordées sur 30 jours",
+  "en": "Public connections forwarded over 30 days"
+ },
+ {
+  "fr": "Nom public complet",
+  "en": "Full public name"
+ },
+ {
+  "fr": "active : servie ; plan : offre pleine ou sans adresse ; forbidden : la section funnel des règles ne le permet pas ; expired : clé de l'appareil échue ; disabled : fermée par l'appareil ; blocked : fermée par un administrateur ; suspended : suspendue par l'exploitation",
+  "en": "active: served; plan: plan full or without addresses; forbidden: the funnel section of the rules does not allow it; expired: the device's key has expired; disabled: closed by the device; blocked: closed by an administrator; suspended: suspended by operations"
+ },
+ {
+  "fr": "Motif donné par l'exploitation",
+  "en": "Reason given by operations"
+ },
+ {
+  "fr": "Détail par jour UTC sur 30 jours",
+  "en": "Breakdown per UTC day over 30 days"
+ },
+ {
+  "fr": "Adresses publiques que l'offre sert ; 0 : aucune (offre gratuite)",
+  "en": "Public addresses the plan serves; 0: none (free plan)"
+ },
+ {
+  "fr": "AAAA-MM-JJ",
+  "en": "YYYY-MM-DD"
+ },
+ {
+  "fr": "true : fermer et empêcher l'appareil de la rouvrir ; false : réautoriser",
+  "en": "true: close it and prevent the device from reopening it; false: allow it again"
+ },
+ {
+  "fr": "Adresses publiques des appareils : état, trafic des 30 derniers jours et plafond de l'offre",
+  "en": "Public addresses of the devices: status, traffic over the last 30 days and the plan's limit"
+ },
+ {
+  "fr": "Fermer l'adresse publique d'un appareil (il ne peut plus la rouvrir) ou la réautoriser",
+  "en": "Close a device's public address (it can no longer reopen it) or allow it again"
+ },
+ {
+  "fr": "Autorités de certification (PEM) du certificat servi par le service, pour que les clients le vérifient ; vide s'il n'en publie pas",
+  "en": "Certificate authorities (PEM) of the certificate served by the service, so that clients can verify it; empty if it publishes none"
+ },
+ {
+  "fr": "Autorités de certification (PEM, 1 à 4 certificats, 16 Kio au plus) du certificat servi par le service ; vide à la modification : inchangées",
+  "en": "Certificate authorities (PEM, 1 to 4 certificates, 16 KiB at most) of the certificate served by the service; empty on update: unchanged"
+ },
+ {
+  "fr": "Auteur (égalité exacte, ou partie avant « via » pour une action déléguée)",
+  "en": "Author (exact match, or the part before \"via\" for a delegated action)"
+ },
+ {
+  "fr": "Type de la cible (avec resource_id)",
+  "en": "Target type (with resource_id)"
+ },
+ {
+  "fr": "Identifiant de la cible",
+  "en": "Target identifier"
+ },
+ {
   "fr": "Alertes « appareil hors ligne » du réseau Bisonet : étiquettes surveillées et délai",
   "en": "\"Device offline\" alerts of the Bisonet network: watched tags and delay"
  },
@@ -4012,12 +4224,12 @@
   "en": "Time without contact before the alert, in seconds (120 to 3600; 0: 300)"
  },
  {
-  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated ; absent : toutes sauf node_enrolled",
-  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated; absent: all but node_enrolled"
+  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending ; absent : toutes sauf node_enrolled",
+  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending; absent: all but node_enrolled"
  },
  {
-  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated ; vide : aucune (pause)",
-  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated; empty: none (paused)"
+  "fr": "Alertes envoyées : node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending ; vide : aucune (pause)",
+  "en": "Alerts sent: node_pending, node_enrolled, node_offline, routes_pending, key_expiry, acl_updated, relay_unreachable, route_failover, relay_pending; empty: none (paused)"
  },
  {
   "fr": "Webhooks d'alertes du réseau Bisonet (adresse masquée, alertes choisies, dernier envoi)",
@@ -4498,5 +4710,169 @@
  {
   "fr": "Activer (true) ou couper (false) l'envoi de fichiers entre appareils",
   "en": "Turn file sharing between devices on (true) or off (false)"
+ },
+ {
+  "fr": "Nom MagicDNS effectif, celui que les autres appareils résolvent (laptop-2.… quand le nom est déjà pris) ; vide si MagicDNS est coupé ou l'appareil retiré",
+  "en": "Effective MagicDNS name, the one other devices resolve (laptop-2.… when the name is already taken); empty when MagicDNS is off or the device removed"
+ },
+ {
+  "fr": "Vérification faite par les machines qui servent : « tcp » (connexion à chaque port TCP), « http:/chemin » ou « https:/chemin » (GET, sain sous 400)",
+  "en": "Check run by the serving machines: \"tcp\" (connection to each TCP port), \"http:/path\" or \"https:/path\" (GET, healthy below 400)"
+ },
+ {
+  "fr": "« tcp » (connexion, par défaut), « http:/chemin » ou « https:/chemin » (GET, sain sous 400) ; vide à la modification : inchangée ; « tcp » la ramène à la connexion",
+  "en": "\"tcp\" (connection, the default), \"http:/path\" or \"https:/path\" (GET, healthy below 400); empty on update: unchanged; \"tcp\" goes back to the connection check"
+ },
+ {
+  "fr": "Joignabilité du relais depuis Internet, vérifiée par Bisonet ; absent : pas encore vérifiée",
+  "en": "Relay reachability from the Internet, checked by Bisonet; absent: not checked yet"
+ },
+ {
+  "fr": "Date de la vérification",
+  "en": "Check date"
+ },
+ {
+  "fr": "Port HTTPS (TCP puis TLS) : ok, failed, skipped (adresse non publique), unchecked",
+  "en": "HTTPS port (TCP then TLS): ok, failed, skipped (non-public address), unchecked"
+ },
+ {
+  "fr": "Port STUN (UDP) : ok, failed, skipped (pas de port STUN), unchecked",
+  "en": "STUN port (UDP): ok, failed, skipped (no STUN port), unchecked"
+ },
+ {
+  "fr": "Raison en clair (anglais) quand une vérification n'est pas ok ; vide sinon",
+  "en": "Plain reason (English) when a check is not ok; empty otherwise"
+ },
+ {
+  "fr": "Date d'inscription",
+  "en": "Enrollment date"
+ },
+ {
+  "fr": "Qui a inscrit l'appareil : user:<id> (une personne) ou key:<id> (une clé d'inscription) ; vide si inconnu",
+  "en": "Who enrolled the device: user:<id> (a person) or key:<id> (an enrollment key); empty if unknown"
+ },
+ {
+  "fr": "Clé publique WireGuard de l'appareil (base64)",
+  "en": "Device WireGuard public key (base64)"
+ },
+ {
+  "fr": "SHA-256 de la clé publique du certificat en cours (hexadécimal), comme bisonet status ; vide sans certificat valide",
+  "en": "SHA-256 of the current certificate's public key (hex), as in bisonet status; empty without a valid certificate"
+ },
+ {
+  "fr": "Version exacte du système (6.8.0-155-generic, macOS 15.1…) ; vide si l'agent ne la donne pas",
+  "en": "Exact system version (6.8.0-155-generic, macOS 15.1…); empty if the agent doesn't report it"
+ },
+ {
+  "fr": "Dernière latence mesurée vers chaque relais, de la plus courte à la plus longue",
+  "en": "Latest latency measured to each relay, shortest first"
+ },
+ {
+  "fr": "Date de la mesure des latences (gardée au plus toutes les 5 minutes)",
+  "en": "Latency measurement date (kept at most every 5 minutes)"
+ },
+ {
+  "fr": "Ce que l'agent mesure de son réseau ; absent pour un agent ancien",
+  "en": "What the agent measures of its network; absent for an older agent"
+ },
+ {
+  "fr": "Région du relais Bisorun, ou nom de l'appareil pour un relais d'appareil ; vide si le relais a disparu",
+  "en": "Bisorun relay region, or device name for a device relay; empty if the relay is gone"
+ },
+ {
+  "fr": "L'UDP sort (réponse STUN)",
+  "en": "UDP goes out (STUN answer)"
+ },
+ {
+  "fr": "L'appareil a une IPv6 publique",
+  "en": "The device has a public IPv6"
+ },
+ {
+  "fr": "L'adresse publique vue change selon le relais (NAT symétrique) : les connexions directes sont plus difficiles",
+  "en": "The public address seen changes per relay (symmetric NAT): direct connections are harder"
+ },
+ {
+  "fr": "Certificat HTTPS remonté par l'appareil ; absent : jamais signalé",
+  "en": "HTTPS certificate reported by the device; missing: never reported"
+ },
+ {
+  "fr": "Dernier essai d'obtention ou de renouvellement ; absent : certificat repris du cache",
+  "en": "Last attempt to obtain or renew it; missing: certificate taken from the cache"
+ },
+ {
+  "fr": "Raison du dernier échec, en anglais, 300 caractères au plus",
+  "en": "Reason for the last failure, in English, at most 300 characters"
+ },
+ {
+  "fr": "Fin de validité du certificat servi",
+  "en": "Expiry of the certificate being served"
+ },
+ {
+  "fr": "pending : première demande en cours ; ok : valide (error non vide : renouvellement en échec, l'ancien sert encore) ; failed : aucun certificat valide, le site ne répond pas en HTTPS ; unknown : état inconnu",
+  "en": "pending: first request in progress; ok: valid (non-empty error: renewal failed, the old one is still served); failed: no valid certificate, the site does not answer over HTTPS; unknown: unknown state"
+ },
+ {
+  "fr": "Jours de conservation du journal ; 0 : valeur par défaut de Bisonet",
+  "en": "Days the log is kept; 0: Bisonet's default"
+ },
+ {
+  "fr": "Appareils au plus ; 0 : valeur par défaut de Bisonet",
+  "en": "Maximum number of devices; 0: Bisonet's default"
+ },
+ {
+  "fr": "Appareils qui peuvent avoir une adresse publique ; 0 : aucun",
+  "en": "Devices that can have a public address; 0: none"
+ },
+ {
+  "fr": "Relais d'appareil au plus ; 0 : valeur par défaut de Bisonet",
+  "en": "Maximum number of device relays; 0: Bisonet's default"
+ },
+ {
+  "fr": "Offre Bisonet de l'organisation",
+  "en": "The organization's Bisonet plan"
+ },
+ {
+  "fr": "Chaque nouvel appareil attend l'approbation d'un administrateur",
+  "en": "Each new device waits for an administrator's approval"
+ },
+ {
+  "fr": "Offre Bisonet de l'organisation : appareils, relais et adresses publiques compris, conservation du journal, approbation des appareils",
+  "en": "The organization's Bisonet plan: devices, relays and public addresses included, log retention, device approval"
+ },
+ {
+  "fr": "Durée de la clé d'un appareil, de 1 à 180 jours ; 0 : valeur par défaut de Bisonet (180 jours). S'applique aux prochaines inscriptions et reconnexions ; les appareils étiquetés restent sans échéance",
+  "en": "Device key lifetime, from 1 to 180 days; 0: Bisonet's default (180 days). Applies to the next enrollments and reconnections; tagged devices never expire"
+ },
+ {
+  "fr": "Durée de la clé d'un appareil, de 1 à 180 jours ; 0 : valeur par défaut de Bisonet",
+  "en": "Device key lifetime, from 1 to 180 days; 0: Bisonet's default"
+ },
+ {
+  "fr": "Réglages du réseau Bisonet : approbation des nouveaux appareils, durée des clés des appareils",
+  "en": "Bisonet network settings: approval of new devices, device key lifetime"
+ },
+ {
+  "fr": "Changer les réglages du réseau Bisonet (remplacés en entier) : approbation des nouveaux appareils, durée des clés de 1 à 180 jours",
+  "en": "Change the Bisonet network settings (replaced as a whole): approval of new devices, key lifetime from 1 to 180 days"
+ },
+ {
+  "fr": "Chaque appareil change sa clé WireGuard tous les N jours, de 1 à 365 ; 0 : aucune rotation régulière",
+  "en": "Each device changes its WireGuard key every N days, from 1 to 365; 0: no regular rotation"
+ },
+ {
+  "fr": "Dernier changement de la clé WireGuard ; date d'inscription si elle n'a jamais changé",
+  "en": "Last change of the WireGuard key; enrollment date if it never changed"
+ },
+ {
+  "fr": "Changement de clé WireGuard demandé par un administrateur, pas encore fait par l'appareil ; vide sinon",
+  "en": "WireGuard key change requested by an administrator, not yet done by the device; empty otherwise"
+ },
+ {
+  "fr": "Demander à un appareil de changer sa clé WireGuard, sans coupure, à sa prochaine connexion au réseau",
+  "en": "Ask a device to change its WireGuard key, without a cut, at its next connection to the network"
+ },
+ {
+  "fr": "IPv6 coupée sur l'appareil (conteneur Docker par exemple) : ses pairs le joignent par son IPv4 seulement",
+  "en": "IPv6 turned off on the device (a Docker container for example): its peers reach it over IPv4 only"
  }
 ]

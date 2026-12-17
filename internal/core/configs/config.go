@@ -85,6 +85,19 @@ type BisonetConfig struct {
 	// CertFile, KeyFile : certificat client de Bisocloud.
 	CertFile string `mapstructure:"cert_file"`
 	KeyFile  string `mapstructure:"key_file"`
+	// PlatformCertFile, PlatformKeyFile : certificat de service propre au
+	// back-office (« bisocloud-ops », pki.platform_services du control),
+	// pour les gestes réservés à l'exploitation : suspension d'une adresse
+	// publique, recherche entre organisations, changement d'offre. Vides :
+	// le certificat de la console (développement, ou control sans
+	// platform_services).
+	PlatformCertFile string `mapstructure:"platform_cert_file"`
+	PlatformKeyFile  string `mapstructure:"platform_key_file"`
+	// RenewDir : dossier inscriptible où l'API garde ses certificats
+	// renouvelés (RenewServiceCertificate, ADR 0014 de Bisonet), un couple
+	// <service>.crt / <service>.key par identité ; partagé par les processus
+	// qui ont la même identité. Vide : pas de renouvellement automatique.
+	RenewDir string `mapstructure:"renew_dir"`
 	// EventTypes : types d'événements lus, séparés par des virgules (vide : tous).
 	EventTypes string `mapstructure:"event_types"`
 	// Insecure : connexion en clair, développement seulement (refusé en production).
@@ -92,6 +105,8 @@ type BisonetConfig struct {
 	// Plans : débit relayé de chaque offre Bisonet (free, standard, premium ;
 	// ADR 0013 de Bisonet). Valeurs fixées par l'exploitant, jamais en dur ;
 	// une offre absente ou à zéro garde le débit par défaut du relais.
+	// Par l'environnement : KUBEMANAGER_BISONET_PLANS, en JSON
+	// ({"standard":{"max_public_nodes":1,…},…}).
 	Plans map[string]BisonetPlan `mapstructure:"plans"`
 }
 
@@ -99,9 +114,13 @@ type BisonetConfig struct {
 // relais). Bisonet vérifie les bornes (0 ou au moins 64 Kio/s, plafond du
 // control ; plafond de l'organisation pas sous le débit par session).
 type BisonetPlan struct {
-	RelayBytesPerSecond       int64 `mapstructure:"relay_bytes_per_second"`
-	RelayBurstBytes           int64 `mapstructure:"relay_burst_bytes"`
-	RelayTenantBytesPerSecond int64 `mapstructure:"relay_tenant_bytes_per_second"`
+	RelayBytesPerSecond       int64 `mapstructure:"relay_bytes_per_second" json:"relay_bytes_per_second"`
+	RelayBurstBytes           int64 `mapstructure:"relay_burst_bytes" json:"relay_burst_bytes"`
+	RelayTenantBytesPerSecond int64 `mapstructure:"relay_tenant_bytes_per_second" json:"relay_tenant_bytes_per_second"`
+	// MaxPublicNodes : appareils qui peuvent avoir une adresse publique
+	// (ADR 0021 de Bisonet). Toujours 0 pour l'offre gratuite, quelle que
+	// soit la configuration (offres payantes seulement).
+	MaxPublicNodes int32 `mapstructure:"max_public_nodes" json:"max_public_nodes"`
 }
 
 // Enabled : un control Bisonet est configuré.
@@ -1061,6 +1080,15 @@ func envMaps(c *GlobalConfig) error {
 			return fmt.Errorf("config: %s_FRONTEND_APPS: invalid JSON: %w", EnvPrefix, err)
 		}
 		c.Frontend.Apps = apps
+	}
+	if raw := strings.TrimSpace(os.Getenv(EnvPrefix + "_BISONET_PLANS")); raw != "" {
+		plans := map[string]BisonetPlan{}
+		dec := json.NewDecoder(strings.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&plans); err != nil {
+			return fmt.Errorf("config: %s_BISONET_PLANS: invalid JSON: %w", EnvPrefix, err)
+		}
+		c.Bisonet.Plans = plans
 	}
 	return nil
 }

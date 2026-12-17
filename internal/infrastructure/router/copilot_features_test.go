@@ -156,6 +156,13 @@ func TestCopilotFeatureMap(t *testing.T) {
 	out = find("regles d acces bisonet")
 	assert.Contains(t, out, "get_bisonet_acl")
 
+	// Journal filtré par auteur ou par cible : lecture par outil, jamais de carte.
+	for _, q := range []string{"journal bisonet de ce qu'a fait une personne", "qui a fait quoi sur un appareil bisonet"} {
+		out = find(q)
+		first, _, _ := strings.Cut(out, "\n")
+		assert.Contains(t, first, "read tool: list_bisonet_audit", q)
+	}
+
 	// Alertes « appareil hors ligne » (ADR 0029 de Bisonet) : lecture par
 	// outil, réglage dans l'application Bisonet.
 	out = find("alerte quand mon serveur bisonet est hors ligne")
@@ -188,6 +195,25 @@ func TestCopilotFeatureMap(t *testing.T) {
 	assert.Contains(t, out, "get_bisonet_file_sharing")
 	assert.NotRegexp(t, `(?i)file-sharing[^\n]*action card`, out)
 
+	// Offre Bisonet (page Réglages) : lue par outil ; changer d'offre ne
+	// se fait ni par le Copilot ni par le client.
+	out = find("combien d appareils et d adresses publiques mon offre bisonet comprend elle")
+	assert.Contains(t, out, "get_bisonet_plan")
+	assert.NotRegexp(t, `(?i)bisonet/plan[^\n]*action card`, out)
+
+	// Réglages du réseau (approbation, durée des clés) : lus par outil,
+	// changés dans l'application Bisonet.
+	out = find("les nouveaux appareils bisonet doivent ils etre approuves et combien de jours durent les cles")
+	assert.Contains(t, out, "get_bisonet_settings")
+	assert.NotRegexp(t, `(?i)bisonet/settings[^\n]*action card`, out)
+	// Rotation de la clé WireGuard : date lue sur la fiche de l'appareil,
+	// la demande se fait dans l'application Bisonet.
+	out = find("quand la cle wireguard de cet appareil bisonet a t elle change")
+	assert.Contains(t, out, "get_bisonet_node")
+	assert.NotRegexp(t, `(?i)rotate-key[^\n]*action card`, out)
+	out = find("tous les combien de jours les appareils bisonet changent ils leur cle")
+	assert.Contains(t, out, "get_bisonet_settings")
+
 	out = find("historique des regles d acces bisonet")
 	assert.Contains(t, out, "list_bisonet_acl_versions")
 	assert.Contains(t, out, "get_bisonet_acl_version")
@@ -208,6 +234,40 @@ func TestCopilotFeatureMap(t *testing.T) {
 	for _, q := range []string{"approuver le relais d un appareil bisonet", "retirer le relais d un appareil bisonet"} {
 		out = find(q)
 		assert.NotRegexp(t, `(?i)relay[^\n]*action card`, out, q)
+	}
+
+	// Connexion SSH à confirmer (ADR 0017 de Bisonet) : la personne qui se
+	// connecte l'accepte elle-même, identité confirmée, jamais le Copilot.
+	for _, q := range []string{"accepter une connexion ssh bisonet", "refuser une connexion ssh bisonet"} {
+		out = find(q)
+		assert.NotRegexp(t, `(?i)ssh[^\n]*action card`, out, q)
+	}
+
+	// Services virtuels (ADR 0019 de Bisonet) : liste par outil ; création,
+	// ports et machines se règlent dans l'application Bisonet.
+	out = find("services virtuels bisonet")
+	assert.Contains(t, out, "list_bisonet_services")
+	// Santé de l'application (lot 2) : l'outil dit quelles machines sont en panne.
+	out = find("pourquoi mon service bisonet ne repond plus")
+	assert.Contains(t, out, "list_bisonet_services")
+	// Exposition publique (ADR 0021 de Bisonet) : le Copilot lit les
+	// adresses ; les fermer se fait dans la console Bisonet.
+	out = find("adresses publiques bisonet de mes appareils")
+	assert.Contains(t, out, "list_bisonet_public_exposures")
+	out = find("fermer l'adresse publique d'un appareil bisonet")
+	assert.NotRegexp(t, `\[Bisonet[^\n]*action card`, out)
+
+	// Opérateur Kubernetes (ADR 0028) : il agit par son compte de service,
+	// jamais par le Copilot (aucune carte Bisonet) ; le Copilot voit les
+	// services qu'il publie. « Kubernetes » reste hors de la doc publique.
+	for _, q := range []string{"installer l'operateur kubernetes bisonet", "exposer un service kubernetes dans bisonet"} {
+		out = find(q)
+		assert.Contains(t, out, "list_bisonet_services", q)
+		assert.NotRegexp(t, `\[Bisonet[^\n]*action card`, out, q)
+	}
+	for _, q := range []string{"creer un service virtuel bisonet", "approuver une machine pour un service bisonet"} {
+		out = find(q)
+		assert.NotRegexp(t, `\[Bisonet[^\n]*action card`, out, q)
 	}
 
 	// Connexion d'un appareil (bisonet up) : accord donné par la personne

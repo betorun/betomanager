@@ -438,3 +438,155 @@ func twoDigits(v int64) string {
 	}
 	return strconv.FormatInt(v, 10)
 }
+
+// Relais tenu par un appareil injoignable depuis Internet, puis de nouveau
+// joignable (NodeRelayUnreachable, NodeRelayReachable de Bisonet, ADR 0015
+// complément) : Bisonet publie une fois par panne, au second échec de suite.
+const (
+	KindBisonetRelayDown = "bisonet.relay_unreachable"
+	KindBisonetRelayUp   = "bisonet.relay_reachable"
+	// BisonetRelayEvery : garde seulement d'un doublon rapproché.
+	BisonetRelayEvery = time.Minute
+)
+
+var bisonetRelayDownCopies = pair(
+	alertCopy{"Le relais de « {{.Name}} » n'est plus joignable", "Un relais de votre réseau ne répond plus",
+		"Le relais tenu par l'appareil « {{.Name}} » ({{.Endpoint}}) du réseau Bisonet de l'organisation « {{.Project}} » n'est plus joignable depuis Internet : Bisonet l'a vérifié deux fois de suite.{{.Reason}} Vérifiez que la machine est allumée et que les ports du relais sont toujours ouverts sur sa box ou son pare-feu. Vous recevrez un autre e-mail quand il sera de nouveau joignable.",
+		"Voir les appareils"},
+	alertCopy{"The relay of \"{{.Name}}\" is no longer reachable", "A relay of your network stopped responding",
+		"The relay run by the device \"{{.Name}}\" ({{.Endpoint}}) of the Bisonet network of organization \"{{.Project}}\" can no longer be reached from the Internet: Bisonet checked it twice in a row.{{.Reason}} Check that the machine is on and that the relay ports are still open on its router or firewall. You will get another email when it can be reached again.",
+		"View devices"},
+)
+
+var bisonetRelayUpCopies = pair(
+	alertCopy{"Le relais de « {{.Name}} » est de nouveau joignable", "Un relais de votre réseau répond de nouveau",
+		"Le relais tenu par l'appareil « {{.Name}} » ({{.Endpoint}}) du réseau Bisonet de l'organisation « {{.Project}} » est de nouveau joignable depuis Internet.",
+		"Voir les appareils"},
+	alertCopy{"The relay of \"{{.Name}}\" can be reached again", "A relay of your network responds again",
+		"The relay run by the device \"{{.Name}}\" ({{.Endpoint}}) of the Bisonet network of organization \"{{.Project}}\" can be reached from the Internet again.",
+		"View devices"},
+)
+
+// BisonetRelayUnreachable : le relais d'un appareil ne répond plus depuis
+// Internet. reason : raison en anglais donnée par la vérification.
+func (n *Notifier) BisonetRelayUnreachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint, reason string) {
+	if n == nil {
+		return
+	}
+	n.run(ctx, func(ctx context.Context) {
+		n.deliverBisonet(ctx, org, node, KindBisonetRelayDown, BisonetRelayEvery, bisonetRelayDownCopies, hostname, pageBisonetDevices,
+			func(lang i18n.Locale) map[string]string {
+				return map[string]string{"Endpoint": plainValue(endpoint), "Reason": relayReason(lang, reason)}
+			})
+	})
+}
+
+// BisonetRelayReachable : le relais répond de nouveau.
+func (n *Notifier) BisonetRelayReachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint string) {
+	if n == nil {
+		return
+	}
+	n.run(ctx, func(ctx context.Context) {
+		n.deliverBisonet(ctx, org, node, KindBisonetRelayUp, BisonetRelayEvery, bisonetRelayUpCopies, hostname, pageBisonetDevices,
+			func(lang i18n.Locale) map[string]string { return map[string]string{"Endpoint": plainValue(endpoint)} })
+	})
+}
+
+// relayReason : « Raison donnée : … » (texte de l'agent, en anglais), ou
+// rien ; 200 caractères au plus.
+func relayReason(lang i18n.Locale, reason string) string {
+	if strings.TrimSpace(reason) == "" {
+		return ""
+	}
+	reason = plainValue(strings.TrimSpace(reason))
+	if r := []rune(reason); len(r) > 200 {
+		reason = string(r[:200]) + "…"
+	}
+	if lang == i18n.EN {
+		return " Reason given: " + reason + "."
+	}
+	return " Raison donnée : " + reason + "."
+}
+
+// Bascule d'une route de sous-réseau vers un autre routeur (RouteFailover
+// de Bisonet, ADR 0009 complément) et relais proposé par un appareil, à
+// approuver (NodeRelayAdvertised, ADR 0015).
+const (
+	KindBisonetFailover     = "bisonet.route_failover"
+	KindBisonetRelayPending = "bisonet.relay_pending"
+	// BisonetFailoverEvery : par route ; un routeur qui va et vient, un
+	// e-mail toutes les 10 minutes au plus.
+	BisonetFailoverEvery = 10 * time.Minute
+	// BisonetRelayPendingEvery : par appareil, comme les routes à approuver.
+	BisonetRelayPendingEvery = time.Hour
+)
+
+var bisonetFailoverCopies = pair(
+	alertCopy{"La route {{.Prefix}} passe maintenant par « {{.Name}} »", "Une route a changé de routeur",
+		"Dans le réseau Bisonet de l'organisation « {{.Project}} », le réseau {{.Prefix}} est maintenant joint par l'appareil « {{.Name}} »{{.From}}. Les appareils qui l'utilisent ont suivi d'eux-mêmes. Vérifiez l'ancien routeur s'il ne devait pas s'arrêter.",
+		"Voir les appareils"},
+	alertCopy{"Route {{.Prefix}} now goes through \"{{.Name}}\"", "A route changed router",
+		"In the Bisonet network of organization \"{{.Project}}\", the network {{.Prefix}} is now reached through the device \"{{.Name}}\"{{.From}}. The devices using it followed on their own. Check the previous router if it was not supposed to stop.",
+		"View devices"},
+)
+
+var bisonetRelayPendingCopies = pair(
+	alertCopy{"« {{.Name}} » propose de servir de relais", "Un relais attend votre approbation",
+		"L'appareil « {{.Name}} » du réseau Bisonet de l'organisation « {{.Project}} » propose de servir de relais à vos autres appareils, à l'adresse {{.Endpoint}}. Aucun trafic ne passe par lui tant qu'un propriétaire ou un éditeur ne l'a pas approuvé (menu de l'appareil, « Relais »). Si vous ne l'attendiez pas, ne l'approuvez pas.",
+		"Voir les appareils"},
+	alertCopy{"\"{{.Name}}\" offers to act as a relay", "A relay is waiting for your approval",
+		"The device \"{{.Name}}\" of the Bisonet network of organization \"{{.Project}}\" offers to act as a relay for your other devices, at {{.Endpoint}}. No traffic goes through it until an owner or editor approves it (device menu, \"Relay\"). If you did not expect this, do not approve it.",
+		"View devices"},
+)
+
+// BisonetRouteFailover : la route prefix passe de from à to ; fromOnline :
+// l'ancien routeur répondait encore. Un e-mail par route (sujet tiré de
+// l'organisation et du préfixe).
+func (n *Notifier) BisonetRouteFailover(ctx context.Context, org, node uuid.UUID, prefix, from, to string, fromOnline bool) {
+	if n == nil {
+		return
+	}
+	p, err := netip.ParsePrefix(strings.TrimSpace(prefix))
+	if err != nil {
+		return
+	}
+	prefix = p.Masked().String()
+	subject := uuid.NewSHA1(org, []byte("route:"+prefix))
+	n.run(ctx, func(ctx context.Context) {
+		n.deliverBisonet(ctx, org, subject, KindBisonetFailover, BisonetFailoverEvery, bisonetFailoverCopies, to, pageBisonetDevices,
+			func(lang i18n.Locale) map[string]string {
+				return map[string]string{"Prefix": prefix, "From": failoverFrom(lang, from, fromOnline)}
+			})
+	})
+}
+
+// failoverFrom : « , à la place de « a », qui ne répondait plus » (ou
+// « qui répondait encore »), dans la langue du destinataire ; rien sans nom.
+func failoverFrom(lang i18n.Locale, from string, online bool) string {
+	if strings.TrimSpace(from) == "" {
+		return ""
+	}
+	from = plainValue(from)
+	if lang == i18n.EN {
+		if online {
+			return ", instead of \"" + from + "\" (which was still answering)"
+		}
+		return ", instead of \"" + from + "\", which stopped answering"
+	}
+	if online {
+		return ", à la place de « " + from + " » (qui répondait encore)"
+	}
+	return ", à la place de « " + from + " », qui ne répondait plus"
+}
+
+// BisonetRelayPending : un appareil propose de servir de relais, en attente
+// d'approbation.
+func (n *Notifier) BisonetRelayPending(ctx context.Context, org, node uuid.UUID, hostname, endpoint string) {
+	if n == nil {
+		return
+	}
+	n.run(ctx, func(ctx context.Context) {
+		n.deliverBisonet(ctx, org, node, KindBisonetRelayPending, BisonetRelayPendingEvery, bisonetRelayPendingCopies, hostname, pageBisonetDevices,
+			func(lang i18n.Locale) map[string]string { return map[string]string{"Endpoint": plainValue(endpoint)} })
+	})
+}

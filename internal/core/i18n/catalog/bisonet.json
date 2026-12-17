@@ -52,6 +52,30 @@
   "en": "this code is unknown or has expired: run bisonet up again on the device"
  },
  {
+  "fr": "Un service créé par l'opérateur Kubernetes est décrit « bisonet-operator: <cluster>/<espace>/<service> »",
+  "en": "a service created by the Kubernetes operator is described as \"bisonet-operator: <cluster>/<namespace>/<service>\""
+ },
+ {
+  "fr": "Une clé de l'opérateur vit une heure au plus (ttl_seconds de 1 à 3600)",
+  "en": "an operator key lasts one hour at most (ttl_seconds from 1 to 3600)"
+ },
+ {
+  "fr": "Une clé de l'opérateur porte des étiquettes",
+  "en": "an operator key must carry tags"
+ },
+ {
+  "fr": "Seule une personne de l'équipe peut faire ce geste",
+  "en": "only a person of the team can do this"
+ },
+ {
+  "fr": "Un motif est obligatoire pour suspendre une adresse publique",
+  "en": "a reason is required to suspend a public address"
+ },
+ {
+  "fr": "Les offres Bisonet ne sont pas configurées",
+  "en": "Bisonet plans are not configured"
+ },
+ {
   "fr": "Le journal doit être configuration ou network",
   "en": "log kind must be configuration or network"
  },

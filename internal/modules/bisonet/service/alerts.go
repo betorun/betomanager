@@ -23,6 +23,10 @@ type Alerts interface {
 	BisonetKeyExpired(ctx context.Context, org, node uuid.UUID, hostname string, expires time.Time)
 	BisonetNodeOffline(ctx context.Context, org, node uuid.UUID, name string, since time.Time)
 	BisonetNodeOnline(ctx context.Context, org, node uuid.UUID, name string, offline time.Duration)
+	BisonetRelayUnreachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint, reason string)
+	BisonetRelayReachable(ctx context.Context, org, node uuid.UUID, hostname, endpoint string)
+	BisonetRouteFailover(ctx context.Context, org, node uuid.UUID, prefix, from, to string, fromOnline bool)
+	BisonetRelayPending(ctx context.Context, org, node uuid.UUID, hostname, endpoint string)
 }
 
 // Types d'événements publiés par Bisonet (eventbus de Bisonet).
@@ -42,7 +46,44 @@ const (
 	// une fois chacun par passage (ADR 0029 de Bisonet).
 	EventNodeOffline = "NodeOffline"
 	EventNodeOnline  = "NodeOnline"
+	// EventNodeRelayUnreachable / EventNodeRelayReachable : le relais tenu
+	// par un appareil n'est plus joignable depuis Internet (deux échecs de
+	// suite de la vérification du control), puis l'est de nouveau ; une fois
+	// par panne (ADR 0015 de Bisonet, complément).
+	EventNodeRelayUnreachable = "NodeRelayUnreachable"
+	EventNodeRelayReachable   = "NodeRelayReachable"
+	// EventRouteFailover : une route de sous-réseau a changé de routeur
+	// (ADR 0009 de Bisonet, complément) ; NodeID : le nouveau routeur.
+	EventRouteFailover = "RouteFailover"
+	// EventNodeRelayAdvertised : l'annonce de relais d'un appareil a changé
+	// (ADR 0015 de Bisonet) ; pending : annoncé, pas encore approuvé.
+	EventNodeRelayAdvertised = "NodeRelayAdvertised"
 )
+
+// failoverPayload : RouteFailover. from_online : le routeur précédent
+// répondait encore.
+type failoverPayload struct {
+	Prefix       string `json:"prefix"`
+	FromHostname string `json:"from_hostname"`
+	ToHostname   string `json:"to_hostname"`
+	FromOnline   bool   `json:"from_online"`
+}
+
+// relayAdvertisedPayload : NodeRelayAdvertised.
+type relayAdvertisedPayload struct {
+	Hostname       string `json:"hostname"`
+	Advertised     bool   `json:"advertised"`
+	PublicEndpoint string `json:"public_endpoint"`
+	Pending        bool   `json:"pending"`
+}
+
+// relayCheckPayload : NodeRelayUnreachable et NodeRelayReachable. error :
+// raison en anglais, vide au retour.
+type relayCheckPayload struct {
+	Hostname       string `json:"hostname"`
+	PublicEndpoint string `json:"public_endpoint"`
+	Error          string `json:"error"`
+}
 
 type nodePayload struct {
 	Hostname   string `json:"hostname"`
@@ -175,6 +216,47 @@ func AlertHandlers(a Alerts) map[string]Handler {
 				return nil
 			}
 			a.BisonetNodeOnline(ctx, org, node, p.label(), time.Duration(p.OfflineSeconds)*time.Second)
+			return nil
+		}),
+		EventNodeRelayUnreachable: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
+			var p relayCheckPayload
+			org, node := ev.Organization(), parseID(ev.NodeID)
+			if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil {
+				return nil
+			}
+			a.BisonetRelayUnreachable(ctx, org, node, p.Hostname, p.PublicEndpoint, p.Error)
+			return nil
+		}),
+		EventNodeRelayReachable: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
+			var p relayCheckPayload
+			org, node := ev.Organization(), parseID(ev.NodeID)
+			if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil {
+				return nil
+			}
+			a.BisonetRelayReachable(ctx, org, node, p.Hostname, p.PublicEndpoint)
+			return nil
+		}),
+		EventRouteFailover: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
+			var p failoverPayload
+			org, node := ev.Organization(), parseID(ev.NodeID)
+			if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil || p.Prefix == "" {
+				return nil
+			}
+			a.BisonetRouteFailover(ctx, org, node, p.Prefix, p.FromHostname, p.ToHostname, p.FromOnline)
+			return nil
+		}),
+		EventNodeRelayAdvertised: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
+			var p relayAdvertisedPayload
+			org, node := ev.Organization(), parseID(ev.NodeID)
+			if org == uuid.Nil || node == uuid.Nil || json.Unmarshal(ev.Payload, &p) != nil {
+				return nil
+			}
+			// Seulement ce qui attend une approbation : un relais approuvé
+			// d'office (autoApprovers) ou retiré ne demande rien à personne.
+			if !p.Advertised || !p.Pending {
+				return nil
+			}
+			a.BisonetRelayPending(ctx, org, node, p.Hostname, p.PublicEndpoint)
 			return nil
 		}),
 		EventACLPolicyUpdated: HandlerFunc(func(ctx context.Context, ev domain.Event) error {
