@@ -2714,6 +2714,7 @@ const (
 	RelayService_ResolvePublicName_FullMethodName      = "/bisonet.v2.RelayService/ResolvePublicName"
 	RelayService_WatchPublicChanges_FullMethodName     = "/bisonet.v2.RelayService/WatchPublicChanges"
 	RelayService_CheckPublicConnections_FullMethodName = "/bisonet.v2.RelayService/CheckPublicConnections"
+	RelayService_RenewRelayCertificate_FullMethodName  = "/bisonet.v2.RelayService/RenewRelayCertificate"
 	RelayService_DrainRelay_FullMethodName             = "/bisonet.v2.RelayService/DrainRelay"
 )
 
@@ -2738,6 +2739,12 @@ type RelayServiceClient interface {
 	// vérifier ses connexions ouvertes (CheckPublicConnections).
 	WatchPublicChanges(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[PublicChange], error)
 	CheckPublicConnections(ctx context.Context, in *PublicNodeList, opts ...grpc.CallOption) (*PublicCutList, error)
+	// RenewRelayCertificate : le relais renouvelle lui-même son certificat
+	// mTLS, avec l'actuel, sur une clé qu'il a générée (ADR 0006, complément
+	// du 2026-12-17) : la clé de l'AC émettrice n'a plus à être près de lui.
+	// Mêmes règles que RenewServiceCertificate : après la moitié de la
+	// validité, une seule fois par certificat, l'ancien accepté encore 24 h.
+	RenewRelayCertificate(ctx context.Context, in *RenewServiceCertificateRequest, opts ...grpc.CallOption) (*CertificateResponse, error)
 	// V2
 	DrainRelay(ctx context.Context, in *DrainRelayRequest, opts ...grpc.CallOption) (*RelayNode, error)
 }
@@ -2849,6 +2856,16 @@ func (c *relayServiceClient) CheckPublicConnections(ctx context.Context, in *Pub
 	return out, nil
 }
 
+func (c *relayServiceClient) RenewRelayCertificate(ctx context.Context, in *RenewServiceCertificateRequest, opts ...grpc.CallOption) (*CertificateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CertificateResponse)
+	err := c.cc.Invoke(ctx, RelayService_RenewRelayCertificate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *relayServiceClient) DrainRelay(ctx context.Context, in *DrainRelayRequest, opts ...grpc.CallOption) (*RelayNode, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RelayNode)
@@ -2880,6 +2897,12 @@ type RelayServiceServer interface {
 	// vérifier ses connexions ouvertes (CheckPublicConnections).
 	WatchPublicChanges(*emptypb.Empty, grpc.ServerStreamingServer[PublicChange]) error
 	CheckPublicConnections(context.Context, *PublicNodeList) (*PublicCutList, error)
+	// RenewRelayCertificate : le relais renouvelle lui-même son certificat
+	// mTLS, avec l'actuel, sur une clé qu'il a générée (ADR 0006, complément
+	// du 2026-12-17) : la clé de l'AC émettrice n'a plus à être près de lui.
+	// Mêmes règles que RenewServiceCertificate : après la moitié de la
+	// validité, une seule fois par certificat, l'ancien accepté encore 24 h.
+	RenewRelayCertificate(context.Context, *RenewServiceCertificateRequest) (*CertificateResponse, error)
 	// V2
 	DrainRelay(context.Context, *DrainRelayRequest) (*RelayNode, error)
 	mustEmbedUnimplementedRelayServiceServer()
@@ -2918,6 +2941,9 @@ func (UnimplementedRelayServiceServer) WatchPublicChanges(*emptypb.Empty, grpc.S
 }
 func (UnimplementedRelayServiceServer) CheckPublicConnections(context.Context, *PublicNodeList) (*PublicCutList, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckPublicConnections not implemented")
+}
+func (UnimplementedRelayServiceServer) RenewRelayCertificate(context.Context, *RenewServiceCertificateRequest) (*CertificateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RenewRelayCertificate not implemented")
 }
 func (UnimplementedRelayServiceServer) DrainRelay(context.Context, *DrainRelayRequest) (*RelayNode, error) {
 	return nil, status.Error(codes.Unimplemented, "method DrainRelay not implemented")
@@ -3098,6 +3124,24 @@ func _RelayService_CheckPublicConnections_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RelayService_RenewRelayCertificate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenewServiceCertificateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RelayServiceServer).RenewRelayCertificate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RelayService_RenewRelayCertificate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RelayServiceServer).RenewRelayCertificate(ctx, req.(*RenewServiceCertificateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RelayService_DrainRelay_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DrainRelayRequest)
 	if err := dec(in); err != nil {
@@ -3154,6 +3198,10 @@ var RelayService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckPublicConnections",
 			Handler:    _RelayService_CheckPublicConnections_Handler,
+		},
+		{
+			MethodName: "RenewRelayCertificate",
+			Handler:    _RelayService_RenewRelayCertificate_Handler,
 		},
 		{
 			MethodName: "DrainRelay",

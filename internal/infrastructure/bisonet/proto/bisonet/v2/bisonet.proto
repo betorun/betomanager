@@ -242,6 +242,13 @@ message NodeUpdate {
   // joindre par son IPv6 Bisonet. false : IPv6 présente, ou agent ancien.
   // Envoyé à chaque changement et à chaque connexion.
   bool ipv6_unavailable = 15;
+  // L'agent sait recomposer une carte envoyée par différences (NetmapUpdate
+  // avec is_full_snapshot faux, base_digest, removed_peer_ids, kept_fields).
+  // Faux : agent ancien, cartes entières seulement.
+  bool accepts_netmap_delta = 16;
+  // L'agent n'a pas pu recomposer la dernière différence (base inconnue,
+  // signature fausse) : le control renvoie aussitôt une carte entière.
+  bool want_full_netmap = 17;
 }
 
 // PublicCertState : certificat HTTPS de l'adresse publique d'un appareil.
@@ -372,6 +379,18 @@ message NetmapUpdate {
   // réglage choisi dans une grande organisation rend dues d'un coup bien
   // des clés).
   bool self_key_rotation_requested = 29;
+  // Carte envoyée par différences (is_full_snapshot faux), à un agent qui
+  // l'accepte (NodeUpdate.accepts_netmap_delta) : base_digest est
+  // l'empreinte (signature_meta.digest) de la carte entière qu'elle
+  // complète, la dernière envoyée sur ce flux. peers : pairs nouveaux ou
+  // changés ; removed_peer_ids : pairs retirés ; kept_fields : numéros des
+  // autres champs repris tels quels de la carte de base ; les champs
+  // présents remplacent ceux de la base. La carte recomposée (pairs triés
+  // par node_id, is_full_snapshot vrai, ces trois champs vides) est celle
+  // que signent signature_meta et signature.
+  bytes base_digest = 30;
+  repeated string removed_peer_ids = 31;
+  repeated int32 kept_fields = 32;
 }
 
 // AppRoute : application jointe par un connecteur. domains : « exemple.com »
@@ -449,7 +468,8 @@ message ServedService {
   string name = 1;
   string virtual_ipv4 = 2;
   string virtual_ipv6 = 3;
-  // ports : « tcp:443 », « udp:53 ».
+  // ports : « tcp:443 », « udp:53 », plage « tcp:8000-8099 » (ADR 0019
+  // complément ; un agent ancien n'ouvre pas une plage).
   repeated string ports = 4;
   // dns_name : <nom>.svc.<domaine du réseau> ; vide sans MagicDNS.
   string dns_name = 5;
@@ -1373,6 +1393,12 @@ message DNSConfig {
   // Serveurs par domaine (split DNS) : les questions de ce domaine vont à
   // ces serveurs plutôt qu'aux serveurs généraux.
   repeated DNSRoute routes = 7;
+  // Repli sur le DNS du système (ADR 0008, complément du 2026-12-17) :
+  // quand aucun des serveurs généraux (nameservers) ne répond, l'agent
+  // repose la question aux serveurs DNS du système de l'appareil. Faux par
+  // défaut : un DNS filtrant de l'organisation n'est pas contourné. Les
+  // domaines de routes n'y repassent jamais (noms internes).
+  bool fallback_to_system = 8;
 }
 
 // Serveurs d'un domaine (split DNS, ADR 0008, complément).
@@ -1568,6 +1594,12 @@ service RelayService {
   // vérifier ses connexions ouvertes (CheckPublicConnections).
   rpc WatchPublicChanges(google.protobuf.Empty) returns (stream PublicChange);
   rpc CheckPublicConnections(PublicNodeList) returns (PublicCutList);
+  // RenewRelayCertificate : le relais renouvelle lui-même son certificat
+  // mTLS, avec l'actuel, sur une clé qu'il a générée (ADR 0006, complément
+  // du 2026-12-17) : la clé de l'AC émettrice n'a plus à être près de lui.
+  // Mêmes règles que RenewServiceCertificate : après la moitié de la
+  // validité, une seule fois par certificat, l'ancien accepté encore 24 h.
+  rpc RenewRelayCertificate(RenewServiceCertificateRequest) returns (CertificateResponse);
 
   // V2
   rpc DrainRelay(DrainRelayRequest) returns (RelayNode);
