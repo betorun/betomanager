@@ -1501,12 +1501,15 @@ func (x *PublicCertificate) GetNotAfter() *timestamppb.Timestamp {
 // minutes ; ipv6 : adresse IPv6 publique ; mapping_varies : deux relais
 // ont vu deux ports publics différents pour la même IPv4 (NAT symétrique).
 // measured_at : posé par le control (date de réception), ignoré à l'envoi.
+// port_mapping : port UDP ouvert sur la box par l'agent et le protocole
+// (« upnp 203.0.113.7:41641 », « pcp … », « nat-pmp … ») ; vide : aucun.
 type NodeConnectivity struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Udp           bool                   `protobuf:"varint,1,opt,name=udp,proto3" json:"udp,omitempty"`
 	Ipv6          bool                   `protobuf:"varint,2,opt,name=ipv6,proto3" json:"ipv6,omitempty"`
 	MappingVaries bool                   `protobuf:"varint,3,opt,name=mapping_varies,json=mappingVaries,proto3" json:"mapping_varies,omitempty"`
 	MeasuredAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=measured_at,json=measuredAt,proto3" json:"measured_at,omitempty"`
+	PortMapping   string                 `protobuf:"bytes,5,opt,name=port_mapping,json=portMapping,proto3" json:"port_mapping,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1567,6 +1570,13 @@ func (x *NodeConnectivity) GetMeasuredAt() *timestamppb.Timestamp {
 		return x.MeasuredAt
 	}
 	return nil
+}
+
+func (x *NodeConnectivity) GetPortMapping() string {
+	if x != nil {
+		return x.PortMapping
+	}
+	return ""
 }
 
 // RelayLatency : dernière latence mesurée par l'appareil vers un relais
@@ -14496,13 +14506,14 @@ const file_bisonet_v2_bisonet_proto_rawDesc = "" +
 	"\n" +
 	"checked_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x127\n" +
-	"\tnot_after\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bnotAfter\"\x9c\x01\n" +
+	"\tnot_after\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bnotAfter\"\xbf\x01\n" +
 	"\x10NodeConnectivity\x12\x10\n" +
 	"\x03udp\x18\x01 \x01(\bR\x03udp\x12\x12\n" +
 	"\x04ipv6\x18\x02 \x01(\bR\x04ipv6\x12%\n" +
 	"\x0emapping_varies\x18\x03 \x01(\bR\rmappingVaries\x12;\n" +
 	"\vmeasured_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"measuredAt\"`\n" +
+	"measuredAt\x12!\n" +
+	"\fport_mapping\x18\x05 \x01(\tR\vportMapping\"`\n" +
 	"\fRelayLatency\x12\x19\n" +
 	"\brelay_id\x18\x01 \x01(\tR\arelayId\x12\x16\n" +
 	"\x06region\x18\x02 \x01(\tR\x06region\x12\x1d\n" +
