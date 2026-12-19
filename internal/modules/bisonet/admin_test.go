@@ -455,6 +455,8 @@ func TestNodeDetailFields(t *testing.T) {
 	assert.Nil(t, connectivityOut(nil))
 	c := connectivityOut(&bisonetv2.NodeConnectivity{Udp: true, Ipv6: true})
 	assert.True(t, c.UDP && c.IPv6 && !c.MappingVaries)
+	assert.Empty(t, c.PortMapping)
+	assert.Equal(t, "upnp 203.0.113.7:41641", connectivityOut(&bisonetv2.NodeConnectivity{PortMapping: "upnp 203.0.113.7:41641"}).PortMapping)
 	assert.Equal(t, []RelayLatency{{RelayID: "r1", Region: "par", LatencyMs: 7}}, relayLatencies([]*bisonetv2.RelayLatency{{RelayId: "r1", Region: "par", LatencyMs: 7}}))
 	assert.Equal(t, []RelayLatency{}, relayLatencies(nil))
 }

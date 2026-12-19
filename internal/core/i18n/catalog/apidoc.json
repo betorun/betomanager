@@ -4804,6 +4804,10 @@
   "en": "The public address seen changes per relay (symmetric NAT): direct connections are harder"
  },
  {
+  "fr": "Port UDP ouvert par l'agent sur la box, par exemple « upnp 203.0.113.7:41641 » (méthode upnp, pcp ou nat-pmp, puis adresse publique) ; absent : aucun port ouvert",
+  "en": "UDP port opened by the agent on the home router, for example \"upnp 203.0.113.7:41641\" (method upnp, pcp or nat-pmp, then public address); absent: no port opened"
+ },
+ {
   "fr": "Certificat HTTPS remonté par l'appareil ; absent : jamais signalé",
   "en": "HTTPS certificate reported by the device; missing: never reported"
  },

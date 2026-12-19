@@ -189,6 +189,7 @@ type NodeConnectivity struct {
 	UDP           bool       `json:"udp" description:"L'UDP sort (réponse STUN)"`
 	IPv6          bool       `json:"ipv6" description:"L'appareil a une IPv6 publique"`
 	MappingVaries bool       `json:"mapping_varies" description:"L'adresse publique vue change selon le relais (NAT symétrique) : les connexions directes sont plus difficiles"`
+	PortMapping   string     `json:"port_mapping,omitempty" description:"Port UDP ouvert par l'agent sur la box, par exemple « upnp 203.0.113.7:41641 » (méthode upnp, pcp ou nat-pmp, puis adresse publique) ; absent : aucun port ouvert"`
 	MeasuredAt    *time.Time `json:"measured_at"`
 }
 
@@ -544,7 +545,7 @@ func connectivityOut(c *bisonetv2.NodeConnectivity) *NodeConnectivity {
 	if c == nil {
 		return nil
 	}
-	return &NodeConnectivity{UDP: c.GetUdp(), IPv6: c.GetIpv6(), MappingVaries: c.GetMappingVaries(), MeasuredAt: optTime(c.GetMeasuredAt())}
+	return &NodeConnectivity{UDP: c.GetUdp(), IPv6: c.GetIpv6(), MappingVaries: c.GetMappingVaries(), PortMapping: c.GetPortMapping(), MeasuredAt: optTime(c.GetMeasuredAt())}
 }
 
 func relayOut(r *bisonetv2.NodeRelayRecord) *NodeRelay {

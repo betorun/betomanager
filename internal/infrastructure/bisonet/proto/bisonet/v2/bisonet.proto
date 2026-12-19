@@ -278,11 +278,14 @@ message PublicCertificate {
 // minutes ; ipv6 : adresse IPv6 publique ; mapping_varies : deux relais
 // ont vu deux ports publics différents pour la même IPv4 (NAT symétrique).
 // measured_at : posé par le control (date de réception), ignoré à l'envoi.
+// port_mapping : port UDP ouvert sur la box par l'agent et le protocole
+// (« upnp 203.0.113.7:41641 », « pcp … », « nat-pmp … ») ; vide : aucun.
 message NodeConnectivity {
   bool udp = 1;
   bool ipv6 = 2;
   bool mapping_varies = 3;
   google.protobuf.Timestamp measured_at = 4;
+  string port_mapping = 5;
 }
 
 // RelayLatency : dernière latence mesurée par l'appareil vers un relais
